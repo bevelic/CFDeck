@@ -1,3 +1,4 @@
+import type { DnsRow } from '../model/dns'
 import type { DnsRecord, Zone } from '../model/types'
 
 export const zones: Zone[] = [
@@ -13,12 +14,6 @@ export const exampleRecords: DnsRecord[] = [
   { id: 'dns-5', type: 'MX', name: 'pinhole.example', content: 'mail.pinhole.example', ttl: 3600, proxied: false, proxiable: false, priority: 10 },
 ]
 
-export function setProxy(records: DnsRecord[], id: string): DnsRecord[] {
-  return records.map(record => record.id === id && record.proxiable
-    ? { ...record, proxied: !record.proxied, ttl: record.proxied ? record.ttl : 1 }
-    : record)
-}
-
 export function localAlias(domain: string, prefix: string, random = Math.random): string {
   const cleaned = prefix.toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 24) || 'alias'
   const suffix = Math.floor(random() * 36 ** 5).toString(36).padStart(5, '0')
@@ -26,7 +21,7 @@ export function localAlias(domain: string, prefix: string, random = Math.random)
 }
 
 export type DemoState = {
-  records: DnsRecord[]
+  records: DnsRow[]
   aliases: string[]
   objects: { name: string; bytes: number }[]
   approved: boolean

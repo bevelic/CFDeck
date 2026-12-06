@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use reqwest::{Client, Proxy, Url, redirect::Policy};
-use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
 use super::{
@@ -141,27 +141,78 @@ pub async fn json<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Resu
         .map_err(|_| AppError::new("response", "The provider returned an unexpected response."))
 }
 
+#[derive(Deserialize)]
+struct CloudflareEnvelope {
+    success: bool,
+    result: Option<Value>,
+    result_info: Option<ResultInfo>,
+}
+
+#[derive(Deserialize)]
+struct ResultInfo {
+    total_pages: Option<u32>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Page<T> {
+    pub items: Vec<T>,
+    pub total_pages: Option<u32>,
+}
+
+impl CloudflareEnvelope {
+    fn parse<T: DeserializeOwned>(&mut self) -> Result<T> {
+        // Cloudflare 有时用 HTTP 200 返回 API 层失败；不把此响应当成功。
+        if !self.success {
+            return Err(AppError::new(
+                "upstream",
+                "Cloudflare returned an unsuccessful API result.",
+            ));
+        }
+        serde_json::from_value(self.result.take().unwrap_or(Value::Null))
+            .map_err(|_| AppError::new("response", "Cloudflare returned an unexpected result."))
+    }
+}
+
 pub async fn cloudflare<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T> {
-    // Cloudflare 有时用 HTTP 200 返回 API 层失败；不把此响应当成功。
-    #[derive(serde::Deserialize)]
-    struct Envelope {
-        success: bool,
-        result: Option<Value>,
-    }
-    let envelope: Envelope = json(request).await?;
-    if !envelope.success {
-        return Err(AppError::new(
-            "upstream",
-            "Cloudflare returned an unsuccessful API result.",
-        ));
-    }
-    serde_json::from_value(envelope.result.unwrap_or(Value::Null))
-        .map_err(|_| AppError::new("response", "Cloudflare returned an unexpected result."))
+    json::<CloudflareEnvelope>(request).await?.parse()
+}
+
+pub async fn cloudflare_page<T: DeserializeOwned>(
+    request: reqwest::RequestBuilder,
+) -> Result<Page<T>> {
+    let mut envelope: CloudflareEnvelope = json(request).await?;
+    Ok(Page {
+        items: envelope.parse()?,
+        total_pages: envelope.result_info.and_then(|info| info.total_pages),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cloudflare_envelope_distinguishes_api_failure_and_missing_pagination() {
+        let mut failed: CloudflareEnvelope =
+            serde_json::from_str(r#"{"success":false,"result":[]}"#).unwrap();
+        assert_eq!(failed.parse::<Vec<Value>>().unwrap_err().kind, "upstream");
+
+        let mut success: CloudflareEnvelope =
+            serde_json::from_str(r#"{"success":true,"result":[],"result_info":{"total_pages":3}}"#)
+                .unwrap();
+        assert!(success.parse::<Vec<Value>>().unwrap().is_empty());
+        assert_eq!(
+            success.result_info.and_then(|info| info.total_pages),
+            Some(3)
+        );
+
+        let mut unknown: CloudflareEnvelope =
+            serde_json::from_str(r#"{"success":true,"result":[],"result_info":{"count":0}}"#)
+                .unwrap();
+        assert!(unknown.parse::<Vec<Value>>().unwrap().is_empty());
+        assert_eq!(unknown.result_info.and_then(|info| info.total_pages), None);
+    }
 
     #[test]
     fn rejects_credentials_in_origin_and_segment_traversal() {

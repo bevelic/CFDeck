@@ -1,0 +1,106 @@
+import { useEffect, useState } from 'react'
+import { useLanguage } from '../../components/Language'
+import { Button } from '../../components/ui/button'
+import { fuzzy } from '../../demo/scenario'
+import { dnsApi, type DnsRow, type ListPage } from '../../model/dns'
+import { errorText, type Profile } from '../../model/live'
+import type { Zone } from '../../model/types'
+import { DnsPanel } from './DnsPanel'
+
+type Load<T> = { key: string; data: ListPage<T> } | { key: string; error: string }
+
+export function LiveDomains({ profile, onSettings }: {profile: Profile; onSettings: () => void}) {
+  const { t } = useLanguage()
+  const credential = profile.credentials.find(item => item.provider === 'cloudflare')
+  const [zone, setZone] = useState<Zone>()
+  const [page, setPage] = useState(1)
+  const [load, setLoad] = useState<Load<Zone>>()
+  const [retry, setRetry] = useState(0)
+  const [filter, setFilter] = useState('')
+  const key = `${profile.id}:${credential?.resource}:${page}:${retry}`
+  const zones = load?.key === key ? load : undefined
+  const zonePage = zones && 'data' in zones ? zones.data : undefined
+  const selected = zone ?? zonePage?.items[0]
+
+  useEffect(() => {
+    if (!credential) return
+    let active = true
+    void dnsApi.zones(profile.id, page).then(
+      data => { if (active) setLoad({key, data}) },
+      problem => { if (active) setLoad({key, error:errorText(problem)}) },
+    )
+    return () => { active = false }
+  }, [profile.id, credential, key, page])
+
+  if (!credential) return <section className="panel"><p>{t('Connect a Cloudflare credential in settings.')}</p><Button onClick={onSettings}>{t('Profile settings')}</Button></section>
+  const filtered = zonePage?.items.filter(item => fuzzy(filter, item.name)) ?? []
+  return <div className="stack">
+    <section className="panel">
+      <div className="panel-head"><h2>{t('Cloudflare zones')}</h2><Button onClick={() => setRetry(value => value + 1)}>{t('Refresh')}</Button></div>
+      {!zones && <p className="muted" aria-busy="true">{t('Loading zones…')}</p>}
+      {zones && 'error' in zones && <p className="notice" role="alert">{t(zones.error)}</p>}
+      {zonePage && <>
+        <div className="actions">
+          <label className="inline-label">{t('Filter loaded zones')}<input type="search" value={filter} onChange={event => setFilter(event.target.value)}/></label>
+          {filtered.length > 0 && <label className="inline-label">{t('Zone')}<select value={selected?.id ?? ''} onChange={event => setZone(filtered.find(item => item.id === event.target.value))}>
+            {!filtered.some(item => item.id === selected?.id) && <option value="">{t('Select a zone')}</option>}
+            {filtered.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select></label>}
+        </div>
+        {!filtered.length && <p className="muted">{t('No matching zones.')}</p>}
+        <Pagination page={page} data={zonePage} move={next => { setZone(undefined); setPage(next) }}/>
+      </>}
+    </section>
+    {selected && zonePage && <Records key={selected.id} profileId={profile.id} zone={selected} writes={credential.allowWrites}/>}
+  </div>
+}
+
+function Records({ profileId, zone, writes }: { profileId: string; zone: Zone; writes: boolean }) {
+  const { t } = useLanguage()
+  const [page, setPage] = useState(1)
+  const [retry, setRetry] = useState(0)
+  const [load, setLoad] = useState<Load<DnsRow>>()
+  const key = `${profileId}:${zone.id}:${page}:${retry}`
+  const result = load?.key === key ? load : undefined
+  const records = result && 'data' in result ? result.data : undefined
+  useEffect(() => {
+    let active = true
+    void dnsApi.records(profileId, zone.id, page).then(
+      data => { if (active) setLoad({key, data}) },
+      problem => { if (active) setLoad({key, error:errorText(problem)}) },
+    )
+    return () => { active = false }
+  }, [key, page, profileId, zone.id])
+
+  return <>
+    {!result && <section className="panel" aria-busy="true">{t('Loading records…')}</section>}
+    {result && 'error' in result && <section className="panel"><p className="notice" role="alert">{t(result.error)}</p><Button onClick={() => setRetry(value => value + 1)}>{t('Retry')}</Button></section>}
+    {records && <>
+      <DnsPanel zone={zone} rows={records.items} writes={writes} change={async change => {
+        const updated = await dnsApi.change(profileId, zone.id, change)
+        // 如果只刷新了另一页，不把当前操作的结果写入该页。
+        setLoad(previous => {
+          if (previous?.key !== key || !('data' in previous)) return previous
+          const items = previous.data.items
+          const next = change.operation === 'delete' ? items.filter(item => item.id !== change.id)
+            : updated ? change.operation === 'create' ? [...items, updated]
+              : items.map(item => item.id === updated.id ? updated : item)
+              : items
+          return {key, data:{...previous.data, items:next}}
+        })
+      }}/>
+      <div className="actions"><Pagination page={page} data={records} move={setPage}/><Button onClick={() => setRetry(value => value + 1)}>{t('Refresh')}</Button></div>
+    </>}
+  </>
+}
+
+function Pagination<T>({ page, data, move }: { page: number; data: ListPage<T>; move: (page: number) => void }) {
+  const { t } = useLanguage()
+  const more = data.totalPages == null ? data.items.length >= 50 : page < data.totalPages
+  if (page === 1 && !more) return null
+  return <div className="actions list-pages">
+    <Button disabled={page === 1} onClick={() => move(page - 1)}>{t('Previous')}</Button>
+    <span>{t('Page {page}', {page})}</span>
+    <Button disabled={!more || page >= 10000} onClick={() => move(page + 1)}>{t('Next')}</Button>
+  </div>
+}

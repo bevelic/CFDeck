@@ -7,7 +7,9 @@ import {
 import { LiveWorkspace } from './features/settings/LiveWorkspace'
 import { Button } from './components/ui/button'
 import { LanguageSelector, useLanguage } from './components/Language'
-import { freshDemo, fuzzy, localAlias, setProxy, zones } from './demo/scenario'
+import { freshDemo, fuzzy, localAlias, zones } from './demo/scenario'
+import { DnsPanel } from './features/domains/DnsPanel'
+import { demoChange } from './model/dns'
 import type { Mode, Page } from './model/types'
 
 const navigation = [
@@ -130,11 +132,13 @@ function App() {
             <span className="metric-note">{t(note)}</span>
           </button>)}</div>
           <div className="notice"><CircleHelp size={18}/><span><strong>{t('Explore without connecting an account.')}</strong> {t('The values and changes in this workspace are local examples.')}</span><Button variant="ghost" onClick={() => navigate('domains')}>{t('Try DNS')} <ArrowRight size={15}/></Button></div>
-        </> : page === 'domains' ? <Panel title={t('DNS records')} label={t('SYNTHETIC')}>
-          <div className="field"><label htmlFor="zone">{t('Zone')}</label><select id="zone" value={zone} onChange={event => setZone(event.target.value)}>{zones.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
-          <div className="records">{records.map(record => <div className="record" key={record.id}><span className="tag">{record.type}</span><span className="record-name"><strong>{record.name}</strong><small>{record.content} · TTL {record.ttl === 1 ? t('Auto') : record.ttl}</small></span>
-            {record.proxiable ? <Button variant={record.proxied ? 'default' : 'outline'} aria-pressed={record.proxied} onClick={() => { setDemo(state => ({ ...state, records: setProxy(state.records, record.id) })); notify('Demo DNS updated') }}><Cloud size={15}/>{t(record.proxied ? 'Proxied' : 'DNS only')}</Button> : <span className="muted">{t('DNS only')}</span>}</div>)}</div>
-        </Panel> : page === 'network' ? <div className="stack">
+        </> : page === 'domains' ? <div className="stack">
+          <Panel title={t('Zone')} label={t('SYNTHETIC')}><div className="field"><label className="sr-only" htmlFor="zone">{t('Zone')}</label><select id="zone" value={zone} onChange={event => setZone(event.target.value)}>{zones.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div></Panel>
+          <DnsPanel key={currentZone.id} zone={currentZone} rows={records} demo change={async change => {
+            const updated = demoChange(demo.records, currentZone, change)
+            setDemo(state => ({...state, records:updated}))
+          }}/>
+        </div> : page === 'network' ? <div className="stack">
           <Panel title={t('Tailnet devices')} label={t('SYNTHETIC')}>
             <div className="record"><span className="status-dot"/><span className="record-name"><strong>workstation</strong><small>192.0.2.17 · {t('control connected')}</small></span><Button onClick={() => void copy('192.0.2.17')}>{t('Copy IP')}</Button></div>
             <div className="record"><span className="status-dot"/><span className="record-name"><strong>relay</strong><small>192.0.2.18 · {t('advertises an exit route')}</small></span><Button aria-pressed={demo.approved} onClick={() => setDemo(state => ({ ...state, approved: !state.approved }))}>{t(demo.approved ? 'Revoke route' : 'Approve route')}</Button></div>

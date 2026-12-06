@@ -78,3 +78,41 @@ pub async fn profile_probe(vault: State<'_, Vault>, id: String) -> Result<Vec<Pr
     let profile = vault.profile(&id)?;
     crate::providers::probe_all(profile).await
 }
+
+#[tauri::command]
+pub async fn cf_zones(
+    vault: State<'_, Vault>,
+    id: String,
+    page: u32,
+) -> Result<crate::core::transport::Page<crate::providers::cloudflare::Zone>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .zones(page)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_dns(
+    vault: State<'_, Vault>,
+    id: String,
+    zone: String,
+    page: u32,
+) -> Result<crate::core::transport::Page<crate::providers::cloudflare::DnsRecord>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .dns(&zone, page)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_dns_change(
+    vault: State<'_, Vault>,
+    id: String,
+    zone: String,
+    change: crate::providers::cloudflare::DnsChange,
+) -> Result<Option<crate::providers::cloudflare::DnsRecord>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .change_dns(&zone, change)
+        .await
+}

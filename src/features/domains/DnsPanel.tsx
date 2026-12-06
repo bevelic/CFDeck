@@ -1,0 +1,117 @@
+import { useState } from 'react'
+import * as Dialog from '@radix-ui/react-dialog'
+import { Cloud, Plus, X } from 'lucide-react'
+import { useLanguage } from '../../components/Language'
+import { Button } from '../../components/ui/button'
+import { fuzzy } from '../../demo/scenario'
+import { canProxy, isEditable, recordTypes, type DnsChange, type DnsInput, type DnsRow } from '../../model/dns'
+import { errorText } from '../../model/live'
+import type { RecordType, Zone } from '../../model/types'
+
+type Editor = 'new' | { row: DnsRow; delete?: boolean }
+type Props = {
+  zone: Zone
+  rows: DnsRow[]
+  demo?: boolean
+  writes?: boolean
+  change: (change: DnsChange) => Promise<unknown>
+}
+
+export function DnsPanel({ zone, rows, demo, writes, change }: Props) {
+  const { t } = useLanguage()
+  const [filter, setFilter] = useState('')
+  const [typeFilter, setTypeFilter] = useState('')
+  const [editor, setEditor] = useState<Editor>()
+  const [busy, setBusy] = useState(false)
+  const [optimistic, setOptimistic] = useState<{ id: string; proxied: boolean }>()
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+  const editable = Boolean(demo || writes)
+  const selected = editor && editor !== 'new' ? editor.row : undefined
+
+  async function perform(operation: DnsChange) {
+    setError(''); setSaved(false); setBusy(true)
+    if (operation.operation === 'proxy') setOptimistic({ id: operation.id, proxied: operation.enabled })
+    try { await change(operation); setEditor(undefined); setSaved(true) }
+    catch (problem) { setError(errorText(problem)) }
+    finally { setOptimistic(undefined); setBusy(false) }
+  }
+
+  const visible = rows.filter(row => (!typeFilter || row.type === typeFilter)
+    && fuzzy(filter, [row.name, row.type, row.content].filter(Boolean).join(' ')))
+  const actionsFor = (row: DnsRow) => editable && (demo || Boolean(row.modifiedOn))
+
+  function edit(next: Editor) { setEditor(next); setError(''); setSaved(false) }
+  return <section className="panel">
+    <div className="panel-head"><h2>{t('DNS records')}</h2>
+      {editable && <Button variant="default" disabled={busy} onClick={() => edit('new')}><Plus size={15}/>{t('Add record')}</Button>}
+    </div>
+    <div className="actions dns-filters">
+      <label className="inline-label">{t('Filter loaded records')}<input type="search" value={filter} onChange={event => setFilter(event.target.value)}/></label>
+      <label className="inline-label">{t('Type')}<select value={typeFilter} onChange={event => setTypeFilter(event.target.value)}>
+        <option value="">{t('All types')}</option>
+        {[...new Set([...recordTypes, ...rows.map(row => row.type)])].map(type => <option key={type}>{type}</option>)}
+      </select></label>
+    </div>
+    {!editable && <p className="muted">{t('This credential is read only in CFDeck.')}</p>}
+    {visible.length === 0 && <p className="muted">{t('No matching DNS records.')}</p>}
+    {visible.map(row => {
+      const proxied = optimistic?.id === row.id ? optimistic.proxied : row.proxied
+      return <div key={row.id} className="record dns-row">
+        <span className="tag">{row.type}</span>
+        <span className="record-name"><strong>{row.name}</strong><small>{row.content ?? t('Structured record')} · TTL {row.ttl === 1 ? t('Auto') : row.ttl}</small></span>
+        <div className="actions">
+          {row.proxiable && actionsFor(row)
+            ? <Button variant={proxied ? 'default' : 'outline'} aria-pressed={Boolean(proxied)} disabled={busy} onClick={() => void perform({ operation: 'proxy', id: row.id, revision: row.modifiedOn ?? '', enabled: !proxied })}><Cloud size={15}/>{t(proxied ? 'Proxied' : 'DNS only')}</Button>
+            : <span className="tag">{t(proxied ? 'Proxied' : 'DNS only')}</span>}
+          {actionsFor(row) && isEditable(row.type) && row.content != null && <Button disabled={busy} onClick={() => edit({row})}>{t('Edit')}</Button>}
+          {actionsFor(row) && <Button variant="danger" disabled={busy} onClick={() => edit({row, delete: true})}>{t('Delete')}</Button>}
+        </div>
+      </div>
+    })}
+    {!editor && error && <p role="alert" className="notice">{t(error)}</p>}
+    {saved && <p role="status" className="muted">{t(demo ? 'Demo DNS updated' : 'DNS change confirmed by Cloudflare.')}</p>}
+    <Dialog.Root open={Boolean(editor)} onOpenChange={open => { if (!open && !busy) setEditor(undefined) }}>
+      {editor && <Dialog.Portal><Dialog.Overlay className="dialog-overlay"/>
+        <Dialog.Content className="dns-drawer">
+          <div className="panel-head"><Dialog.Title>{t(editor === 'new' ? 'Add record' : editor.delete ? 'Delete DNS record' : 'Edit DNS record')}</Dialog.Title>
+            <Dialog.Close asChild><Button variant="ghost" disabled={busy} aria-label={t('Close')}><X size={17}/></Button></Dialog.Close></div>
+          <Dialog.Description className="muted">{zone.name}</Dialog.Description>
+          {editor !== 'new' && editor.delete ? <>
+            <p>{t('Delete {type} record {name}?', {type: editor.row.type, name: editor.row.name})}</p>
+            <div className="actions"><Button variant="danger" disabled={busy} onClick={() => { if (selected) void perform({operation:'delete', id: selected.id, revision: selected.modifiedOn ?? ''}) }}>{t('Confirm deletion')}</Button></div>
+          </> : <DnsForm key={selected?.id ?? 'new'} row={selected} busy={busy} submit={record => {
+            void perform(selected ? { operation: 'edit', id: selected.id, revision: selected.modifiedOn ?? '', record } : { operation:'create', record })
+          }}/>}
+          {error && <p role="alert" className="notice">{t(error)}</p>}
+        </Dialog.Content>
+      </Dialog.Portal>}
+    </Dialog.Root>
+  </section>
+}
+
+function DnsForm({ row, busy, submit }: { row?: DnsRow; busy: boolean; submit: (record: DnsInput) => void }) {
+  const { t } = useLanguage()
+  const [type, setType] = useState<RecordType>(row && isEditable(row.type) ? row.type : 'A')
+  const [proxied, setProxied] = useState(Boolean(row?.proxied))
+  const isProxied = canProxy(type) && proxied
+  return <form className="settings-form dns-form" onSubmit={event => {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    submit({
+      type, name: String(fields.get('name') ?? ''), content: String(fields.get('content') ?? ''),
+      ttl: isProxied ? 1 : Number(fields.get('ttl')),
+      priority: type === 'MX' ? Number(fields.get('priority')) : undefined,
+      proxied: canProxy(type) && row?.proxiable !== false ? isProxied : undefined,
+    })
+  }}>
+    <label>{t('Type')}<select value={type} disabled={!!row || busy} onChange={event => setType(event.target.value as RecordType)}>{recordTypes.map(item => <option key={item}>{item}</option>)}</select></label>
+    <label>{t('Record name')}<input name="name" maxLength={254} defaultValue={row?.name ?? '@'} required disabled={busy}/></label>
+    <p className="muted">{t('Enter a full domain name inside this zone, or @ for the apex.')}</p>
+    <label>{t('Record content')}<input name="content" maxLength={4096} defaultValue={row?.content ?? ''} required disabled={busy}/></label>
+    <label>{t('TTL in seconds (1 for Auto)')}<input name="ttl" type="number" min={1} max={86400} defaultValue={row?.ttl ?? 1} disabled={busy || isProxied} required/></label>
+    {type === 'MX' && <label>{t('MX priority')}<input name="priority" type="number" min={0} max={65535} defaultValue={row?.priority ?? 10} required disabled={busy}/></label>}
+    {canProxy(type) && row?.proxiable !== false && <label className="inline-label"><input type="checkbox" checked={proxied} disabled={busy} onChange={event => setProxied(event.target.checked)}/>{t('Proxied')}</label>}
+    <Button variant="default" type="submit" disabled={busy}>{t(busy ? 'Saving…' : 'Save record')}</Button>
+  </form>
+}

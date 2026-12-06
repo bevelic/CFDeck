@@ -1,0 +1,56 @@
+import { invoke } from '@tauri-apps/api/core'
+import type { RecordType, Zone } from './types'
+
+export const recordTypes = ['A', 'AAAA', 'CNAME', 'TXT', 'MX'] as const
+export const isEditable = (value: string): value is RecordType => recordTypes.some(type => type === value)
+export const canProxy = (type: string) => type === 'A' || type === 'AAAA' || type === 'CNAME'
+
+export type DnsInput = {
+  type: RecordType
+  name: string
+  content: string
+  ttl: number
+  priority?: number
+  proxied?: boolean
+}
+
+export type DnsRow = {
+  id: string
+  type: string
+  name: string
+  content?: string | null
+  ttl: number
+  proxied?: boolean | null
+  proxiable?: boolean | null
+  priority?: number | null
+  modifiedOn?: string | null
+}
+
+export type DnsChange =
+  | { operation: 'create'; record: DnsInput }
+  | { operation: 'edit'; id: string; revision: string; record: DnsInput }
+  | { operation: 'proxy'; id: string; revision: string; enabled: boolean }
+  | { operation: 'delete'; id: string; revision: string }
+
+export type ListPage<T> = { items: T[]; totalPages: number | null }
+
+export function demoChange(rows: DnsRow[], zone: Zone, change: DnsChange) {
+  if (change.operation === 'proxy') return rows.map(row => row.id === change.id && row.proxiable
+    ? { ...row, proxied: change.enabled, ttl: change.enabled ? 1 : row.ttl } : row)
+  if (change.operation === 'delete') return rows.filter(row => row.id !== change.id)
+  const input = change.record
+  const name = input.name.trim().toLowerCase().replace(/\.$/, '')
+  const resolved = name === '@' ? zone.name : name
+  const id = change.operation === 'create' ? globalThis.crypto.randomUUID() : change.id
+  const row = { id, ...input, name: resolved, ttl: input.proxied ? 1 : input.ttl, proxiable: canProxy(input.type) }
+  if (!(resolved === zone.name || resolved.endsWith('.' + zone.name))) {
+    throw new Error('Enter a full domain name inside this zone, or @ for the apex.')
+  }
+  return change.operation === 'create' ? [...rows, row] : rows.map(old => old.id === id ? row : old)
+}
+
+export const dnsApi = {
+  zones: (id: string, page: number) => invoke<ListPage<Zone>>('cf_zones', { id, page }),
+  records: (id: string, zone: string, page: number) => invoke<ListPage<DnsRow>>('cf_dns', { id, zone, page }),
+  change: (id: string, zone: string, change: DnsChange) => invoke<DnsRow | null>('cf_dns_change', { id, zone, change }),
+}

@@ -21,8 +21,10 @@ Compare hashes locally with `shasum -a 256 FILE` on macOS or `Get-FileHash FILE 
 1. Select **Demo**. Open a domain from Overview and filter to A records. Toggle the proxy for a fictional record, return to the overview, then reset the demo profile.
 2. Open Network. Compare a node's control connection with its route approval, and copy its example IP. On desktop use the command palette; on Android use the Network tab or the row's accessible action menu.
 3. In Tools, try a simulated upload and copy its Markdown link. Sending demo email or changing a demo route never calls a provider. Sample links are illustrative.
-4. When Live connectors are available, create a separate profile, choose one provider, unlock the local vault, and start with a read operation from the [permissions guide](token-permissions.md). Check the account, resource scope, source and observation time before enabling writes.
+4. To use live DNS, unlock or create the local vault, then add a Cloudflare credential with the account ID and read scopes from the [permissions guide](token-permissions.md). Check the account, resource scope, source and observation time before enabling writes.
 5. Once real uploads are available, select the intended bucket and domain. A private bucket does not acquire a public URL by uploading a file. Preview the destination before sending mail or modifying a catch-all.
+
+In Live mode, the Domains view uses the selected profile and pages through zones and records. The filters search the loaded page. Enable writes for that credential to add or edit A, AAAA, CNAME, TXT, and MX records. Review the record name and target before applying a change.
 
 ## When a panel has no data
 

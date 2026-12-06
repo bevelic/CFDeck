@@ -9,6 +9,9 @@ fn main() {
         "profile_credential",
         "profile_proxy",
         "profile_probe",
+        "cf_zones",
+        "cf_dns",
+        "cf_dns_change",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

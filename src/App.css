@@ -128,3 +128,11 @@ input:not([type="file"]), select { border: 1px solid var(--line); border-radius:
 .button:disabled { opacity: .5; cursor: not-allowed; }
 
 .language-settings { margin-bottom: 16px; }
+
+.dns-filters,.list-pages { margin-block: 9px; }
+.dns-row { flex-wrap: wrap; }
+.dns-row .record-name { min-width: min(170px, 75%); }
+.dns-drawer { position: fixed; z-index: 11; inset: 0 0 0 auto; width: min(100%, 450px); padding: 24px; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); }
+.dns-drawer .panel-head { font-weight: 600; }
+.dns-drawer > p { margin-bottom: 16px; }
+.dns-drawer .dns-form { grid-template-columns: 1fr; }
