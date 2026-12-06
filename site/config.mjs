@@ -1,4 +1,4 @@
-// 宣传站配置。切换正式发布状态前，请确认 GitHub Release 的四个签名安装包均可下载。
+// 宣传站配置。切换正式发布状态前，请确认 GitHub Release 的四个安装包均可下载。
 export default {
   name: 'CFDeck',
   url: 'https://cfdeck.bevelic.dev',

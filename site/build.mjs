@@ -2,6 +2,7 @@ import { access, copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promis
 import { fileURLToPath, URL } from 'node:url'
 import path from 'node:path'
 import { log } from 'node:console'
+import { createHash } from 'node:crypto'
 import process from 'node:process'
 import config from './config.mjs'
 import { renderPage } from './render.mjs'
@@ -61,6 +62,9 @@ export async function build() {
   const locales = Object.fromEntries(languages.map((locale) => [locale, locale === config.defaultLocale ? '' : `${locale}/`]))
   const assetNames = [...new Set(['site.css', 'site.js', 'mark.png', ...config.screens.map(({ image }) => image)])]
   await Promise.all(assetNames.map((name) => access(path.join(root, 'assets', name))))
+  // 样式变更后让浏览器请求新版本，避免 Pages 缓存旧排版。
+  const stylesheet = await readFile(path.join(root, 'assets', 'site.css'))
+  const cssVersion = createHash('sha256').update(stylesheet).digest('hex').slice(0, 12)
   // Only publish the generated HTML and the explicit asset list. Source, docs and config stay outside Pages.
   await rm(output, { recursive: true, force: true })
   await mkdir(path.join(output, 'assets'), { recursive: true })
@@ -68,7 +72,7 @@ export async function build() {
   for (const [locale, route] of Object.entries(locales)) {
     const target = path.join(output, route)
     await mkdir(target, { recursive: true })
-    await writeFile(path.join(target, 'index.html'), renderPage({ config, content: content[locale], locale, locales, version }))
+    await writeFile(path.join(target, 'index.html'), renderPage({ config, content: content[locale], locale, locales, version, cssVersion }))
   }
   const urls = Object.values(locales).map((route) => `<url><loc>${config.url}/${route}</loc></url>`).join('')
   await writeFile(path.join(output, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>\n`)

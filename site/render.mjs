@@ -55,7 +55,7 @@ function showcase({ config, content: c, assets }) {
 </section>`
 }
 
-export function renderPage({ config, content: c, locale, locales, version }) {
+export function renderPage({ config, content: c, locale, locales, version, cssVersion = '' }) {
   const published = config.release.status === 'published'
   const route = locales[locale]
   const prefix = route ? '../' : './'
@@ -99,7 +99,7 @@ ${alternates}
 <meta property="og:image:alt" content="${escape(c.showcase.screens[config.screens[0].id].alt)}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="${assets}mark.png">
-<link rel="stylesheet" href="${assets}site.css">
+<link rel="stylesheet" href="${assets}site.css${cssVersion ? `?v=${escape(cssVersion)}` : ''}">
 <script type="module" src="${assets}site.js"></script>
 </head>
 <body>

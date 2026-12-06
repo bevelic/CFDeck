@@ -43,7 +43,7 @@
     "eyebrow": "03 / 上手",
     "title": "先逛演示，再接自己的服务。",
     "description": "第一次打开是简体中文，也可以切到 English。演示不需要账号或密钥，改动只留在本机。接入真实服务后，凭证保存在本机加密库里。",
-    "previewNote": "三端候选包已通过构建，签名版尚未发布。想先试，可以从源码构建。",
+    "previewNote": "正式安装包尚未发布。想先试，可以从源码构建。",
     "publishedNote": "从 GitHub Releases 下载与你设备匹配的安装包。",
     "guide": "从源码构建",
     "releases": "查看 Releases",
