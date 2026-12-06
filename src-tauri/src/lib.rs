@@ -1,5 +1,6 @@
 mod commands;
 mod core;
+mod native;
 mod providers;
 
 use tauri::Manager;
@@ -8,6 +9,8 @@ use tauri::Manager;
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            native::install_menu(app)?;
             let folder = app.path().app_local_data_dir()?.join("vault");
             app.manage(core::vault::Vault::new(folder));
             let app = app.handle().clone();
@@ -36,6 +39,7 @@ pub fn run() {
             commands::cf_dns_change,
             commands::cf_ssl,
             commands::cf_registrations,
+            native::native_locale,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run CFDeck");

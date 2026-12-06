@@ -2,7 +2,7 @@
 
 **Availability:** the desktop Demo is available from source using the [development guide](development.md). There is no public installer or hosted Demo. You do not need credentials to try the workspace.
 
-On first launch CFDeck uses Simplified Chinese. To switch to English, open **设置 → 界面语言** and select **English**. You can switch in Demo or Live, and the choice is saved on this device.
+On first launch CFDeck uses Simplified Chinese. To switch to English, open **设置 → 界面语言** and select **English**. You can switch in Demo or Live, and the choice is saved on this device. On macOS, press **⌘,** or choose **Settings** from the CFDeck application menu.
 
 ## Choose an installer when v1.0.0 is published
 

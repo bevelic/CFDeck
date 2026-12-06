@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
+import { isTauri } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import {
   Activity, ArrowDownToLine, ArrowRight, Box, Cable, ChevronRight, CircleHelp, Cloud, Command,
   Globe2, LayoutGrid, Mail, Plus, RotateCcw, Search, Settings2, Sparkles, X,
@@ -49,15 +51,30 @@ function App() {
   function notify(key: string, values?: Record<string, number>) { setNotice({ key, values }); setToastId(count => count + 1) }
 
   useEffect(() => {
-    function openPalette(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    const openSettings = () => { setPage('settings'); setOpen(false) }
+    function shortcut(event: KeyboardEvent) {
+      if (event.repeat || event.isComposing || event.altKey) return
+      if ((event.metaKey !== event.ctrlKey) && event.key === ',') {
+        event.preventDefault()
+        openSettings()
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         setQuery('')
         setOpen(value => !value)
       }
     }
-    window.addEventListener('keydown', openPalette)
-    return () => window.removeEventListener('keydown', openPalette)
+    window.addEventListener('keydown', shortcut)
+    let disposed = false
+    let unlisten: (() => void) | undefined
+    if (isTauri()) void listen('cfdeck-open-settings', () => { if (!disposed) openSettings() }).then(stop => {
+      if (disposed) stop()
+      else unlisten = stop
+    }).catch(() => { /* 窗口内快捷键仍可用。 */ })
+    return () => {
+      disposed = true
+      unlisten?.()
+      window.removeEventListener('keydown', shortcut)
+    }
   }, [])
   useEffect(() => {
     if (!toastId) return
@@ -104,7 +121,7 @@ function App() {
         <button key={key} onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}><Icon size={17}/>{t(name)}</button>)}
       </nav>
       <div className="sidebar-end">
-        <button className="settings-link" onClick={() => navigate('settings')} aria-current={page === 'settings' ? 'page' : undefined}><Settings2 size={17}/> {t('Settings')}</button>
+        <button className="settings-link" aria-keyshortcuts="Meta+, Control+," onClick={() => navigate('settings')} aria-current={page === 'settings' ? 'page' : undefined}><Settings2 size={17}/> {t('Settings')}</button>
         <div className="sidebar-status"><span className="status-dot"/>{t(mode === 'demo' ? 'Local demo workspace' : 'Live workspace')}</div>
       </div>
     </aside>

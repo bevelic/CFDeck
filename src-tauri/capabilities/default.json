@@ -6,6 +6,8 @@
     "main"
   ],
   "permissions": [
-    "allow-workspace"
+    "allow-workspace",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
   ]
 }

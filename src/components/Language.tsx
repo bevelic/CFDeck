@@ -1,3 +1,4 @@
+import { invoke, isTauri } from '@tauri-apps/api/core'
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react'
 import { languageKey, preferredLanguage, translate, type Language } from '../model/locale'
 
@@ -13,6 +14,7 @@ export function LanguageProvider({ children }: PropsWithChildren) {
   })
   useEffect(() => {
     document.documentElement.lang = language
+    if (isTauri()) void invoke('native_locale', {language}).catch(() => { /* 仍可切换工作区界面。 */ })
     try { window.localStorage.setItem(languageKey, language) }
     catch { /* 系统禁用存储时仍允许本次切换。 */ }
   }, [language])

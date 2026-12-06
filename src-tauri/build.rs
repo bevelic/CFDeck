@@ -14,6 +14,7 @@ fn main() {
         "cf_dns_change",
         "cf_ssl",
         "cf_registrations",
+        "native_locale",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()
