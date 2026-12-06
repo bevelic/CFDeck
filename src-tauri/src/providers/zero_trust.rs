@@ -113,7 +113,7 @@ fn safe_origin(value: &str) -> Option<String> {
 }
 
 impl Cloudflare<'_> {
-    pub async fn tunnels(&self, page: u32) -> Result<Page<Vec<Tunnel>>> {
+    pub async fn tunnels(&self, page: u32) -> Result<Page<Tunnel>> {
         let request = self
             .request(Method::GET, &["accounts", self.account_id(), "cfd_tunnel"])?
             .query(&[("is_deleted", false)]);
@@ -178,7 +178,7 @@ impl Cloudflare<'_> {
         })
     }
 
-    pub async fn access_apps(&self, page: u32) -> Result<Page<Vec<AccessApp>>> {
+    pub async fn access_apps(&self, page: u32) -> Result<Page<AccessApp>> {
         let request = self.request(
             Method::GET,
             &["accounts", self.account_id(), "access", "apps"],
@@ -186,7 +186,7 @@ impl Cloudflare<'_> {
         transport::cloudflare_page(paginate(request, page)?).await
     }
 
-    pub async fn access_policies(&self, app: &str, page: u32) -> Result<Page<Vec<Policy>>> {
+    pub async fn access_policies(&self, app: &str, page: u32) -> Result<Page<Policy>> {
         valid_uuid(app)?;
         let request = self.request(
             Method::GET,

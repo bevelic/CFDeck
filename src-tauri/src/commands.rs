@@ -122,7 +122,7 @@ pub async fn cf_tunnels(
     vault: State<'_, Vault>,
     id: String,
     page: u32,
-) -> Result<crate::core::transport::Page<Vec<crate::providers::zero_trust::Tunnel>>> {
+) -> Result<crate::core::transport::Page<crate::providers::zero_trust::Tunnel>> {
     let profile = vault.profile(&id)?;
     crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
         .tunnels(page)
@@ -146,7 +146,7 @@ pub async fn cf_access_apps(
     vault: State<'_, Vault>,
     id: String,
     page: u32,
-) -> Result<crate::core::transport::Page<Vec<crate::providers::zero_trust::AccessApp>>> {
+) -> Result<crate::core::transport::Page<crate::providers::zero_trust::AccessApp>> {
     let profile = vault.profile(&id)?;
     crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
         .access_apps(page)
@@ -159,7 +159,7 @@ pub async fn cf_access_policies(
     id: String,
     app: String,
     page: u32,
-) -> Result<crate::core::transport::Page<Vec<crate::providers::zero_trust::Policy>>> {
+) -> Result<crate::core::transport::Page<crate::providers::zero_trust::Policy>> {
     let profile = vault.profile(&id)?;
     crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
         .access_policies(&app, page)

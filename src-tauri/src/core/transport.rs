@@ -188,6 +188,13 @@ impl CloudflareEnvelope {
         serde_json::from_value(self.result.take().unwrap_or(Value::Null))
             .map_err(|_| AppError::new("response", "Cloudflare returned an unexpected result."))
     }
+
+    fn into_page<T: DeserializeOwned>(mut self) -> Result<Page<T>> {
+        Ok(Page {
+            items: self.parse()?,
+            total_pages: self.result_info.and_then(|info| info.total_pages),
+        })
+    }
 }
 
 pub async fn cloudflare<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T> {
@@ -197,11 +204,7 @@ pub async fn cloudflare<T: DeserializeOwned>(request: reqwest::RequestBuilder) -
 pub async fn cloudflare_page<T: DeserializeOwned>(
     request: reqwest::RequestBuilder,
 ) -> Result<Page<T>> {
-    let mut envelope: CloudflareEnvelope = json(request).await?;
-    Ok(Page {
-        items: envelope.parse()?,
-        total_pages: envelope.result_info.and_then(|info| info.total_pages),
-    })
+    json::<CloudflareEnvelope>(request).await?.into_page()
 }
 
 #[derive(Serialize)]
@@ -250,6 +253,47 @@ mod tests {
                 .unwrap();
         assert!(unknown.parse::<Vec<Value>>().unwrap().is_empty());
         assert_eq!(unknown.result_info.and_then(|info| info.total_pages), None);
+    }
+
+    #[test]
+    fn cloudflare_page_deserializes_flat_email_rules_and_zero_trust_resources() {
+        fn parse<T: DeserializeOwned + Serialize>(item: Value) -> Value {
+            let provider = serde_json::json!({
+                "success": true, "result": [item], "result_info": {"total_pages": 2}
+            });
+            let envelope: CloudflareEnvelope = serde_json::from_value(provider).unwrap();
+            serde_json::to_value(envelope.into_page::<T>().unwrap()).unwrap()
+        }
+        use crate::providers::{email_routing, zero_trust};
+        let rules = parse::<email_routing::Rule>(serde_json::json!({
+            "id":"test-rule", "enabled":true, "actions":[{"type":"forward","value":["someone@example.test"]}],
+            "matchers":[{"type":"literal","field":"to","value":"shop@example.test"}]
+        }));
+        assert_eq!(
+            rules["items"][0]["matchers"][0]["value"],
+            "shop@example.test"
+        );
+        let addresses = parse::<email_routing::Address>(
+            serde_json::json!({"id":"test-address","email":"someone@example.test","verified":null}),
+        );
+        assert!(addresses["items"][0]["verified"].is_null());
+        let tunnel = parse::<zero_trust::Tunnel>(
+            serde_json::json!({"id":"test-tunnel","status":"healthy","name":"Tunnel","config_src":"local"}),
+        );
+        assert_eq!(tunnel["items"][0]["configSrc"], "local");
+        assert_eq!(tunnel["totalPages"], 2);
+        let apps = parse::<zero_trust::AccessApp>(
+            serde_json::json!({"id":"test-app","self_hosted_domains":["dashboard.example.test"]}),
+        );
+        assert_eq!(
+            apps["items"][0]["selfHostedDomains"][0],
+            "dashboard.example.test"
+        );
+        let policies = parse::<zero_trust::Policy>(
+            serde_json::json!({"name":"Team","decision":"allow","precedence":1,"include":[{"email":{"email":"worker@example.test"}}]}),
+        );
+        assert_eq!(policies["items"][0]["precedence"], 1);
+        assert!(!policies.to_string().contains("worker@example.test"));
     }
 
     #[test]

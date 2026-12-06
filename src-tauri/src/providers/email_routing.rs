@@ -83,9 +83,9 @@ pub enum Change {
 #[derive(Serialize)]
 pub struct View {
     status: Result<Status>,
-    rules: Result<Page<Vec<Rule>>>,
+    rules: Result<Page<Rule>>,
     catch_all: Result<Rule>,
-    addresses: Result<Page<Vec<Address>>>,
+    addresses: Result<Page<Address>>,
 }
 
 impl Cloudflare<'_> {
