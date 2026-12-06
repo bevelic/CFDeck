@@ -3,7 +3,7 @@ import { URL } from 'node:url'
 import process from 'node:process'
 import { log } from 'node:console'
 
-const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
+const read = path => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const npm = JSON.parse(read('../package.json'))
 const tauri = JSON.parse(read('../src-tauri/tauri.conf.json'))
 const cargo = read('../src-tauri/Cargo.toml').match(/\[package\][^[]*\nversion\s*=\s*"([^"\n]+)"/)?.[1]
