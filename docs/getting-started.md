@@ -1,0 +1,27 @@
+# Getting started
+
+**Availability:** the desktop Demo is available from source using the [development guide](development.md). There is no public installer or hosted Demo. You do not need credentials to try the workspace.
+
+## Choose an installer when v1.0.0 is published
+
+Use the [project Releases page](https://github.com/bevelic/CFDeck/releases). Select the release tagged v1.0.0, check its supported OS versions and compare the file hash with SHA256SUMS. A source archive is not an installer.
+
+| Device | Expected file | Installation and first check |
+|---|---|---|
+| Mac with Apple silicon / Intel | DMG matching the chip shown in About This Mac | Open the disk image, move CFDeck to Applications, launch it and verify the macOS publisher prompt. |
+| Windows x64 | MSI, or the EXE installer | Check publisher details, run one installer, then launch CFDeck from Start. Release notes will specify the WebView2 requirement. |
+| Android | Release APK compatible with the device ABI | Verify the release and signer, allow installation from the selected source if required, install, then remove that source permission if desired. Keep the same signer for updates. |
+
+Compare hashes locally with `shasum -a 256 FILE` on macOS or `Get-FileHash FILE -Algorithm SHA256` in PowerShell. A checksum detects file corruption; it does not replace checking publisher identity. If a signature, hash or platform does not match, stop rather than bypassing OS protections.
+
+## First five minutes
+
+1. Select **Demo**. Open a domain from Overview and filter to A records. Toggle the proxy for a fictional record, return to the overview, then reset the demo profile.
+2. Open Network. Compare a node's control connection with its route approval, and copy its example IP. On desktop use the command palette; on Android use the Network tab or the row's accessible action menu.
+3. In Tools, try a simulated upload and copy its Markdown link. Sending demo email or changing a demo route never calls a provider. Sample links are illustrative.
+4. When Live connectors are available, create a separate profile, choose one provider, unlock the local vault, and start with a read operation from the [permissions guide](token-permissions.md). Check the account, resource scope, source and observation time before enabling writes.
+5. Once real uploads are available, select the intended bucket and domain. A private bucket does not acquire a public URL by uploading a file. Preview the destination before sending mail or modifying a catch-all.
+
+## When a panel has no data
+
+“No resources,” “permission denied,” “last observed,” and “unavailable” are distinct states. Check the profile, service URL, scope and date range before changing credentials. A disabled Pangolin API or unsupported metrics dataset should leave other providers usable. An account ID and email cannot authenticate a Cloudflare API Token request. Delete or rotate a compromised key at its provider; removing a local profile alone cannot revoke it.

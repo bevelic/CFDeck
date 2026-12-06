@@ -1,0 +1,23 @@
+# Local planning, audits and test evidence (including the retired path).
+/docs/internal/
+/docs/develop/
+
+# Credentials, local signing material and per-machine Android configuration.
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+local.properties
+
+# Generated dependencies and build output.
+node_modules/
+target/
+/dist/
+.DS_Store
+
+# TypeScript build cache.
+*.tsbuildinfo
