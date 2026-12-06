@@ -2,6 +2,8 @@
 
 **Availability:** the desktop Demo is available from source using the [development guide](development.md). There is no public installer or hosted Demo. You do not need credentials to try the workspace.
 
+On first launch CFDeck uses Simplified Chinese. To switch to English, open **设置 → 界面语言** and select **English**. You can switch in Demo or Live, and the choice is saved on this device.
+
 ## Choose an installer when v1.0.0 is published
 
 Use the [project Releases page](https://github.com/bevelic/CFDeck/releases). Select the release tagged v1.0.0, check its supported OS versions and compare the file hash with SHA256SUMS. A source archive is not an installer.

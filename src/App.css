@@ -126,3 +126,5 @@ input:not([type="file"]), select { border: 1px solid var(--line); border-radius:
 .inline-label,.settings-form > .inline-label { display: inline-flex; align-items: center; gap: 8px; }
 .profile-add { margin-top: 12px; }
 .button:disabled { opacity: .5; cursor: not-allowed; }
+
+.language-settings { margin-bottom: 16px; }
