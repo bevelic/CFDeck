@@ -512,6 +512,27 @@ pub async fn r2_storage_snapshot(
 }
 
 #[tauri::command]
+pub async fn r2_domains(
+    vault: State<'_, Vault>,
+    id: String,
+    bucket: String,
+) -> Result<Vec<crate::providers::r2_domains::Domain>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::r2_domains::list(&profile, &bucket).await
+}
+
+#[tauri::command]
+pub async fn r2_domain_change(
+    vault: State<'_, Vault>,
+    id: String,
+    bucket: String,
+    change: crate::providers::r2_domains::Change,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    crate::providers::r2_domains::change(&profile, &bucket, change).await
+}
+
+#[tauri::command]
 pub async fn r2_objects(
     vault: State<'_, Vault>,
     id: String,

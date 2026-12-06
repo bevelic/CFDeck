@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { partBytes, publicObjectUrl, sendParts, type UploadPart } from './storage'
+import { partBytes, publicObjectUrl, sendParts, servingOrigin, type UploadPart } from './storage'
 
 it('builds a separate HTTPS link and escapes object keys without changing their hierarchy', () => {
   expect(publicObjectUrl('https://cdn.example', '图/a b(1).png')).toBe('https://cdn.example/%E5%9B%BE/a%20b%281%29.png')
@@ -26,4 +26,14 @@ it('resumes after an interrupted part and advances only when the server returns 
   expect(await sendParts(file, confirmed, sender, untilPaused, () => {})).toBe(true)
   expect(requests).toEqual([[1, partBytes], [2, partBytes], [2, partBytes], [3, 15]])
   expect(confirmed.map(part => part.etag)).toEqual(['"tag1"', '"tag2"', '"tag3"'])
+})
+
+it('only serves links when Cloudflare confirms public access, ownership and TLS', () => {
+  const ready = {domain:'files.example.com', enabled:true, status:{ownership:'active', ssl:'active'}}
+  expect(servingOrigin(ready)).toBe('https://files.example.com')
+  expect(servingOrigin({...ready, enabled:false})).toBeUndefined()
+  expect(servingOrigin({...ready, status:{ownership:'pending', ssl:'active'}})).toBeUndefined()
+  expect(servingOrigin({...ready, status:{ownership:'active', ssl:'initializing'}})).toBeUndefined()
+  expect(servingOrigin({...ready, domain:'files.example.com@attacker.example'})).toBeUndefined()
+  expect(publicObjectUrl('example.com', 'file')).toBeUndefined()
 })

@@ -92,7 +92,7 @@ fn signed_headers(
     Ok(headers)
 }
 
-fn r2_url(origin: &Url, bucket: &str, key: Option<&str>, query: &[(&str, &str)]) -> Result<Url> {
+pub(super) fn validate_bucket(bucket: &str) -> Result<()> {
     let has_bad_bucket = bucket.len() < 3
         || bucket.len() > 63
         || !bucket
@@ -109,6 +109,11 @@ fn r2_url(origin: &Url, bucket: &str, key: Option<&str>, query: &[(&str, &str)])
     if has_bad_bucket {
         return Err(AppError::new("validation", "Enter a valid R2 bucket name."));
     }
+    Ok(())
+}
+
+fn r2_url(origin: &Url, bucket: &str, key: Option<&str>, query: &[(&str, &str)]) -> Result<Url> {
+    validate_bucket(bucket)?;
     let mut target = format!("{}{bucket}", origin.as_str());
     if let Some(key) = key {
         if key.is_empty()

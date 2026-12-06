@@ -99,6 +99,8 @@ pub fn run() {
             #[cfg(target_os = "android")]
             native_share::native_haptic,
             commands::r2_storage_snapshot,
+            commands::r2_domains,
+            commands::r2_domain_change,
             commands::r2_objects,
             commands::r2_put,
             commands::r2_delete,

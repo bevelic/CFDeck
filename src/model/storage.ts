@@ -5,6 +5,17 @@ export const maxUploadBytes = partBytes * 10_000
 export type ObjectEntry = { key: string; size: number; lastModified?: string | null; etag?: string | null }
 export type ObjectPage = { objects: ObjectEntry[]; prefixes: string[]; cursor: string | null }
 export type IncomingFile = { file: File; source: "clipboard" | "share" }
+export type R2Domain = { domain: string; enabled: boolean; status: { ownership: string; ssl: string } }
+export type R2DomainChange =
+  | { operation: 'attach'; zone: string; domain: string }
+  | { operation: 'access'; domain: string; previous: boolean; enabled: boolean }
+
+export function servingOrigin(domain?: R2Domain) {
+  if (!domain?.enabled || domain.status.ownership !== 'active' || domain.status.ssl !== 'active') return
+  if (!domain.domain.includes('.') || !domain.domain.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) return
+  return 'https://' + domain.domain
+}
+
 export type UploadTarget = { id: string; bucket: string; key: string }
 export type UploadTicket = { uploadId: string; marker: string }
 export type UploadPart = { number: number; etag: string }
@@ -30,7 +41,8 @@ function metadata({id, bucket, key}: UploadTarget) {
 }
 
 export function publicObjectUrl(base: string, key: string) {
-  const origin = new URL(base)
+  let origin: URL
+  try { origin = new URL(base) } catch { return }
   if (origin.protocol !== 'https:' || origin.pathname !== '/' || origin.search || origin.hash || origin.username || origin.password) return
   if (key.split('/').some(part => part === '.' || part === '..')) return
   const escaped = key.split('/').map(part => encodeURIComponent(part).replace(/[()]/g, c => c === '(' ? '%28' : '%29'))
@@ -38,6 +50,8 @@ export function publicObjectUrl(base: string, key: string) {
 }
 
 export const storageApi = {
+  domains: (id: string, bucket: string) => invoke<R2Domain[]>('r2_domains', {id, bucket}),
+  changeDomain: (id: string, bucket: string, change: R2DomainChange) => invoke<void>('r2_domain_change', {id, bucket, change}),
   list: (id: string, bucket: string, prefix: string, cursor?: string) => invoke<ObjectPage>('r2_objects', {id, bucket, prefix, cursor}),
   put: async (target: UploadTarget, file: File) => invoke<void>('r2_put', await file.arrayBuffer(), {
     headers: {...metadata(target), 'x-cfdeck-media': file.type},

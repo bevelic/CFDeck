@@ -51,6 +51,8 @@ fn main() {
         "native_clipboard_png",
         "native_locale",
         "r2_storage_snapshot",
+        "r2_domains",
+        "r2_domain_change",
         "r2_objects",
         "r2_put",
         "r2_delete",

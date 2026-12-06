@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDownToLine, Folder, RotateCcw } from 'lucide-react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { SwipeRow } from '../../components/SwipeRow'
 import { errorText, type Profile } from '../../model/live'
-import { isUnknownUpload, maxUploadBytes, partBytes, publicObjectUrl, sendParts, storageApi, type IncomingFile, type ObjectEntry, type ObjectPage, type UploadPart, type UploadTarget, type UploadTicket } from '../../model/storage'
+import { useProviderQuery } from '../../model/useProviderQuery'
+import { R2Domains } from './R2Domains'
+import { isUnknownUpload, maxUploadBytes, partBytes, publicObjectUrl, sendParts, servingOrigin, storageApi, type IncomingFile, type ObjectEntry, type ObjectPage, type UploadPart, type UploadTarget, type UploadTicket } from '../../model/storage'
 
 type Result = { key: string; data: ObjectPage } | { key: string; error: string }
 type Multipart = { target: UploadTarget; ticket: UploadTicket; parts: UploadPart[] }
@@ -13,6 +15,7 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
   const { t, language } = useLanguage()
   const credential = profile.credentials.find(item => item.provider === 'r2')
   const [bucket, setBucket] = useState(credential?.bucket ?? '')
+  const [selection, setSelection] = useState('')
   const [prefix, setPrefix] = useState('')
   const [retry, setRetry] = useState(0)
   const [tokens, setTokens] = useState<string[]>([])
@@ -34,6 +37,18 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
   const canWrite = credential?.allowWrites === true
   const busy = working || hasSession
   const uncertain = phase === 'unknown'
+  const cloudflare = profile.credentials.find(item => item.provider === 'cloudflare')
+  const matching = !!credential && !!cloudflare && credential.resource.toLowerCase() === cloudflare.resource.toLowerCase()
+  const loadDomains = useCallback(() => storageApi.domains(profile.id, bucket), [bucket, profile.id])
+  const domainQuery = useProviderQuery(matching && bucket ? loadDomains : undefined)
+  const domains = Array.isArray(domainQuery.data) ? domainQuery.data : []
+  const activeDomain = servingOrigin(domains.find(domain => domain.domain === selection))
+  // 手工源地址仅用于绑定它的默认存储桶；已知停用或待配置的域名不能走手工回退。
+  const manual = credential?.bucket === bucket ? credential?.origin : undefined
+  const manualDomain = manual ? domains.find(domain => publicObjectUrl(manual, 'check') === publicObjectUrl('https://' + domain.domain, 'check')) : undefined
+  const publicOrigin = activeDomain ?? (!selection && (!manualDomain || servingOrigin(manualDomain))
+    && (!matching || domainQuery.data !== undefined) ? manual : undefined)
+
 
   useEffect(() => () => { paused.current = true }, [])
 
@@ -54,7 +69,7 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
   async function copy(objectKey: string, markdown: boolean) {
     setError('')
     try {
-      const url = credential?.origin && publicObjectUrl(credential.origin, objectKey)
+      const url = publicOrigin && publicObjectUrl(publicOrigin, objectKey)
       if (!url) return
       await navigator.clipboard.writeText(markdown ? `![R2 image](${url})` : url)
       setNotice('Copied to clipboard')
@@ -75,7 +90,7 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
     setPhase(undefined); setConfirmed(0); setHasSession(false)
     setPendingFile(undefined)
     setTokens([]); setRetry(value => value + 1)
-    if (credential?.origin) await copy(objectKey, file.type.startsWith('image/'))
+    if (publicOrigin) await copy(objectKey, file.type.startsWith('image/'))
     else setNotice('Upload completed.')
   }
 
@@ -159,6 +174,7 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
       event.preventDefault()
       if (busy) return
       const next = String(new FormData(event.currentTarget).get('bucket') ?? '').trim()
+      if (next !== bucket) setSelection('')
       setBucket(next); move(''); setRetry(value => value + 1)
     }}>
       <label className="inline-label">{t('R2 bucket')}<input name="bucket" required maxLength={63} defaultValue={bucket} disabled={busy}/></label>
@@ -171,7 +187,10 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
     </div>}
     {bucket && <>
       <div className="actions list-pages"><Button disabled={busy || !prefix} onClick={() => move(prefix.replace(/[^/]+\/$/, ''))}>{t('Parent folder')}</Button><span className="tag">{bucket}/{prefix}</span></div>
-      {credential.origin && <p className="muted">{t('Public links use the HTTPS origin configured in settings. Availability is not verified here.')}</p>}
+      <R2Domains key={bucket} profile={profile} bucket={bucket} matching={matching}
+        result={domainQuery.data} refresh={domainQuery.refresh} busy={busy}
+        selected={selection} select={setSelection} canWrite={cloudflare?.allowWrites === true}/>
+      {publicOrigin && <p className="muted">{activeDomain ? t('Object links use {domain}.', {domain:activeDomain}) : t('Public links use the HTTPS origin configured in settings. Availability is not verified here.')}</p>}
       {canWrite && <label className="file-drop" onDragOver={event => event.preventDefault()} onDrop={event => {event.preventDefault(); choose(event.dataTransfer.files[0])}}>
         <ArrowDownToLine size={18}/>{t('Drop a file, choose a file, or paste an image')}<input type="file" disabled={busy} onChange={event => { choose(event.target.files?.[0]); event.target.value = '' }}/>
       </label>}
@@ -190,9 +209,9 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
       {!result && <p className="muted" aria-busy="true">{t('Loading objects…')}</p>}
       {result && 'error' in result && <p className="notice" role="alert">{t(result.error)}</p>}
       {data?.prefixes.map(folder => <div className="record" key={folder}><Folder size={16}/><strong className="record-name">{folder.slice(prefix.length)}</strong><Button disabled={busy} onClick={() => move(folder)}>{t('Open folder')}</Button></div>)}
-      {data?.objects.map(object => <SwipeRow className="record dns-row" key={object.key} onLeft={credential.origin ? () => void copy(object.key, false) : undefined}>
+      {data?.objects.map(object => <SwipeRow className="record dns-row" key={object.key} onLeft={publicOrigin ? () => void copy(object.key, false) : undefined}>
         <span className="record-name"><strong>{object.key.slice(prefix.length) || object.key}</strong><small>{object.size.toLocaleString(language)} {t('bytes')}</small></span>
-        {credential.origin && <><Button onClick={() => void copy(object.key,false)}>{t('Copy link')}</Button><Button onClick={() => void copy(object.key,true)}>{t('Copy Markdown')}</Button></>}
+        {publicOrigin && <><Button onClick={() => void copy(object.key,false)}>{t('Copy link')}</Button><Button onClick={() => void copy(object.key,true)}>{t('Copy Markdown')}</Button></>}
         {canWrite && <Button variant="danger" disabled={busy} onClick={() => {setRemoval(object); setPendingFile(undefined)}}>{t('Delete')}</Button>}
       </SwipeRow>)}
       {data && (tokens.length > 0 || data.cursor) && <div className="actions list-pages">
