@@ -44,7 +44,7 @@ rustup target add aarch64-linux-android
 pnpm tauri android build --target aarch64 --debug --apk
 ```
 
-The debug APK is for local testing. A public build requires its own signing key.
+The debug APK is for local testing. For the three-target GitHub workflow, signature verification and release checklist, see [Building and publishing CFDeck](releasing.md).
 
 ## Changes and reviews
 
