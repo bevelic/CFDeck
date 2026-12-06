@@ -1,5 +1,6 @@
 mod commands;
 mod core;
+mod device_key;
 mod native;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod native_desktop;
@@ -30,33 +31,31 @@ pub fn run() {
             if let Err(error) = native_desktop::install_tray(app) {
                 eprintln!("CFDeck tray could not be created: {error}");
             }
-            let app = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                let mut clock = tokio::time::interval(std::time::Duration::from_secs(15));
-                loop {
-                    clock.tick().await;
-                    #[cfg(target_os = "macos")]
-                    native_tray_drop::expire(&app);
-                    // status 淘汰过期会话而不续期；后台留有密钥的时间不超过一个检查周期。
-                    let status = app.state::<core::vault::Vault>().status();
-                    #[cfg(any(target_os = "macos", target_os = "windows"))]
-                    native_desktop::vault_status(&app, status.is_ok_and(|status| status.unlocked));
-                    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-                    let _ = status;
-                }
-            });
+            #[cfg(target_os = "macos")]
+            {
+                let app = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let mut clock = tokio::time::interval(std::time::Duration::from_secs(15));
+                    loop {
+                        clock.tick().await;
+                        native_tray_drop::expire(&app);
+                    }
+                });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::vault_status,
-            commands::vault_unlock,
-            commands::vault_lock,
+            commands::vault_initialize,
+            commands::vault_migrate,
             commands::profile_list,
             commands::profile_create,
             commands::profile_remove,
             commands::profile_credential,
             commands::profile_proxy,
             commands::profile_probe,
+            commands::cf_connect,
+            commands::cf_set_writes,
             commands::cf_zones,
             commands::cf_domain_search,
             commands::cf_record,

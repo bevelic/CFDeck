@@ -21,8 +21,8 @@ export function errorText(error: unknown) {
 
 export const live = {
   status: () => invoke<VaultStatus>('vault_status'),
-  lock: () => invoke<void>('vault_lock'),
-  unlock: (password: string) => invoke<Profile[]>('vault_unlock', { password }),
+  initialize: () => invoke<Profile[]>('vault_initialize'),
+  migrate: (password: string) => invoke<Profile[]>('vault_migrate', { password }),
   profiles: () => invoke<Profile[]>('profile_list'),
   create: (name: string) => invoke<Profile>('profile_create', { name }),
   remove: (id: string) => invoke<void>('profile_remove', { id }),
@@ -30,4 +30,7 @@ export const live = {
     invoke<Profile>('profile_credential', { id, provider, credential }),
   proxy: (id: string, config: Proxy) => invoke<Profile>('profile_proxy', { id, config }),
   probe: (id: string) => invoke<Probe[]>('profile_probe', { id }),
+  connectCloudflare: (input: { id?: string; accountId: string; token: string; allowWrites: boolean }) =>
+    invoke<Profile>('cf_connect', input),
+  setCloudflareWrites: (id: string, enabled: boolean) => invoke<Profile>('cf_set_writes', { id, enabled }),
 }

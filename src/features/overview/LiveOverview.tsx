@@ -32,7 +32,7 @@ export function LiveOverview({ profile, onNavigate }: { profile: Profile; onNavi
   const { t } = useLanguage()
   const [revision, setRevision] = useState(0)
   return <section className="stack" aria-label={t('Overview')}>
-    <div className="actions overview-toolbar"><span className="muted">{t('Current profile · provider data')}</span>
+    <div className="actions overview-toolbar"><span className="muted">{profile.name}</span>
       <Button onClick={() => setRevision(value => value + 1)}><RefreshCw size={15}/>{t('Refresh overview')}</Button></div>
     <OverviewCards key={revision} profile={profile} onNavigate={onNavigate}/>
   </section>

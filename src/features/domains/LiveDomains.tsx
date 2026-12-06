@@ -58,18 +58,18 @@ export function LiveDomains({ profile, onSettings, target }: {profile: Profile; 
             {filtered.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select></label>}
         </div>
-        {!filtered.length && <p className="muted">{t('No matching zones.')}</p>}
+        {!filtered.length && <p className="muted">{t(filter.trim() ? 'No matching zones.' : 'No domains in this account. Check the account ID and the token’s zone access.')}</p>}
         <Pagination page={page} data={zonePage} move={next => { setRecord(undefined); setZone(undefined); setPage(next) }}/>
       </>}
     </section>}
-    {view === 'dns' && selected && (zonePage || !!zone) && <Records key={selected.id} profileId={profile.id} zone={selected} writes={credential.allowWrites} recordId={record} endSearch={() => setRecord(undefined)}/>}
+    {view === 'dns' && selected && (zonePage || !!zone) && <Records key={selected.id} profileId={profile.id} zone={selected} writes={credential.allowWrites} recordId={record} endSearch={() => setRecord(undefined)} onSettings={onSettings}/>}
     {view === 'ssl' && selected && zonePage && <DomainSsl key={selected.id} profileId={profile.id} zone={selected}/>}
     {view === 'registrar' && <RegistrarPanel profileId={profile.id}/>}
     {view === 'redirects' && <RedirectPanel profileId={profile.id} writes={credential.allowWrites}/>}
   </div>
 }
 
-function Records({ profileId, zone, writes, recordId, endSearch }: { profileId: string; zone: Zone; writes: boolean; recordId?: string; endSearch: () => void }) {
+function Records({ profileId, zone, writes, recordId, endSearch, onSettings }: { profileId: string; zone: Zone; writes: boolean; recordId?: string; endSearch: () => void; onSettings: () => void }) {
   const { t } = useLanguage()
   const [page, setPage] = useState(1)
   const [retry, setRetry] = useState(0)
@@ -91,7 +91,7 @@ function Records({ profileId, zone, writes, recordId, endSearch }: { profileId: 
     {!result && <section className="panel" aria-busy="true">{t('Loading records…')}</section>}
     {result && 'error' in result && <section className="panel"><p className="notice" role="alert">{t(result.error)}</p><Button onClick={() => setRetry(value => value + 1)}>{t('Retry')}</Button>{recordId && <Button onClick={endSearch}>{t('Show all records')}</Button>}</section>}
     {records && <>
-      <DnsPanel zone={zone} rows={records.items} writes={writes} endSearch={recordId ? endSearch : undefined} change={async change => {
+      <DnsPanel zone={zone} rows={records.items} writes={writes} endSearch={recordId ? endSearch : undefined} onSettings={onSettings} change={async change => {
         const updated = await dnsApi.change(profileId, zone.id, change)
         // 如果只刷新了另一页，不把当前操作的结果写入该页。
         setLoad(previous => {

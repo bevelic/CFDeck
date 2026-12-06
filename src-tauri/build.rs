@@ -5,14 +5,16 @@ fn main() {
     }
     const COMMANDS: &[&str] = &[
         "vault_status",
-        "vault_unlock",
-        "vault_lock",
+        "vault_initialize",
+        "vault_migrate",
         "profile_list",
         "profile_create",
         "profile_remove",
         "profile_credential",
         "profile_proxy",
         "profile_probe",
+        "cf_connect",
+        "cf_set_writes",
         "cf_zones",
         "cf_domain_search",
         "cf_record",

@@ -58,6 +58,23 @@ pub async fn tap(app: &AppHandle) -> Result<()> {
         .map_err(|_| unavailable())
 }
 
+pub async fn vault_key(app: &AppHandle, proposed: Option<&str>) -> Result<String> {
+    #[derive(Deserialize)]
+    struct ProtectedKey {
+        key: String,
+    }
+    Ok(app
+        .state::<NativeShare<Wry>>()
+        .0
+        .run_mobile_plugin_async::<ProtectedKey>(
+            "vaultKey",
+            serde_json::json!({ "proposed": proposed }),
+        )
+        .await
+        .map_err(|_| crate::device_key::unavailable())?
+        .key)
+}
+
 pub async fn read(app: &AppHandle, id: String) -> Result<tauri::ipc::Response> {
     use std::io::Read;
     validate_id(&id)?;

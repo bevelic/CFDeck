@@ -2,7 +2,6 @@ use std::{
     fs::{self, File},
     path::PathBuf,
     sync::{Mutex, MutexGuard},
-    time::{Duration, Instant},
 };
 
 use argon2::{Algorithm, Argon2, Params, Version};
@@ -15,20 +14,17 @@ use super::{
     vault_file::{self, Salt, Snapshot},
 };
 
-const IDLE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
-
 struct Session {
     key: Zeroizing<[u8; 32]>,
     salt: Salt,
     _file_lock: File,
     profiles: Vec<Profile>,
-    touched: Instant,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    exists: bool,
+    pub(crate) exists: bool,
     legacy: bool,
     pub(crate) unlocked: bool,
 }
@@ -47,82 +43,115 @@ impl Vault {
     }
 
     fn snapshot(&self) -> PathBuf {
+        self.directory.join("profiles-v2.vault")
+    }
+
+    fn legacy_snapshot(&self) -> PathBuf {
         self.directory.join("profiles-v1.vault")
     }
 
     fn session(&self) -> Result<MutexGuard<'_, Option<Session>>> {
-        let mut session = self.session.lock().map_err(|_| AppError::internal())?;
-        if session
-            .as_ref()
-            .is_some_and(|value| value.touched.elapsed() >= IDLE_TIMEOUT)
-        {
-            *session = None;
-        }
-        Ok(session)
+        self.session.lock().map_err(|_| AppError::internal())
     }
 
     pub fn status(&self) -> Result<Status> {
+        let exists = self.snapshot().is_file();
         Ok(Status {
-            exists: self.snapshot().is_file(),
-            legacy: self.directory.join("profiles-v1.hold").is_file(),
+            exists,
+            legacy: !exists && self.legacy_snapshot().is_file(),
             unlocked: self.session()?.is_some(),
         })
     }
 
-    pub fn lock(&self) -> Result<()> {
-        *self.session()? = None;
-        Ok(())
-    }
-
-    pub fn unlock(&self, password: Zeroizing<String>) -> Result<Vec<ProfileSummary>> {
-        let mut session = self.session()?;
-        if let Some(current) = session.as_mut() {
-            current.touched = Instant::now();
-            return Ok(current.profiles.iter().map(Into::into).collect());
-        }
+    fn file_lock(&self, name: &str) -> Result<File> {
         fs::create_dir_all(&self.directory).map_err(|_| AppError::internal())?;
-        let file_lock = File::options()
+        let file = File::options()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
-            .open(self.directory.join("profiles-v1.lock"))
+            .open(self.directory.join(name))
             .map_err(|_| AppError::internal())?;
-        file_lock.try_lock().map_err(|_| {
+        file.try_lock().map_err(|_| {
             AppError::new(
                 "vault_busy",
-                "The vault is already open in another CFDeck process.",
+                "Another CFDeck process is using the saved accounts.",
             )
         })?;
-        let snapshot = self.snapshot();
-        let exists = snapshot.is_file();
-        if password.len() > 512 || password.is_empty() || (!exists && password.chars().count() < 12)
-        {
-            return Err(AppError::new(
-                "validation",
-                "Use a vault passphrase of at least 12 characters and at most 512 bytes.",
-            ));
+        Ok(file)
+    }
+
+    pub fn restore(&self, key: Zeroizing<[u8; 32]>) -> Result<Vec<ProfileSummary>> {
+        self.open(key, None)
+    }
+
+    pub fn initialize(
+        &self,
+        key: Zeroizing<[u8; 32]>,
+        profile: Option<Profile>,
+    ) -> Result<Vec<ProfileSummary>> {
+        self.open(key, Some(Initial::New(profile)))
+    }
+
+    pub fn migrate(
+        &self,
+        key: Zeroizing<[u8; 32]>,
+        password: Zeroizing<String>,
+    ) -> Result<Vec<ProfileSummary>> {
+        self.open(key, Some(Initial::Migrate(password)))
+    }
+
+    fn open(
+        &self,
+        key: Zeroizing<[u8; 32]>,
+        initial: Option<Initial>,
+    ) -> Result<Vec<ProfileSummary>> {
+        let configured = || {
+            AppError::new(
+                "conflict",
+                "CFDeck already has saved accounts. Close and reopen the app.",
+            )
+        };
+        let mut session = self.session()?;
+        if let Some(current) = session.as_ref() {
+            return if initial.is_none() {
+                Ok(current.profiles.iter().map(Into::into).collect())
+            } else {
+                Err(configured())
+            };
         }
-        let existing = if exists {
-            Some(Snapshot::read(&snapshot)?)
-        } else {
-            None
-        };
-        let salt = match &existing {
-            Some(existing) => existing.salt,
-            None => vault_file::random()?,
-        };
-        let mut key = Zeroizing::new([0; 32]);
-        let params = Params::new(64 * 1024, 3, 1, Some(32)).map_err(|_| AppError::internal())?;
-        Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-            .hash_password_into(password.as_bytes(), &salt, &mut *key)
-            .map_err(|_| AppError::internal())?;
-        let profiles = if let Some(existing) = existing {
-            existing.decrypt(&key)?
-        } else {
-            // 早期 Stronghold 测试快照使用另一文件名，正式版新建时不覆盖。
-            vault_file::save(&self.directory, &snapshot, &key, &salt, &[])?;
-            Vec::new()
+        let file_lock = self.file_lock("profiles-v2.lock")?;
+        let snapshot = self.snapshot();
+        let (salt, profiles) = match initial {
+            None => {
+                let existing =
+                    Snapshot::read(&snapshot).map_err(|_| crate::device_key::unavailable())?;
+                let salt = existing.salt;
+                (
+                    salt,
+                    existing
+                        .decrypt(&key)
+                        .map_err(|_| crate::device_key::unavailable())?,
+                )
+            }
+            Some(initial) => {
+                if snapshot.exists() {
+                    return Err(configured());
+                }
+                let profiles = match initial {
+                    Initial::New(profile) => profile.into_iter().collect(),
+                    Initial::Migrate(password) => {
+                        // 与旧版共用锁文件，防止迁移时另一进程写入。
+                        let _legacy_lock = self.file_lock("profiles-v1.lock")?;
+                        let existing = Snapshot::read(&self.legacy_snapshot())?;
+                        let old_key = derive_legacy_key(&password, &existing.salt)?;
+                        existing.decrypt(&old_key)?
+                    }
+                };
+                let salt = vault_file::random()?;
+                vault_file::save(&self.directory, &snapshot, &key, &salt, &profiles)?;
+                (salt, profiles)
+            }
         };
         let output = profiles.iter().map(Into::into).collect();
         *session = Some(Session {
@@ -130,22 +159,19 @@ impl Vault {
             salt,
             _file_lock: file_lock,
             profiles,
-            touched: Instant::now(),
         });
         Ok(output)
     }
 
     pub fn profiles(&self) -> Result<Vec<ProfileSummary>> {
-        let mut guard = self.session()?;
-        let session = guard.as_mut().ok_or_else(AppError::locked)?;
-        session.touched = Instant::now();
+        let guard = self.session()?;
+        let session = guard.as_ref().ok_or_else(AppError::locked)?;
         Ok(session.profiles.iter().map(Into::into).collect())
     }
 
     pub fn profile(&self, id: &str) -> Result<Profile> {
-        let mut guard = self.session()?;
-        let session = guard.as_mut().ok_or_else(AppError::locked)?;
-        session.touched = Instant::now();
+        let guard = self.session()?;
+        let session = guard.as_ref().ok_or_else(AppError::locked)?;
         session
             .profiles
             .iter()
@@ -157,7 +183,6 @@ impl Vault {
     fn edit<T>(&self, edit: impl FnOnce(&mut Vec<Profile>) -> Result<T>) -> Result<T> {
         let mut guard = self.session()?;
         let session = guard.as_mut().ok_or_else(AppError::locked)?;
-        session.touched = Instant::now();
         // 先生成加密快照并原子替换。磁盘写入失败时保留原会话和原文件。
         let mut next = session.profiles.clone();
         let result = edit(&mut next)?;
@@ -180,6 +205,15 @@ impl Vault {
                 "Enter a profile name between 1 and 80 characters.",
             ));
         }
+        self.add_profile(Profile {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: name.into(),
+            proxy: ProxyConfig::System,
+            credentials: Default::default(),
+        })
+    }
+
+    pub fn add_profile(&self, profile: Profile) -> Result<ProfileSummary> {
         self.edit(|profiles| {
             if profiles.len() >= 35 {
                 return Err(AppError::new(
@@ -187,12 +221,6 @@ impl Vault {
                     "This vault already holds 35 profiles.",
                 ));
             }
-            let profile = Profile {
-                id: uuid::Uuid::new_v4().to_string(),
-                name: name.into(),
-                proxy: ProxyConfig::System,
-                credentials: Default::default(),
-            };
             let summary = ProfileSummary::from(&profile);
             profiles.push(profile);
             Ok(summary)
@@ -242,6 +270,46 @@ impl Vault {
             Ok(ProfileSummary::from(&*profile))
         })
     }
+
+    pub fn set_cloudflare_writes(&self, id: &str, enabled: bool) -> Result<ProfileSummary> {
+        self.edit(|profiles| {
+            let profile = profiles
+                .iter_mut()
+                .find(|profile| profile.id == id)
+                .ok_or_else(missing_profile)?;
+            let credential = profile
+                .credentials
+                .get_mut(&Provider::Cloudflare)
+                .ok_or_else(|| {
+                    AppError::new(
+                        "not_configured",
+                        "Connect a Cloudflare credential in settings.",
+                    )
+                })?;
+            credential.allow_writes = enabled;
+            Ok(ProfileSummary::from(&*profile))
+        })
+    }
+}
+
+enum Initial {
+    New(Option<Profile>),
+    Migrate(Zeroizing<String>),
+}
+
+fn derive_legacy_key(password: &str, salt: &Salt) -> Result<Zeroizing<[u8; 32]>> {
+    if password.is_empty() || password.len() > 512 {
+        return Err(AppError::new(
+            "validation",
+            "Enter the passphrase used by the previous version.",
+        ));
+    }
+    let mut key = Zeroizing::new([0; 32]);
+    let params = Params::new(64 * 1024, 3, 1, Some(32)).map_err(|_| AppError::internal())?;
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+        .hash_password_into(password.as_bytes(), salt, &mut *key)
+        .map_err(|_| AppError::internal())?;
+    Ok(key)
 }
 
 fn missing_profile() -> AppError {
@@ -255,39 +323,35 @@ fn missing_profile() -> AppError {
 mod tests {
     use super::*;
 
-    #[test]
-    fn snapshot_reopens_and_never_returns_or_stores_cleartext() {
-        let dir = tempfile::tempdir().unwrap();
-        let vault = Vault::new(dir.path().to_owned());
-        let phrase = || Zeroizing::new("a test passphrase only".to_owned());
-        let marker = "test-marker-not-a-real-token";
-        let legacy = dir.path().join("profiles-v1.hold");
-        fs::write(&legacy, b"synthetic preview vault").unwrap();
-        let status = vault.status().unwrap();
-        assert!(status.legacy && !status.exists);
-        assert!(vault.profiles().is_err());
-        vault.unlock(phrase()).unwrap();
-        assert_eq!(fs::read(&legacy).unwrap(), b"synthetic preview vault");
-        let id = vault.create_profile("Test workspace").unwrap().id;
-        vault
-            .set_credential(
-                &id,
-                Provider::Resend,
-                Some(Credential {
-                    secret: marker.into(),
-                    resource: String::new(),
+    fn profile() -> Profile {
+        Profile {
+            id: "test-profile".into(),
+            name: "Cloudflare".into(),
+            proxy: ProxyConfig::System,
+            credentials: [(
+                Provider::Cloudflare,
+                Credential {
+                    secret: "test-marker-not-a-real-token".into(),
+                    resource: "11111111111111111111111111111111".into(),
                     origin: None,
                     key_id: None,
                     bucket: None,
                     allow_writes: false,
-                }),
-            )
-            .unwrap();
-        assert!(
-            !serde_json::to_string(&vault.profiles().unwrap())
-                .unwrap()
-                .contains(marker)
-        );
+                },
+            )]
+            .into(),
+        }
+    }
+
+    #[test]
+    fn first_connection_persists_and_reopens_without_a_passphrase() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = || Zeroizing::new([73; 32]);
+        let vault = Vault::new(dir.path().to_owned());
+        let marker = profile().credentials[&Provider::Cloudflare].secret.clone();
+        let saved = vault.initialize(key(), Some(profile())).unwrap();
+        assert_eq!(saved[0].id, "test-profile");
+        assert!(!serde_json::to_string(&saved).unwrap().contains(&marker));
         assert!(
             !fs::read(vault.snapshot())
                 .unwrap()
@@ -296,23 +360,51 @@ mod tests {
         );
         let reopened = Vault::new(dir.path().to_owned());
         assert_eq!(
-            reopened.unlock(phrase()).err().map(|error| error.kind),
+            reopened.restore(key()).err().map(|error| error.kind),
             Some("vault_busy")
         );
-        vault.lock().unwrap();
-        assert!(vault.profile(&id).is_err());
-        assert!(
-            reopened
-                .unlock(Zeroizing::new("not the correct phrase".into()))
-                .is_err()
-        );
-        reopened.unlock(phrase()).unwrap();
+        drop(vault);
+        assert!(reopened.restore(Zeroizing::new([74; 32])).is_err());
+        assert!(reopened.initialize(key(), None).is_err());
+        reopened.restore(key()).unwrap();
         assert_eq!(
-            reopened.profile(&id).unwrap().credentials[&Provider::Resend].secret,
+            reopened.profile("test-profile").unwrap().credentials[&Provider::Cloudflare].secret,
             marker
         );
-        reopened.remove_profile(&id).unwrap();
-        reopened.lock().unwrap();
-        assert!(reopened.unlock(phrase()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn migrating_keeps_existing_settings_intact_and_requires_the_old_passphrase() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = Vault::new(dir.path().to_owned());
+        let key = || Zeroizing::new([71; 32]);
+        let password = || Zeroizing::new("old test passphrase".to_owned());
+        let salt = [70; 32];
+        let previous = vault.legacy_snapshot();
+        vault_file::save(
+            dir.path(),
+            &previous,
+            &derive_legacy_key(&password(), &salt).unwrap(),
+            &salt,
+            &[profile()],
+        )
+        .unwrap();
+        let before = fs::read(&previous).unwrap();
+        assert!(vault.status().unwrap().legacy);
+        assert!(
+            vault
+                .migrate(key(), Zeroizing::new("wrong passphrase".into()))
+                .is_err()
+        );
+        assert!(!vault.status().unwrap().exists);
+        assert_eq!(
+            vault.migrate(key(), password()).unwrap()[0].id,
+            "test-profile"
+        );
+        assert_eq!(fs::read(previous).unwrap(), before);
+        assert!(!vault.status().unwrap().legacy);
+        drop(vault);
+        let reopened = Vault::new(dir.path().to_owned());
+        assert_eq!(reopened.restore(key()).unwrap()[0].id, "test-profile");
     }
 }

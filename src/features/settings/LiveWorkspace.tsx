@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
-import { Lock, RefreshCw, ShieldCheck, Unplug } from 'lucide-react'
+import { RefreshCw, ShieldCheck, Unplug } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { useLanguage } from '../../components/Language'
 import { errorText, live, providerLabels, providers, type Probe, type Profile, type Provider, type Proxy } from '../../model/live'
@@ -19,6 +19,7 @@ import { Deployments } from '../edge/Deployments'
 import { Gateways } from '../edge/Gateways'
 import { WorkersAi } from '../edge/WorkersAi'
 import { clearNeuronSnapshot } from '../../model/workersAi'
+import { ConnectCloudflare } from './ConnectCloudflare'
 
 const resourceLabel: Record<Provider, string> = {
   cloudflare: 'Cloudflare account ID', r2: 'Cloudflare account ID',
@@ -48,7 +49,7 @@ function ProfileSettings({ profile, onChange, onRemove }: {
 
   return <div className="stack">
     <section className="panel">
-      <div className="panel-head"><h2>{t('Provider credentials')}</h2><span className="eyebrow">{t('Local vault')}</span></div>
+      <div className="panel-head"><h2>{t('Connected services')}</h2></div>
       <p className="muted">{t('Start with the smallest read permission. Save a separate profile for another account.')}</p>
       <form className="settings-form" onSubmit={event => {
         event.preventDefault()
@@ -83,13 +84,15 @@ function ProfileSettings({ profile, onChange, onRemove }: {
           <label>{t('Default bucket (optional)')}<input name="bucket" maxLength={63} autoComplete="off" defaultValue={profile.credentials.find(item => item.provider === 'r2')?.bucket ?? ''}/></label>
           <label>{t('Public HTTPS origin (optional)')}<input name="origin" type="url" placeholder="https://assets.example" autoComplete="off" defaultValue={profile.credentials.find(item => item.provider === 'r2')?.origin ?? ''}/></label>
         </>}
-        <label>{t(provider === 'r2' ? 'Secret access key' : 'API credential')}<input name="secret" type="password" required maxLength={4096} autoComplete="off"/></label>
+        <label>{t(provider === 'cloudflare' ? 'Cloudflare API token' : provider === 'r2' ? 'Secret access key' : 'API credential')}<input name="secret" type="password" required maxLength={4096} autoComplete="off"/></label>
         {provider !== 'resend_observe' && provider !== 'pangolin' && <label className="inline-label"><input name="writes" type="checkbox"/>{t('Allow explicitly confirmed writes')}</label>}
         <Button type="submit" variant="default" disabled={busy}>{t('Save credential')}</Button>
       </form>
       {profile.credentials.map(item => <div className="record" key={item.provider}>
         <ShieldCheck size={16}/>
         <span className="record-name"><strong>{t(providerLabels[item.provider])}</strong><small>{item.resource || item.origin || t('Configured')} · {t(item.allowWrites ? 'Writes enabled' : 'Read only in CFDeck')}</small></span>
+        {item.provider === 'cloudflare' && <label className="inline-label"><input type="checkbox" checked={item.allowWrites} disabled={busy}
+          onChange={event => { const enabled = event.target.checked; void run(async () => onChange(await live.setCloudflareWrites(profile.id, enabled))) }}/>{t('Allow changes after confirmation')}</label>}
         <Button disabled={busy} onClick={() => void run(async () => {
           const updated = await live.credential(profile.id, item.provider, null)
           if (item.provider === 'cloudflare') clearNeuronSnapshot(profile.id)
@@ -142,9 +145,11 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
   clearDomainTarget: () => void; aliasTarget: number
 }) {
   const { t } = useLanguage()
-  const [state, setState] = useState<'loading' | 'locked' | 'unlocked'>('loading')
-  const [exists, setExists] = useState(false)
+  const [state, setState] = useState<'loading' | 'new' | 'ready' | 'failed'>('loading')
   const [legacy, setLegacy] = useState(false)
+  const [advanced, setAdvanced] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [selected, setSelected] = useState('')
   const [error, setError] = useState('')
@@ -160,29 +165,15 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
     let cancelled = false
     void live.status().then(async status => {
       if (cancelled) return
-      setExists(status.exists)
       setLegacy(status.legacy)
-      if (!status.unlocked) { setState('locked'); return }
+      if (!status.unlocked) { setState('new'); return }
       const available = await live.profiles()
       if (cancelled) return
       setProfiles(available)
-      setState('unlocked')
-    }).catch(problem => { if (!cancelled) { setError(errorText(problem)); setState('locked') } })
+      setState('ready')
+    }).catch(problem => { if (!cancelled) { setError(errorText(problem)); setState('failed') } })
     return () => { cancelled = true }
-  }, [native])
-
-  useEffect(() => {
-    if (state !== 'unlocked') return
-    let cancelled = false
-    const clock = window.setInterval(() => {
-      void live.status().then(status => {
-        if (!cancelled && !status.unlocked) { clearDomainTarget(); setProfiles([]); setState('locked') }
-      }).catch(() => {
-        if (!cancelled) { clearDomainTarget(); setProfiles([]); setState('locked') }
-      })
-    }, 5000)
-    return () => { cancelled = true; window.clearInterval(clock) }
-  }, [state,clearDomainTarget])
+  }, [native, loadAttempt])
 
   async function run(action: () => Promise<void>) {
     setError(''); setBusy(true)
@@ -191,36 +182,67 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
     finally { setBusy(false) }
   }
 
-  const leave = <Button disabled={busy} onClick={() => void run(async () => {
-    if (native && state === 'unlocked') await live.lock()
-    onDemo()
-  })}>{t('Return to Demo')}</Button>
+  const newWorkspace = state === 'new'
+  const needsConnection = newWorkspace || (state === 'ready' && !profiles.some(item => item.credentials.length))
+  if (!native) return <section className="panel connect-panel">
+    <div className="panel-head"><h1>{t('Connect Cloudflare')}</h1></div>
+    <p className="muted">{t('Use the installed CFDeck app to connect your Cloudflare account.')}</p>
+    {page === 'settings' ? <Button variant="ghost" onClick={onDemo}>{t('View sample data')}</Button> : <Button variant="ghost" onClick={onSettings}>{t('Settings')}</Button>}
+  </section>
+
+  if (state === 'loading' || state === 'failed') return <section className="panel connect-panel">
+    {state === 'loading' ? <p className="muted" aria-busy="true">{t('Opening CFDeck…')}</p> : <>
+      <p className="notice" role="alert">{t(error)}</p>
+      <Button onClick={() => { setError(''); setState('loading'); setLoadAttempt(count => count + 1) }}>{t('Retry')}</Button>
+    </>}
+  </section>
+
+  if (newWorkspace && legacy && importing) return <section className="panel connect-panel">
+    <div className="panel-head"><h1>{t('Import previous accounts')}</h1></div>
+    <p className="muted">{t('Enter your old passphrase once to keep your saved accounts. You will not need it again.')}</p>
+    <form className="settings-form connect-form" onSubmit={event => {
+      event.preventDefault()
+      const form = event.currentTarget
+      const password = String(new FormData(form).get('passphrase') ?? '')
+      form.reset()
+      void run(async () => {
+        const previous = await live.migrate(password)
+        setProfiles(previous); setLegacy(false); setState('ready'); setImporting(false)
+        const cloudflare = previous.find(item => item.credentials.some(credential => credential.provider === 'cloudflare'))
+        setSelected(cloudflare?.id ?? previous[0]?.id ?? '')
+        onNavigate(cloudflare ? 'domains' : 'overview')
+      })
+    }}>
+      <label className="connect-wide">{t('Previous passphrase')}<input name="passphrase" type="password" required disabled={busy} autoComplete="current-password" maxLength={512}/></label>
+      <div className="actions"><Button type="submit" variant="default" disabled={busy}>{t('Import accounts')}</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => { setError(''); setImporting(false) }}>{t('Cancel')}</Button></div>
+      {error && <p className="notice" role="alert">{t(error)}</p>}
+    </form>
+  </section>
+
+  if (needsConnection && (!advanced || page !== 'settings')) return <ConnectCloudflare
+    id={profile?.id} busy={busy} error={error} run={run}
+    onOtherServices={() => void run(async () => {
+      if (newWorkspace) {
+        setProfiles(await live.initialize()); setState('ready')
+      }
+      setAdvanced(true); onSettings()
+    })}
+    onDemo={newWorkspace && page === 'settings' ? onDemo : undefined}
+    onMigrate={newWorkspace && legacy ? () => { setError(''); setImporting(true) } : undefined}
+    onConnected={connected => {
+      setProfiles(items => items.some(item => item.id === connected.id) ? items.map(item => item.id === connected.id ? connected : item) : [...items, connected])
+      setSelected(connected.id); setState('ready'); setAdvanced(false); onNavigate('domains')
+    }}
+  />
 
   return <div className="stack">
-    <section className="panel">
-      <div className="panel-head"><h2>{t(native ? 'Credential vault' : 'Live requires the native app')}</h2>
-        <span className="eyebrow">{t(native ? state : 'Browser preview')}</span></div>
-      {!native ? leave : state === 'loading' ? <p className="muted" aria-busy="true">{t('Checking vault…')}</p>
-        : state === 'locked' ? <form className="settings-form" onSubmit={event => {
-          event.preventDefault()
-          const form = event.currentTarget
-          const password = String(new FormData(form).get('passphrase') ?? '')
-          form.reset()
-          void run(async () => {
-            setProfiles(await live.unlock(password)); setExists(true); setState('unlocked')
-          })
-        }}>
-          <p className="muted">{t(exists ? 'Unlock your encrypted credentials.' : 'Create a passphrase of at least 12 characters. It cannot be recovered.')}</p>
-          {legacy && !exists && <p className="notice">{t('A preview vault was found. CFDeck will keep it intact. Create a separate vault and enter your credentials again.')}</p>}
-          <label>{t('Vault passphrase')}<input name="passphrase" type="password" required autoComplete={exists ? 'current-password' : 'new-password'} maxLength={512}/></label>
-          <div className="actions"><Button type="submit" variant="default" disabled={busy}>{t(exists ? 'Unlock vault' : 'Create vault')}</Button>{leave}</div>
-        </form> : <>
-          <div className="actions">
-            {profiles.length > 0 && <label className="inline-label">{t('Profile')}<select value={profile?.id ?? ''} onChange={event => {clearDomainTarget();setSelected(event.target.value)}}>
-              {profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-            <Button disabled={busy} onClick={() => void run(async () => { await live.lock(); clearDomainTarget(); setProfiles([]); setState('locked') })}><Lock size={15}/>{t('Lock')}</Button>
-            {leave}
-          </div>
+    {(page === 'settings' || profiles.length > 1) && <section className="panel">
+      {page === 'settings' && <div className="panel-head"><h2>{t('Accounts')}</h2></div>}
+      {profiles.length > 0 && <div className="actions">
+        <label className="inline-label">{t('Profile')}<select value={profile?.id ?? ''} onChange={event => {clearDomainTarget();setSelected(event.target.value)}}>
+              {profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      </div>}
           {page === 'settings' && <form className="actions profile-add" onSubmit={event => {
             event.preventDefault()
             const form = event.currentTarget
@@ -230,33 +252,27 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
               setProfiles(items => [...items, result]); setSelected(result.id); form.reset()
             })
           }}><label className="inline-label">{t('New profile')}<input required name="name" maxLength={80}/></label><Button disabled={busy} type="submit" variant="default">{t('Create profile')}</Button></form>}
-        </>}
       {error && <div className="notice" role="alert">{t(error)}</div>}
-    </section>
-    {state === 'unlocked' && page === 'settings' && profile && <ProfileSettings key={profile.id} profile={profile}
+    </section>}
+    {state === 'ready' && page === 'settings' && profile && <ProfileSettings key={profile.id} profile={profile}
       onChange={next => setProfiles(items => items.map(item => item.id === next.id ? next : item))}
       onRemove={async () => { await live.remove(profile.id); clearNeuronSnapshot(profile.id); setProfiles(items => items.filter(item => item.id !== profile.id)); setSelected('') }}/>}
-    {state === 'unlocked' && page === 'overview' && profile && <LiveOverview key={profile.id} profile={profile} onNavigate={onNavigate}/>}
-    {state === 'unlocked' && page === 'domains' && profile && <LiveDomains key={profile.id + ':' + (targeted ? domainTarget?.sequence : '')} profile={profile} onSettings={onSettings} target={targeted ? domainTarget : undefined}/>}
-    {state === 'unlocked' && page === 'ai' && profile && <div className="stack" key={profile.id}>
+    {state === 'ready' && page === 'overview' && profile && <LiveOverview key={profile.id} profile={profile} onNavigate={onNavigate}/>}
+    {state === 'ready' && page === 'domains' && profile && <LiveDomains key={profile.id + ':' + (targeted ? domainTarget?.sequence : '')} profile={profile} onSettings={onSettings} target={targeted ? domainTarget : undefined}/>}
+    {state === 'ready' && page === 'ai' && profile && <div className="stack" key={profile.id}>
       <Deployments profile={profile} onSettings={onSettings}/>
       <Gateways profile={profile} onSettings={onSettings}/>
       <WorkersAi profile={profile} onSettings={onSettings}/>
     </div>}
-    {state === 'unlocked' && page === 'network' && profile && <div className="stack" key={profile.id}>
+    {state === 'ready' && page === 'network' && profile && <div className="stack" key={profile.id}>
       <TailnetPanel profile={profile} onSettings={onSettings}/>
       <ZeroTrust profile={profile} onSettings={onSettings}/>
       <Pangolin profile={profile} onSettings={onSettings}/>
     </div>}
-    {state === 'unlocked' && page === 'tools' && profile && <div className="stack" key={profile.id}>
+    {state === 'ready' && page === 'tools' && profile && <div className="stack" key={profile.id}>
       <R2Browser profile={profile} onSettings={onSettings} incomingFile={incomingFile} onIncomingConsumed={onIncomingConsumed}/>
       <EmailRouting aliasTarget={aliasTarget} profile={profile} onSettings={onSettings}/>
       <Resend profile={profile} onSettings={onSettings}/>
     </div>}
-    {state === 'unlocked' && page !== 'settings' && !profile && <section className="panel">
-      <div className="panel-head"><h2>{t('Create a profile')}</h2></div>
-      <p className="muted">{t('Add provider credentials to an encrypted local profile.')}</p>
-      <Button onClick={onSettings}>{t('Profile settings')}</Button>
-    </section>}
   </div>
 }

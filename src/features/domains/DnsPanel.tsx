@@ -16,10 +16,11 @@ type Props = {
   demo?: boolean
   writes?: boolean
   endSearch?: () => void
+  onSettings?: () => void
   change: (change: DnsChange) => Promise<unknown>
 }
 
-export function DnsPanel({ zone, rows, demo, writes, change, endSearch }: Props) {
+export function DnsPanel({ zone, rows, demo, writes, change, endSearch, onSettings }: Props) {
   const { t } = useLanguage()
   const [filter, setFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
@@ -56,7 +57,8 @@ export function DnsPanel({ zone, rows, demo, writes, change, endSearch }: Props)
         {[...new Set([...recordTypes, ...rows.map(row => row.type)])].map(type => <option key={type}>{type}</option>)}
       </select></label>
     </div>
-    {!editable && <p className="muted">{t('This credential is read only in CFDeck.')}</p>}
+    {!editable && <div className="actions domain-write-help"><p className="muted">{t('To edit records, use a token with DNS Write and allow changes in Settings.')}</p>
+      {onSettings && <Button variant="ghost" onClick={onSettings}>{t('Profile settings')}</Button>}</div>}
     {visible.length === 0 && <p className="muted">{t('No matching DNS records.')}</p>}
     {visible.map(row => {
       const proxied = optimistic?.id === row.id ? optimistic.proxied : row.proxied

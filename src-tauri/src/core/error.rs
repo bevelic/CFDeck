@@ -46,6 +46,6 @@ impl AppError {
     }
 
     pub const fn locked() -> Self {
-        Self::new("locked", "Unlock the local vault to continue.")
+        Self::new("locked", "Open CFDeck and connect a service first.")
     }
 }

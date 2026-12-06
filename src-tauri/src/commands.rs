@@ -4,28 +4,45 @@ use zeroize::Zeroizing;
 use crate::{
     core::{
         error::{AppError, Result},
-        profile::{Credential, ProfileSummary, Provider, ProxyConfig},
+        profile::{Credential, Profile, ProfileSummary, Provider, ProxyConfig},
         vault::{Status, Vault},
     },
     providers::ProbeResult,
 };
 
 #[tauri::command]
-pub fn vault_status(vault: State<'_, Vault>) -> Result<Status> {
-    vault.status()
+pub async fn vault_status(app: AppHandle) -> Result<Status> {
+    let vault = app.state::<Vault>();
+    let status = vault.status()?;
+    if status.exists && !status.unlocked {
+        let key = crate::device_key::key(&app, false).await?;
+        tauri::async_runtime::spawn_blocking(move || {
+            let vault = app.state::<Vault>();
+            vault.restore(key)?;
+            vault.status()
+        })
+        .await
+        .map_err(|_| AppError::internal())?
+    } else {
+        Ok(status)
+    }
 }
 
 #[tauri::command]
-pub async fn vault_unlock(app: AppHandle, password: String) -> Result<Vec<ProfileSummary>> {
-    let password = Zeroizing::new(password);
-    tauri::async_runtime::spawn_blocking(move || app.state::<Vault>().unlock(password))
+pub async fn vault_initialize(app: AppHandle) -> Result<Vec<ProfileSummary>> {
+    let key = crate::device_key::key(&app, true).await?;
+    tauri::async_runtime::spawn_blocking(move || app.state::<Vault>().initialize(key, None))
         .await
         .map_err(|_| AppError::internal())?
 }
 
 #[tauri::command]
-pub fn vault_lock(vault: State<'_, Vault>) -> Result<()> {
-    vault.lock()
+pub async fn vault_migrate(app: AppHandle, password: String) -> Result<Vec<ProfileSummary>> {
+    let password = Zeroizing::new(password);
+    let key = crate::device_key::key(&app, true).await?;
+    tauri::async_runtime::spawn_blocking(move || app.state::<Vault>().migrate(key, password))
+        .await
+        .map_err(|_| AppError::internal())?
 }
 
 #[tauri::command]
@@ -77,6 +94,71 @@ pub async fn profile_proxy(
 pub async fn profile_probe(vault: State<'_, Vault>, id: String) -> Result<Vec<ProbeResult>> {
     let profile = vault.profile(&id)?;
     crate::providers::probe_all(profile).await
+}
+
+#[tauri::command]
+pub async fn cf_set_writes(app: AppHandle, id: String, enabled: bool) -> Result<ProfileSummary> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Vault>().set_cloudflare_writes(&id, enabled)
+    })
+    .await
+    .map_err(|_| AppError::internal())?
+}
+
+#[tauri::command]
+pub async fn cf_connect(
+    app: AppHandle,
+    id: Option<String>,
+    account_id: String,
+    token: String,
+    allow_writes: bool,
+) -> Result<ProfileSummary> {
+    let credential = Credential {
+        secret: token,
+        resource: account_id,
+        origin: None,
+        key_id: None,
+        bucket: None,
+        allow_writes,
+    };
+    credential.validate(Provider::Cloudflare)?;
+    let mut profile = match &id {
+        Some(id) => app.state::<Vault>().profile(id)?,
+        None => Profile {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "Cloudflare".into(),
+            proxy: ProxyConfig::System,
+            credentials: Default::default(),
+        },
+    };
+    profile.credentials.insert(Provider::Cloudflare, credential);
+    // 先验证域名读取权限。连接失败时不创建配置，也不替换现有 Token。
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .zones(1)
+        .await?;
+    let key = if !app.state::<Vault>().status()?.unlocked {
+        Some(crate::device_key::key(&app, true).await?)
+    } else {
+        None
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = app.state::<Vault>();
+        if let Some(id) = id {
+            let credential = profile
+                .credentials
+                .remove(&Provider::Cloudflare)
+                .ok_or_else(AppError::internal)?;
+            vault.set_credential(&id, Provider::Cloudflare, Some(credential))
+        } else if let Some(key) = key {
+            let summary = ProfileSummary::from(&profile);
+            vault.initialize(key, Some(profile))?;
+            Ok(summary)
+        } else {
+            vault.add_profile(profile)
+        }
+    })
+    .await
+    .map_err(|_| AppError::internal())?
 }
 
 #[tauri::command]

@@ -16,13 +16,10 @@ const SETTINGS: &str = "cfdeck-tray-settings";
 const QUIT: &str = "cfdeck-tray-quit";
 
 pub struct TrayMenu {
-    status: MenuItem<tauri::Wry>,
     overview: MenuItem<tauri::Wry>,
     palette: MenuItem<tauri::Wry>,
     settings: MenuItem<tauri::Wry>,
     quit: MenuItem<tauri::Wry>,
-    language: std::sync::atomic::AtomicBool,
-    status_label: std::sync::atomic::AtomicU8,
 }
 
 pub fn shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
@@ -63,31 +60,12 @@ pub fn change_shortcut(app: &AppHandle, enabled: bool) -> Result<()> {
 }
 
 pub fn install_tray(app: &tauri::App) -> tauri::Result<()> {
-    let status = MenuItem::with_id(
-        app,
-        "cfdeck-tray-status",
-        "凭证库：未解锁",
-        false,
-        None::<&str>,
-    )?;
     let overview = MenuItem::with_id(app, OVERVIEW, "打开概览", true, None::<&str>)?;
     let palette = MenuItem::with_id(app, PALETTE, "打开命令面板", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, SETTINGS, "设置…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, QUIT, "退出 CFDeck", true, None::<&str>)?;
-    let divider = PredefinedMenuItem::separator(app)?;
     let quit_divider = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(
-        app,
-        &[
-            &status,
-            &divider,
-            &overview,
-            &palette,
-            &settings,
-            &quit_divider,
-            &quit,
-        ],
-    )?;
+    let menu = Menu::with_items(app, &[&overview, &palette, &settings, &quit_divider, &quit])?;
     let builder = TrayIconBuilder::with_id(TRAY)
         .tooltip("CFDeck")
         .menu(&menu)
@@ -110,13 +88,10 @@ pub fn install_tray(app: &tauri::App) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     crate::native_tray_drop::install(app, &_tray);
     app.manage(TrayMenu {
-        status,
         overview,
         palette,
         settings,
         quit,
-        language: std::sync::atomic::AtomicBool::new(false),
-        status_label: std::sync::atomic::AtomicU8::new(0),
     });
     Ok(())
 }
@@ -141,11 +116,9 @@ fn tray_glyph() -> tauri::image::Image<'static> {
 }
 
 pub fn update_language(app: &AppHandle, english: bool) -> Result<()> {
-    use std::sync::atomic::Ordering;
     let Some(tray) = app.try_state::<TrayMenu>() else {
         return Ok(());
     };
-    tray.language.store(english, Ordering::Relaxed);
     for (item, a, b) in [
         (&tray.overview, "Open overview", "打开概览"),
         (&tray.palette, "Open command palette", "打开命令面板"),
@@ -155,29 +128,7 @@ pub fn update_language(app: &AppHandle, english: bool) -> Result<()> {
         item.set_text(if english { a } else { b })
             .map_err(|_| AppError::internal())?;
     }
-    let unlocked = app
-        .try_state::<crate::core::vault::Vault>()
-        .is_some_and(|vault| vault.status().is_ok_and(|status| status.unlocked));
-    vault_status(app, unlocked);
     Ok(())
-}
-
-pub fn vault_status(app: &AppHandle, unlocked: bool) {
-    use std::sync::atomic::Ordering;
-    if let Some(tray) = app.try_state::<TrayMenu>() {
-        let english = tray.language.load(Ordering::Relaxed);
-        let label = 1 + u8::from(english) * 2 + u8::from(unlocked);
-        if tray.status_label.swap(label, Ordering::Relaxed) == label {
-            return;
-        }
-        let message = match (english, unlocked) {
-            (true, true) => "Credential vault: unlocked",
-            (true, false) => "Credential vault: locked",
-            (false, true) => "凭证库：已解锁",
-            (false, false) => "凭证库：未解锁",
-        };
-        let _ = tray.status.set_text(message);
-    }
 }
 
 pub fn clipboard_png(app: &AppHandle) -> Result<Vec<u8>> {

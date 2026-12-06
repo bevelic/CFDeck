@@ -63,11 +63,11 @@ const navigation = [
 
 const headings: Record<Page, { title: string; detail: string }> = {
   overview: { title: 'Infrastructure overview', detail: 'A single view of your domains, network and edge workloads.' },
-  domains: { title: 'Domains & DNS', detail: 'Explore zones and review their routing configuration.' },
+  domains: { title: 'Domains & DNS', detail: 'Manage DNS records, proxy settings and redirects.' },
   network: { title: 'Private network', detail: 'Separate reachability, connections and route approval.' },
   tools: { title: 'Tools', detail: 'Work with object storage and forwarding aliases.' },
   ai: { title: 'Edge & AI', detail: 'Follow deployed services and observe gateway traffic.' },
-  settings: { title: 'Workspace settings', detail: 'Manage workspace mode, accounts and app preferences.' },
+  settings: { title: 'Settings', detail: 'Manage accounts, services and app preferences.' },
 }
 
 function Panel({ children, title, label }: React.PropsWithChildren<{ title: string; label?: string }>) {
@@ -77,7 +77,7 @@ function Panel({ children, title, label }: React.PropsWithChildren<{ title: stri
 function App() {
   const { language, t } = useLanguage()
   const [page, setPage] = useState<Page>('overview')
-  const [mode, setMode] = useState<Mode>('demo')
+  const [mode, setMode] = useState<Mode>('live')
   const [demo, setDemo] = useState(freshDemo)
   const [redirectDemo, setRedirectDemo] = useState(freshRedirectDemo)
   const [zone, setZone] = useState(zones[0].id)
@@ -201,7 +201,7 @@ function App() {
   const commands: {title:string; group:string; page:Page; zone?:string; record?:string; action?:'clipboard'|'alias'; id?:string}[] = [
 
     ...navigation.map(item => ({ title: item.name, group: 'Navigate', page: item.page })),
-    { title: 'Workspace settings', group: 'Navigate', page: 'settings' as const },
+    { title: 'Settings', group: 'Navigate', page: 'settings' as const },
     { title: 'Generate email alias', group: 'Tools', page: 'tools' as const, action: 'alias' as const },
     ...(desktop ? [{ title: 'Upload clipboard image', group: 'Tools', page: 'tools' as const, action: 'clipboard' as const }] : []),
     ...(mode === 'demo'
@@ -260,18 +260,18 @@ function App() {
       </nav>
       <div className="sidebar-end">
         <button className="settings-link" aria-keyshortcuts="Meta+, Control+," onClick={() => navigate('settings')} aria-current={page === 'settings' ? 'page' : undefined}><Settings2 size={17}/> {t('Settings')}</button>
-        <div className="sidebar-status"><span className="status-dot"/>{t(mode === 'demo' ? 'Local demo workspace' : 'Live workspace')}</div>
       </div>
     </aside>
     <div className="workspace">
       <header className="topbar">
         <span className="breadcrumb">{t('Workspace')} <ChevronRight size={14}/> <strong>{t(headings[page].title)}</strong></span>
         <button ref={paletteTrigger} className="search-trigger" onClick={() => { setQuery(''); setOpen(true) }} aria-haspopup="dialog" aria-label={t('Open command palette')}><Search size={15}/><span>{t('Find anything')}</span><kbd><Command size={10}/> K</kbd></button>
-        <button className="mode-chip" onClick={() => navigate('settings')}><span className="status-dot"/>{t(mode === 'demo' ? 'Demo' : 'Live')}</button>
+        {mode === 'demo' && <button className="sample-chip" onClick={() => { setNotice(undefined); setIncomingFile(undefined); setMode('live'); navigate('overview') }}>{t('Close sample workspace')}</button>}
+        <button className="topbar-settings" onClick={() => navigate('settings')} aria-label={t('Settings')}><Settings2 size={17}/></button>
       </header>
       <main id="content" ref={content} className="content" tabIndex={-1}>
         <div className="hero">
-          <span className="eyebrow"><span className="accent-line"/>{t(mode === 'demo' ? 'Sample workspace' : 'Personal workspace')}</span>
+          {mode === 'demo' && <span className="eyebrow"><span className="accent-line"/>{t('Sample workspace')}</span>}
           <h1>{t(headings[page].title)}</h1><p>{t(headings[page].detail)}</p>
         </div>
         {page === 'settings' && <div className="language-settings stack"><LanguageSelector/>
@@ -290,11 +290,9 @@ function App() {
         {page === 'tools' && <ShareInbox snapshot={androidShare.snapshot} onRemove={androidShare.remove} onFile={file => {
           setIncomingFile({file, source:'share'})
         }}/>}
-        {mode === 'live' ? <LiveWorkspace page={page} domainTarget={domainTarget} clearDomainTarget={clearLiveTarget} aliasTarget={aliasTarget} incomingFile={incomingFile} onIncomingConsumed={() => setIncomingFile(undefined)} onNavigate={navigate} onSettings={() => navigate('settings')} onDemo={() => { setIncomingFile(undefined); setMode('demo'); navigate('overview') }} /> : page === 'settings' ? <Panel title={t('Workspace mode')}>
-          <p className="muted">{t('Demo actions only modify synthetic data in this window.')}</p>
+        {mode === 'live' ? <LiveWorkspace page={page} domainTarget={domainTarget} clearDomainTarget={clearLiveTarget} aliasTarget={aliasTarget} incomingFile={incomingFile} onIncomingConsumed={() => setIncomingFile(undefined)} onNavigate={navigate} onSettings={() => navigate('settings')} onDemo={() => { setNotice(undefined); setIncomingFile(undefined); setMode('demo'); navigate('overview') }} /> : page === 'settings' ? <Panel title={t('Sample workspace')}>
+          <p className="muted">{t('Changes to sample data stay in this window.')}</p>
           <div className="actions">
-            <Button variant="default" onClick={() => { setMode('demo'); navigate('overview') }}>{t('Open Demo')}</Button>
-            <Button onClick={() => { setMode('live'); navigate('settings') }}>{t('Open Live')}</Button>
             <Button onClick={() => { setDemo(freshDemo()); setIncomingFile(undefined); setRedirectDemo(freshRedirectDemo()); setDemoMail({}); setDemoSent([]); setDemoDeployments([]); notify('Demo workspace reset') }}><RotateCcw size={15}/>{t('Reset Demo')}</Button>
           </div>
         </Panel> : page === 'overview' ? <>
@@ -303,7 +301,7 @@ function App() {
             <span className="metric-value">{value} <small>{t(unit)}</small></span>
             <span className="metric-note">{t(note)}</span>
           </button>)}</div>
-          <div className="notice"><CircleHelp size={18}/><span><strong>{t('Explore without connecting an account.')}</strong> {t('The values and changes in this workspace are local examples.')}</span><Button variant="ghost" onClick={() => { setDomainView('dns'); navigate('domains') }}>{t('Try DNS')} <ArrowRight size={15}/></Button></div>
+          <div className="notice"><CircleHelp size={18}/><span>{t('Changes to sample data stay in this window.')}</span><Button variant="ghost" onClick={() => { setDomainView('dns'); navigate('domains') }}>{t('View sample DNS')} <ArrowRight size={15}/></Button></div>
         </> : page === 'domains' ? <div className="stack">
           <nav className="actions domain-views" aria-label={t('Domain views')}>
             <Button onClick={() => {setDomainView('dns'); setDemoRecord(undefined)}} aria-pressed={domainView === 'dns'}>{t('DNS records')}</Button>

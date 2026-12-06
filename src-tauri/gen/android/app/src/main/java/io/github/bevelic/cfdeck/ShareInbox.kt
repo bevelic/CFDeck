@@ -152,6 +152,17 @@ private const val localNetworkPermission = "android.permission.ACCESS_LOCAL_NETW
 
 @TauriPlugin(permissions = [Permission(strings = [localNetworkPermission], alias = "localNetwork")])
 class ShareInboxPlugin(private val activity: Activity) : Plugin(activity) {
+    @Command fun vaultKey(invoke: Invoke) {
+        try {
+            val args = invoke.getArgs()
+            val proposed = if (args.isNull("proposed")) null else args.getString("proposed")
+            val key = DeviceVaultKey.loadOrCreate(activity.applicationContext, proposed)
+            invoke.resolve(JSObject().apply { put("key", key) })
+        } catch (_: Exception) {
+            invoke.reject("The system credential store is unavailable.")
+        }
+    }
+
     @Command fun snapshot(invoke: Invoke) = invoke.resolve(ShareInbox.snapshot())
 
     @Command fun discard(invoke: Invoke) {
