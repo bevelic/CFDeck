@@ -7,6 +7,8 @@ import { changeRedirectDemo, redirectsApi, type Change, type DemoRedirects, type
 type Props = {profileId: string; writes: boolean} | {demo: DemoRedirects; onDemoChange: (state: DemoRedirects) => void}
 type Remote<T> = { key: string; data: T } | { key: string; error: string }
 type Confirm = {kind:'remove'; item:RedirectItem; list:RedirectList} | {kind:'delete'; list:RedirectList}
+  | {kind:'attach'; list:RedirectList} | {kind:'access'; list:RedirectList; rule:RedirectRule; revision:string; enabled:boolean}
+
 
 export function RedirectPanel(props: Props) {
   const { t } = useLanguage()
@@ -36,7 +38,7 @@ export function RedirectPanel(props: Props) {
   const itemsState: Remote<RedirectItems> | undefined = demo && listId ? {key:itemsKey, data:{items:demo.entries[listId] ?? [], cursor:null}}
     : items?.key === itemsKey ? items : undefined
   const data = itemsState && 'data' in itemsState ? itemsState.data : undefined
-  const appliedRules = ruleState && 'data' in ruleState ? ruleState.data.filter(rule => rule.action_parameters?.from_list?.name === selected?.name) : []
+  const appliedRules = ruleState && 'data' in ruleState ? ruleState.data.filter(rule => rule.list === selected?.name) : []
   const awaiting = op?.status === 'pending' || op?.status === 'running'
 
   useEffect(() => {
@@ -47,7 +49,7 @@ export function RedirectPanel(props: Props) {
       problem => { if (active) setLists({key, error:errorText(problem)}) },
     )
     void redirectsApi.rules(profileId).then(
-      data => { if (active) setRules({key, data:data.rules}) },
+      data => { if (active) setRules({key, data}) },
       problem => { if (active) setRules({key, error:errorText(problem)}) },
     )
     return () => { active = false }
@@ -84,19 +86,26 @@ export function RedirectPanel(props: Props) {
     setBusy(true); setNotice(''); setError('')
     try {
       if ('demo' in props) {
-        props.onDemoChange(changeRedirectDemo(props.demo, change))
-        setNotice('Demo redirect list updated.')
+        const next = changeRedirectDemo(props.demo, change)
+        props.onDemoChange(next)
+        if (change.operation === 'createList') setList(next.lists[next.lists.length - 1]?.id ?? '')
+        setNotice(change.operation === 'attachRule' || change.operation === 'ruleAccess' ? 'Demo redirect rule updated.' : 'Demo redirect list updated.')
       } else {
         const result = await redirectsApi.change(props.profileId, change)
         if (result.state === 'queued') setOp({id:result.result, status:'pending', attempt:0})
         else {
           if (result.state === 'created') setList(result.result.id)
-          else setList('')
-          setCursors([]); setEpoch(value => value + 1); setNotice('Redirect list updated.')
+          if (result.state === 'deleted') setList('')
+          setCursors([]); setEpoch(value => value + 1); setNotice(result.state === 'rulesUpdated' ? 'Redirect rule settings updated.' : 'Redirect list updated.')
         }
       }
       setForm(undefined); setConfirm(undefined)
-    } catch (problem) { setError(errorText(problem)) }
+    } catch (problem) {
+      setError(errorText(problem))
+      if (change.operation === 'attachRule' || change.operation === 'ruleAccess') {
+        setConfirm(undefined); setEpoch(value => value + 1)
+      }
+    }
     finally { setBusy(false) }
   }
 
@@ -126,8 +135,19 @@ export function RedirectPanel(props: Props) {
     {listState && 'data' in listState && !selected && <p className="muted">{t('No redirect lists returned.')}</p>}
     {selected && <>
       {ruleState && 'error' in ruleState && <p className="muted">{t('Rule bindings unavailable.')} {t(ruleState.error)}</p>}
-      {ruleState && 'data' in ruleState && appliedRules.map(rule => <div key={rule.id} className="record"><span className="record-name">{rule.description || rule.id}</span><span className="tag">{t(rule.enabled == null ? 'Unknown' : rule.enabled ? 'Enabled' : 'Disabled')}</span></div>)}
-      {ruleState && 'data' in ruleState && !appliedRules.length && <p className="muted">{t('No account rule references this list.')}</p>}
+      {ruleState && 'data' in ruleState && appliedRules.map(rule => <div key={rule.id} className="record">
+        <span className="record-name">{rule.description || rule.id}</span><span className="tag">{t(rule.enabled == null ? 'Unknown' : rule.enabled ? 'Enabled' : 'Disabled')}</span>
+        {canWrite && rule.editable && rule.revision && rule.enabled != null
+          ? <Button disabled={busy || awaiting} onClick={() => {
+            if (!rule.revision) return
+            setForm(undefined); setConfirm({kind:'access', list:selected, rule, revision:rule.revision, enabled:!rule.enabled})
+          }}>{t(rule.enabled ? 'Pause rule' : 'Enable rule')}</Button>
+          : !rule.editable && <span className="muted">{t('Manage in Cloudflare')}</span>}
+      </div>)}
+      {ruleState && 'data' in ruleState && !appliedRules.length && <div className="actions">
+        <p className="muted">{t('No account rule references this list.')}</p>
+        {canWrite && <Button disabled={busy || awaiting} onClick={() => {setForm(undefined); setConfirm({kind:'attach', list:selected})}}>{t('Bind and enable rule')}</Button>}
+      </div>}
       {itemsState && 'error' in itemsState && <p role="alert" className="notice">{t(itemsState.error)}</p>}
       {!itemsState && <p className="muted" aria-busy="true">{t('Loading redirects…')}</p>}
       {data?.items.map(item => <div className="record dns-row" key={item.id}>
@@ -141,12 +161,19 @@ export function RedirectPanel(props: Props) {
         <Button disabled={!data.cursor || cursors.includes(data.cursor)} onClick={() => { if (data.cursor) setCursors([...cursors,data.cursor]) }}>{t('Next')}</Button>
       </div>}
     </>}
-    {confirm && selected && <div className="notice">
-      <span>{t('Confirm deletion of {name}.', {name:confirm.kind === 'delete' ? confirm.list.name : confirm.item.redirect.source_url})}</span>
-      <Button variant="danger" disabled={busy || awaiting} onClick={() => void perform(confirm.kind === 'delete'
-        ? {operation:'deleteList', list:confirm.list.id, name:confirm.list.name}
-        : {operation:'remove', list:confirm.list.id, item:confirm.item.id})}>{t('Confirm deletion')}</Button>
-      <Button onClick={() => setConfirm(undefined)}>{t('Cancel')}</Button>
+    {confirm && selected?.id === confirm.list.id && <div className="notice">
+      {confirm.kind === 'attach' || confirm.kind === 'access' ? <>
+        <span>{t(confirm.kind === 'attach' ? 'Add and enable an account rule for {name}? It will run after existing rules.' : confirm.enabled ? 'Enable the account rule for {name}?' : 'Pause the account rule for {name}?', {name:confirm.list.name})}</span>
+        <Button variant="default" disabled={busy || awaiting} onClick={() => void perform(confirm.kind === 'attach'
+          ? {operation:'attachRule', list:confirm.list.id}
+          : {operation:'ruleAccess', list:confirm.list.id, id:confirm.rule.id, revision:confirm.revision, enabled:confirm.enabled})}>{t('Confirm')}</Button>
+      </> : <>
+        <span>{t('Confirm deletion of {name}.', {name:confirm.kind === 'delete' ? confirm.list.name : confirm.item.redirect.source_url})}</span>
+        <Button variant="danger" disabled={busy || awaiting} onClick={() => void perform(confirm.kind === 'delete'
+          ? {operation:'deleteList', list:confirm.list.id, name:confirm.list.name}
+          : {operation:'remove', list:confirm.list.id, item:confirm.item.id})}>{t('Confirm deletion')}</Button>
+      </>}
+      <Button disabled={busy} onClick={() => setConfirm(undefined)}>{t('Cancel')}</Button>
     </div>}
     {form === 'create' && <form className="settings-form" onSubmit={event => {
       event.preventDefault()

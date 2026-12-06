@@ -2,7 +2,10 @@ use reqwest::{Method, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::cloudflare::{Cloudflare, validate_id};
+use super::{
+    cloudflare::{Cloudflare, validate_id},
+    redirect_rules::{self, RuleChange},
+};
 use crate::core::{
     error::{AppError, Result},
     transport::{self, CursorPage},
@@ -70,6 +73,15 @@ pub enum Change {
         list: String,
         item: String,
     },
+    AttachRule {
+        list: String,
+    },
+    RuleAccess {
+        list: String,
+        id: String,
+        revision: String,
+        enabled: bool,
+    },
     DeleteList {
         list: String,
         name: String,
@@ -81,45 +93,8 @@ pub enum Change {
 pub enum ChangeResult {
     Created(RedirectList),
     Deleted,
+    RulesUpdated,
     Queued(String),
-}
-
-#[derive(Deserialize, Serialize)]
-pub struct RedirectRuleset {
-    pub rules: Vec<RedirectRule>,
-}
-
-#[derive(Deserialize, Serialize)]
-pub struct RedirectRule {
-    id: String,
-    description: Option<String>,
-    enabled: Option<bool>,
-    action_parameters: Option<ActionParameters>,
-}
-
-#[derive(Deserialize, Serialize)]
-struct ActionParameters {
-    from_list: Option<FromList>,
-}
-
-#[derive(Deserialize, Serialize)]
-struct FromList {
-    name: String,
-}
-
-pub async fn rules(client: &Cloudflare<'_>) -> Result<RedirectRuleset> {
-    transport::cloudflare(client.request(
-        Method::GET,
-        &[
-            "accounts",
-            client.account_id(),
-            "rulesets",
-            "phases",
-            "http_request_redirect",
-            "entrypoint",
-        ],
-    )?)
-    .await
 }
 
 pub async fn lists(client: &Cloudflare<'_>) -> Result<Vec<RedirectList>> {
@@ -240,6 +215,31 @@ pub async fn change(client: &Cloudflare<'_>, action: Change) -> Result<ChangeRes
                     &[base[0], base[1], base[2], base[3], &list, "items"],
                 )?
                 .json(&json!({ "items": [{ "id": item }] }))
+        }
+        Change::AttachRule { list } => {
+            let current = redirect_list(client, &list).await?;
+            redirect_rules::change(client, &list, &current.name, RuleChange::Attach).await?;
+            return Ok(ChangeResult::RulesUpdated);
+        }
+        Change::RuleAccess {
+            list,
+            id,
+            revision,
+            enabled,
+        } => {
+            let current = redirect_list(client, &list).await?;
+            redirect_rules::change(
+                client,
+                &list,
+                &current.name,
+                RuleChange::Access {
+                    id,
+                    revision,
+                    enabled,
+                },
+            )
+            .await?;
+            return Ok(ChangeResult::RulesUpdated);
         }
         Change::DeleteList { list, name } => {
             let current = redirect_list(client, &list).await?;

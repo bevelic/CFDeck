@@ -19,19 +19,21 @@ export type RedirectList = {
 }
 
 export type RedirectItem = {id: string; redirect: Redirect; comment?: string}
-export type RedirectRule = {id: string; description?: string; enabled?: boolean; action_parameters?: {from_list?: {name: string}}}
+export type RedirectRule = {id: string; description?: string | null; enabled?: boolean | null; revision?: string | null; list: string; editable: boolean}
 export type RedirectItems = {items: RedirectItem[]; cursor: string | null}
 export type Change =
   | {operation:'createList'; name:string; description:string}
   | {operation:'add'; list:string; redirect:Redirect; comment?:string}
   | {operation:'remove'; list:string; item:string}
   | {operation:'deleteList'; list:string; name:string}
-type ChangeResult = {state:'created'; result:RedirectList} | {state:'queued'; result:string} | {state:'deleted'}
+  | {operation:'attachRule'; list:string}
+  | {operation:'ruleAccess'; list:string; id:string; revision:string; enabled:boolean}
+type ChangeResult = {state:'created'; result:RedirectList} | {state:'queued'; result:string} | {state:'deleted'} | {state:'rulesUpdated'}
 
 export const redirectsApi = {
   lists: (id: string) => invoke<RedirectList[]>('cf_redirect_lists', {id}),
   items: (id: string, list: string, cursor?: string) => invoke<RedirectItems>('cf_redirect_items', {id, list, cursor}),
-  rules: (id: string) => invoke<{rules:RedirectRule[]}>('cf_redirect_rules', {id}),
+  rules: (id: string) => invoke<RedirectRule[]>('cf_redirect_rules', {id}),
   change: (id: string, change: Change) => invoke<ChangeResult>('cf_redirect_change', {id, change}),
   status: (id: string, operation: string) => invoke<{status:string}>('cf_redirect_status', {id, operation}),
 }
@@ -46,7 +48,7 @@ export function freshRedirectDemo(): DemoRedirects {
   return {
     lists: [{id:'old_routes', name:'old_routes', description:'', numItems:1, numReferencingFilters:1}],
     entries: {old_routes:[{id:'migration', redirect:{source_url:'old.harbor.example/docs', target_url:'https://harbor.example/docs', status_code:301, include_subdomains:false, subpath_matching:false, preserve_path_suffix:true, preserve_query_string:false}}]},
-    rules: [{id:'sample_rule', enabled:true, action_parameters:{from_list:{name:'old_routes'}}}],
+    rules: [{id:'sample_rule', enabled:true, revision:'1', list:'old_routes', editable:true}],
   }
 }
 
@@ -58,6 +60,16 @@ export function changeRedirectDemo(demo: DemoRedirects, change: Change): DemoRed
   }
   const target = demo.lists.find(item => item.id === change.list)
   if (!target) throw new Error('Select a Bulk Redirect list.')
+  if (change.operation === 'attachRule') {
+    if (demo.rules.some(rule => rule.list === target.name)) throw new Error('The resource changed or already exists.')
+    return {...demo, lists:demo.lists.map(list => list.id === target.id ? {...list, numReferencingFilters:1} : list),
+      rules:[...demo.rules, {id:crypto.randomUUID(), description:'CFDeck: ' + target.name, enabled:true, revision:'1', list:target.name, editable:true}]}
+  }
+  if (change.operation === 'ruleAccess') {
+    const rule = demo.rules.find(rule => rule.id === change.id && rule.list === target.name && rule.editable)
+    if (!rule || rule.revision !== change.revision) throw new Error('The resource changed or already exists.')
+    return {...demo, rules:demo.rules.map(item => item.id === rule.id ? {...item, enabled:change.enabled, revision:crypto.randomUUID()} : item)}
+  }
   if (change.operation === 'deleteList') {
     if (target.numItems || target.numReferencingFilters || target.name !== change.name) throw new Error('Only empty, unused redirect lists can be deleted here.')
     return {...demo, lists:demo.lists.filter(list => list.id !== target.id)}

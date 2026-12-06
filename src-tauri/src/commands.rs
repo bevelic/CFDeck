@@ -474,10 +474,10 @@ pub async fn cf_redirect_items(
 pub async fn cf_redirect_rules(
     vault: State<'_, Vault>,
     id: String,
-) -> Result<crate::providers::redirects::RedirectRuleset> {
+) -> Result<Vec<crate::providers::redirect_rules::RuleSummary>> {
     let profile = vault.profile(&id)?;
     let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
-    crate::providers::redirects::rules(&client).await
+    crate::providers::redirect_rules::rules(&client).await
 }
 
 #[tauri::command]
