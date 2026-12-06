@@ -26,7 +26,8 @@ import { DnsPanel } from './features/domains/DnsPanel'
 import { DomainSsl, RegistrarPanel } from './features/domains/DomainAssets'
 import { RedirectPanel } from './features/domains/RedirectPanel'
 import { freshRedirectDemo } from './model/redirects'
-import { demoChange } from './model/dns'
+import { demoChange, type DomainHit, type DomainTarget } from './model/dns'
+import { PaletteSearch } from './features/domains/PaletteSearch'
 import { androidNative } from './model/android'
 import type { IncomingFile } from './model/storage'
 import { desktopNative, readClipboardImage, setNativeShortcut } from './model/desktop'
@@ -65,6 +66,11 @@ function App() {
   const [zone, setZone] = useState(zones[0].id)
   const [domainView, setDomainView] = useState<'dns' | 'ssl' | 'registrar' | 'redirects'>('dns')
   const [open, setOpen] = useState(false)
+  const [domainTarget, setDomainTarget] = useState<DomainTarget>()
+  const [demoRecord, setDemoRecord] = useState<string>()
+  const [aliasTarget, setAliasTarget] = useState(0)
+  const clearLiveTarget = useCallback(() => {setDomainTarget(undefined); setOpen(false)}, [])
+
   const [shortcutEnabled, setShortcutEnabled] = useState(false)
   const [shortcutBusy, setShortcutBusy] = useState(false)
   const [shortcutError, setShortcutError] = useState('')
@@ -147,17 +153,34 @@ function App() {
 
   const currentZone = zones.find(item => item.id === zone) ?? zones[0]
   const records = demo.records.filter(record => record.name === currentZone.name || record.name.endsWith('.' + currentZone.name))
-  const commands = [
+  const commands: {title:string; group:string; page:Page; zone?:string; record?:string; action?:'clipboard'|'alias'; id?:string}[] = [
+
     ...navigation.map(item => ({ title: item.name, group: 'Navigate', page: item.page })),
     { title: 'Workspace settings', group: 'Navigate', page: 'settings' as const },
+    { title: 'Generate email alias', group: 'Tools', page: 'tools' as const, action: 'alias' as const },
     ...(desktop ? [{ title: 'Upload clipboard image', group: 'Tools', page: 'tools' as const, action: 'clipboard' as const }] : []),
     ...(mode === 'demo'
-      ? zones.map(item => ({ title: item.name, group: 'Domains', page: 'domains' as const, zone: item.id }))
+      ? [...zones.map(item => ({ title: item.name, group: 'Domains', page: 'domains' as const, zone: item.id })),
+        ...(query.trim() ? demo.records.filter(row => fuzzy(query, [row.name,row.type,row.content].join(' '))).flatMap(row => {
+          const parent = zones.find(zone => row.name === zone.name || row.name.endsWith('.' + zone.name))
+          return parent ? [{title:row.name, group:row.type, page:'domains' as const, zone:parent.id, record:row.id, id:row.id}] : []
+        }) : [])]
       : []),
-  ].filter(command => fuzzy(query, command.title) || fuzzy(query, t(command.title)))
-  function navigate(next: Page) { setPage(next); setOpen(false) }
+  ].filter(command => ('record' in command && !!command.record) || fuzzy(query, command.title) || fuzzy(query, t(command.title)))
+  function navigate(next: Page) {setDomainTarget(undefined); setDemoRecord(undefined); setAliasTarget(0); setPage(next); setOpen(false)}
+  function jump(hit: DomainHit) {
+    setDomainTarget(previous => ({...hit, sequence:(previous?.sequence ?? 0) + 1}))
+    setOpen(false); setPage('domains')
+  }
   function runCommand(item: typeof commands[number]) {
-    if ('zone' in item && item.zone) { setZone(item.zone); setDomainView('dns') }
+    if (item.zone) {
+      setZone(item.zone); setDemoRecord(item.record); setDomainView('dns'); setPage('domains'); setOpen(false)
+      return
+    }
+    if (item.action === 'alias') {
+      setPage('tools'); setOpen(false); setAliasTarget(value => value + 1)
+      return
+    }
     if ('action' in item && item.action === 'clipboard') {
       setOpen(false)
       void readClipboardImage().then(file => {
@@ -228,7 +251,7 @@ function App() {
         {page === 'tools' && <ShareInbox snapshot={androidShare.snapshot} onRemove={androidShare.remove} onFile={file => {
           if (mode === 'demo') addDemoFiles([file]); else setIncomingFile({ file, source: 'share' })
         }}/>}
-        {mode === 'live' ? <LiveWorkspace page={page} incomingFile={incomingFile} onIncomingConsumed={() => setIncomingFile(undefined)} onNavigate={navigate} onSettings={() => navigate('settings')} onDemo={() => { setIncomingFile(undefined); setMode('demo'); navigate('overview') }} /> : page === 'settings' ? <Panel title={t('Workspace mode')}>
+        {mode === 'live' ? <LiveWorkspace page={page} domainTarget={domainTarget} clearDomainTarget={clearLiveTarget} aliasTarget={aliasTarget} incomingFile={incomingFile} onIncomingConsumed={() => setIncomingFile(undefined)} onNavigate={navigate} onSettings={() => navigate('settings')} onDemo={() => { setIncomingFile(undefined); setMode('demo'); navigate('overview') }} /> : page === 'settings' ? <Panel title={t('Workspace mode')}>
           <p className="muted">{t('Demo actions only modify synthetic data in this window.')}</p>
           <div className="actions">
             <Button variant="default" onClick={() => { setMode('demo'); navigate('overview') }}>{t('Open Demo')}</Button>
@@ -244,13 +267,13 @@ function App() {
           <div className="notice"><CircleHelp size={18}/><span><strong>{t('Explore without connecting an account.')}</strong> {t('The values and changes in this workspace are local examples.')}</span><Button variant="ghost" onClick={() => { setDomainView('dns'); navigate('domains') }}>{t('Try DNS')} <ArrowRight size={15}/></Button></div>
         </> : page === 'domains' ? <div className="stack">
           <nav className="actions domain-views" aria-label={t('Domain views')}>
-            <Button onClick={() => setDomainView('dns')} aria-pressed={domainView === 'dns'}>{t('DNS records')}</Button>
+            <Button onClick={() => {setDomainView('dns'); setDemoRecord(undefined)}} aria-pressed={domainView === 'dns'}>{t('DNS records')}</Button>
             <Button onClick={() => setDomainView('ssl')} aria-pressed={domainView === 'ssl'}>{t('SSL certificates')}</Button>
             <Button onClick={() => setDomainView('registrar')} aria-pressed={domainView === 'registrar'}>Registrar</Button>
             <Button onClick={() => setDomainView('redirects')} aria-pressed={domainView === 'redirects'}>{t('Bulk Redirects')}</Button>
           </nav>
-          {(domainView === 'dns' || domainView === 'ssl') && <Panel title={t('Zone')} label={t('SYNTHETIC')}><div className="field"><label className="sr-only" htmlFor="zone">{t('Zone')}</label><select id="zone" value={zone} onChange={event => setZone(event.target.value)}>{zones.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div></Panel>}
-          {domainView === 'dns' && <DnsPanel key={currentZone.id} zone={currentZone} rows={records} demo change={async change => {
+          {(domainView === 'dns' || domainView === 'ssl') && <Panel title={t('Zone')} label={t('SYNTHETIC')}><div className="field"><label className="sr-only" htmlFor="zone">{t('Zone')}</label><select id="zone" value={zone} onChange={event => {setZone(event.target.value);setDemoRecord(undefined)}}>{zones.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div></Panel>}
+          {domainView === 'dns' && <DnsPanel key={currentZone.id} zone={currentZone} rows={demoRecord ? records.filter(item => item.id === demoRecord) : records} endSearch={demoRecord ? () => setDemoRecord(undefined) : undefined} demo change={async change => {
             const updated = demoChange(demo.records, currentZone, change)
             setDemo(state => ({...state, records:updated}))
           }}/> }
@@ -266,7 +289,7 @@ function App() {
             <label className="file-drop" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); addDemoFiles(event.dataTransfer.files) }}><ArrowDownToLine size={18}/> {t('Drop files or select files')}<input type="file" multiple onChange={event => { addDemoFiles(event.target.files); event.target.value = '' }}/></label>
             {demo.objects.map(object => <div className="record" key={object.name}><span className="record-name"><strong>{object.name}</strong><small>{object.bytes.toLocaleString(language)} {t('bytes')}</small></span><Button onClick={() => void copy(`https://cdn.harbor.example/${encodeURIComponent(object.name)}`)}>{t('Copy sample link')}</Button><Button variant="danger" onClick={() => setDemo(state => ({...state, objects: state.objects.filter(item => item.name !== object.name)}))}>{t('Remove')}</Button></div>)}
           </Panel>
-          <EmailRouting demo={demoMail} onDemoChange={setDemoMail}/>
+          <EmailRouting aliasTarget={aliasTarget} demo={demoMail} onDemoChange={setDemoMail}/>
           <Resend demo={demoSent} onDemoSend={sent => setDemoSent(items => [sent, ...items])}/>
         </div> : <div className="stack">
           <Deployments demo={demoDeployments} onDemoRetry={deployment=>setDemoDeployments(items=>[deployment,...items])}/>
@@ -282,10 +305,10 @@ function App() {
       <Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="palette">
         <Dialog.Title className="sr-only">{t('Command palette')}</Dialog.Title>
         <Dialog.Description className="sr-only">{t('Find a page or domain')}</Dialog.Description>
-        <div className="palette-field"><Search size={18}/><input aria-label={t('Search commands')} placeholder={t('Search pages or domains…')} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
-          if (event.key === 'Enter' && commands[0]) runCommand(commands[0])
+        <div className="palette-field"><Search size={18}/><input form={mode === 'live' ? 'palette-network-search' : undefined} aria-label={t('Search commands')} placeholder={t('Search pages or domains…')} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && commands[0]) {event.preventDefault();runCommand(commands[0])}
         }}/><Dialog.Close asChild><Button variant="ghost" aria-label={t('Close palette')}><X size={16}/></Button></Dialog.Close></div>
-        <div className="palette-list">{commands.length ? commands.map(item => <button key={item.title} onClick={() => runCommand(item)}><span>{t(item.title)}</span><small>{t(item.group)}</small></button>) : <p className="muted">{t('No matching commands.')}</p>}</div>
+        <div className="palette-list">{commands.length ? commands.map(item => <button key={item.id ?? item.title} onClick={() => runCommand(item)}><span>{t(item.title)}</span><small>{t(item.group)}</small></button>) : <p className="muted">{t('No matching commands.')}</p>}{mode === 'live' && open && isTauri() && <PaletteSearch query={query} jump={jump}/>}</div>
       </Dialog.Content></Dialog.Portal>
     </Dialog.Root>
   </div>

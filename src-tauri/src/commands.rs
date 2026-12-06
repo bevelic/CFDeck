@@ -399,6 +399,28 @@ pub async fn cf_zones(
 }
 
 #[tauri::command]
+pub async fn cf_domain_search(
+    vault: State<'_, Vault>,
+    query: String,
+    include_records: bool,
+) -> Result<crate::providers::domain_search::SearchResult> {
+    crate::providers::domain_search::search(&vault, &query, include_records).await
+}
+
+#[tauri::command]
+pub async fn cf_record(
+    vault: State<'_, Vault>,
+    id: String,
+    zone: String,
+    record: String,
+) -> Result<crate::providers::cloudflare::DnsRecord> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .record(&zone, &record)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_dns(
     vault: State<'_, Vault>,
     id: String,

@@ -168,3 +168,10 @@ textarea { resize: vertical; }
 .android-shell .toast { bottom: calc(68px + env(safe-area-inset-bottom)); }
 .android-shell .mobile-network-views { display: flex; margin: 0 0 12px; }
 @media (max-width: 630px) { .mobile-network-views { display: flex; margin: 0 0 12px; } }
+
+.palette-network { border-top: 1px solid var(--line); padding-top: 5px; }
+.palette-network p { margin: 8px; }
+.palette-network .actions { margin: 5px 8px; }
+.palette-network form button { width: auto; }
+.palette-field input { min-width: 0; }
+.palette-list button > span { min-width: 0; overflow-wrap: anywhere; }

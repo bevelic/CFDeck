@@ -51,6 +51,18 @@ export function demoChange(rows: DnsRow[], zone: Zone, change: DnsChange) {
 
 export const dnsApi = {
   zones: (id: string, page: number) => invoke<ListPage<Zone>>('cf_zones', { id, page }),
+  record: (id: string, zone: string, record: string) => invoke<DnsRow>('cf_record', {id, zone, record}),
   records: (id: string, zone: string, page: number) => invoke<ListPage<DnsRow>>('cf_dns', { id, zone, page }),
   change: (id: string, zone: string, change: DnsChange) => invoke<DnsRow | null>('cf_dns_change', { id, zone, change }),
 }
+
+export type DomainHit = {
+  profileId: string; profileName: string; zone: Zone
+  recordId: string | null; name: string; recordType: string | null
+}
+export type DomainTarget = DomainHit & { sequence: number }
+export type DomainSearchResult = {
+  hits: DomainHit[]; profiles: number; recordZones: number; partial: boolean; failed: number
+}
+export const searchDomains = (query: string, includeRecords: boolean) =>
+  invoke<DomainSearchResult>('cf_domain_search', {query, includeRecords})

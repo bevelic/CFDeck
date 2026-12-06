@@ -15,10 +15,11 @@ type Props = {
   rows: DnsRow[]
   demo?: boolean
   writes?: boolean
+  endSearch?: () => void
   change: (change: DnsChange) => Promise<unknown>
 }
 
-export function DnsPanel({ zone, rows, demo, writes, change }: Props) {
+export function DnsPanel({ zone, rows, demo, writes, change, endSearch }: Props) {
   const { t } = useLanguage()
   const [filter, setFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
@@ -47,6 +48,7 @@ export function DnsPanel({ zone, rows, demo, writes, change }: Props) {
     <div className="panel-head"><h2>{t('DNS records')}</h2>
       {editable && <Button variant="default" disabled={busy} onClick={() => edit('new')}><Plus size={15}/>{t('Add record')}</Button>}
     </div>
+    {endSearch && <div className="notice"><span>{t('Showing a record from search.')}</span><Button onClick={endSearch}>{t('Show all records')}</Button></div>}
     <div className="actions dns-filters">
       <label className="inline-label">{t('Filter loaded records')}<input type="search" value={filter} onChange={event => setFilter(event.target.value)}/></label>
       <label className="inline-label">{t('Type')}<select value={typeFilter} onChange={event => setTypeFilter(event.target.value)}>

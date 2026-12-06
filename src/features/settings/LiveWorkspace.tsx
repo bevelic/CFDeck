@@ -6,6 +6,7 @@ import { useLanguage } from '../../components/Language'
 import { errorText, live, providerLabels, providers, type Probe, type Profile, type Provider, type Proxy } from '../../model/live'
 import type { IncomingFile } from '../../model/storage'
 import type { Page } from '../../model/types'
+import type { DomainTarget } from '../../model/dns'
 import { LiveDomains } from '../domains/LiveDomains'
 import { LiveOverview } from '../overview/LiveOverview'
 import { R2Browser } from '../tools/R2Browser'
@@ -135,7 +136,11 @@ function ProfileSettings({ profile, onChange, onRemove }: {
   </div>
 }
 
-export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFile, onIncomingConsumed }: { page: Page; onSettings: () => void; onDemo: () => void; onNavigate: (page: Page) => void; incomingFile?: IncomingFile; onIncomingConsumed: () => void }) {
+export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFile, onIncomingConsumed, domainTarget, clearDomainTarget, aliasTarget }: {
+  page: Page; onSettings: () => void; onDemo: () => void; onNavigate: (page: Page) => void
+  incomingFile?: IncomingFile; onIncomingConsumed: () => void; domainTarget?: DomainTarget
+  clearDomainTarget: () => void; aliasTarget: number
+}) {
   const { t } = useLanguage()
   const [state, setState] = useState<'loading' | 'locked' | 'unlocked'>('loading')
   const [exists, setExists] = useState(false)
@@ -144,7 +149,10 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const native = isTauri()
-  const profile = profiles.find(item => item.id === selected) ?? profiles[0]
+  const targeted = page === 'domains' && domainTarget ? profiles.find(item => item.id === domainTarget.profileId) : undefined
+  const profile = targeted ?? profiles.find(item => item.id === selected) ?? profiles[0]
+  const targetId = targeted?.id
+  useEffect(() => {if (targetId) setSelected(targetId)}, [targetId])
 
   useEffect(() => {
     if (!native) return
@@ -166,13 +174,13 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
     let cancelled = false
     const clock = window.setInterval(() => {
       void live.status().then(status => {
-        if (!cancelled && !status.unlocked) { setProfiles([]); setState('locked') }
+        if (!cancelled && !status.unlocked) { clearDomainTarget(); setProfiles([]); setState('locked') }
       }).catch(() => {
-        if (!cancelled) { setProfiles([]); setState('locked') }
+        if (!cancelled) { clearDomainTarget(); setProfiles([]); setState('locked') }
       })
     }, 5000)
     return () => { cancelled = true; window.clearInterval(clock) }
-  }, [state])
+  }, [state,clearDomainTarget])
 
   async function run(action: () => Promise<void>) {
     setError(''); setBusy(true)
@@ -205,9 +213,9 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
           <div className="actions"><Button type="submit" variant="default" disabled={busy}>{t(exists ? 'Unlock vault' : 'Create vault')}</Button>{leave}</div>
         </form> : <>
           <div className="actions">
-            {profiles.length > 0 && <label className="inline-label">{t('Profile')}<select value={profile?.id ?? ''} onChange={event => setSelected(event.target.value)}>
+            {profiles.length > 0 && <label className="inline-label">{t('Profile')}<select value={profile?.id ?? ''} onChange={event => {clearDomainTarget();setSelected(event.target.value)}}>
               {profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-            <Button disabled={busy} onClick={() => void run(async () => { await live.lock(); setProfiles([]); setState('locked') })}><Lock size={15}/>{t('Lock')}</Button>
+            <Button disabled={busy} onClick={() => void run(async () => { await live.lock(); clearDomainTarget(); setProfiles([]); setState('locked') })}><Lock size={15}/>{t('Lock')}</Button>
             {leave}
           </div>
           {page === 'settings' && <form className="actions profile-add" onSubmit={event => {
@@ -226,7 +234,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
       onChange={next => setProfiles(items => items.map(item => item.id === next.id ? next : item))}
       onRemove={async () => { await live.remove(profile.id); clearNeuronSnapshot(profile.id); setProfiles(items => items.filter(item => item.id !== profile.id)); setSelected('') }}/>}
     {state === 'unlocked' && page === 'overview' && profile && <LiveOverview key={profile.id} profile={profile} onNavigate={onNavigate}/>}
-    {state === 'unlocked' && page === 'domains' && profile && <LiveDomains key={profile.id} profile={profile} onSettings={onSettings}/>}
+    {state === 'unlocked' && page === 'domains' && profile && <LiveDomains key={profile.id + ':' + (targeted ? domainTarget?.sequence : '')} profile={profile} onSettings={onSettings} target={targeted ? domainTarget : undefined}/>}
     {state === 'unlocked' && page === 'ai' && profile && <div className="stack" key={profile.id}>
       <Deployments profile={profile} onSettings={onSettings}/>
       <Gateways profile={profile} onSettings={onSettings}/>
@@ -239,7 +247,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
     </div>}
     {state === 'unlocked' && page === 'tools' && profile && <div className="stack" key={profile.id}>
       <R2Browser profile={profile} onSettings={onSettings} incomingFile={incomingFile} onIncomingConsumed={onIncomingConsumed}/>
-      <EmailRouting profile={profile} onSettings={onSettings}/>
+      <EmailRouting aliasTarget={aliasTarget} profile={profile} onSettings={onSettings}/>
       <Resend profile={profile} onSettings={onSettings}/>
     </div>}
     {state === 'unlocked' && page !== 'settings' && !profile && <section className="panel">

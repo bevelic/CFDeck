@@ -54,6 +54,8 @@ pub fn run() {
             commands::profile_proxy,
             commands::profile_probe,
             commands::cf_zones,
+            commands::cf_domain_search,
+            commands::cf_record,
             commands::cf_dns,
             commands::cf_dns_change,
             commands::cf_ssl,

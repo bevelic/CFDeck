@@ -10,10 +10,10 @@ use crate::core::{
 const ROOT: &str = "https://api.cloudflare.com";
 const PAGE_SIZE: u16 = 50;
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct Zone {
-    id: String,
-    name: String,
+    pub(super) id: String,
+    pub(super) name: String,
     status: String,
 }
 
@@ -31,10 +31,10 @@ struct Account {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all(serialize = "camelCase"))]
 pub struct DnsRecord {
-    id: String,
-    name: String,
+    pub(super) id: String,
+    pub(super) name: String,
     #[serde(rename = "type")]
-    kind: String,
+    pub(super) kind: String,
     content: Option<String>,
     ttl: u32,
     proxied: Option<bool>,
@@ -241,6 +241,12 @@ impl<'a> Cloudflare<'a> {
             .request(Method::GET, &["zones", zone, "dns_records"])?
             .query(&[("order", "name"), ("direction", "asc")]);
         transport::cloudflare_page(paginate(request, page)?).await
+    }
+
+    pub async fn record(&self, zone: &str, id: &str) -> Result<DnsRecord> {
+        self.owned_zone(zone).await?;
+        validate_id(id)?;
+        transport::cloudflare(self.request(Method::GET, &["zones", zone, "dns_records", id])?).await
     }
 
     async fn current_record(&self, zone: &str, id: &str, revision: &str) -> Result<DnsRecord> {

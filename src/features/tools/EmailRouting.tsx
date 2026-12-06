@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Mail, RotateCcw } from 'lucide-react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
@@ -10,8 +10,13 @@ import type { Zone } from '../../model/types'
 
 type Workspace = {profile: Profile; onSettings: () => void} | {demo: DemoMail; onDemoChange: (next: DemoMail) => void}
 
-export function EmailRouting(workspace: Workspace) {
+export function EmailRouting(workspace: Workspace & {aliasTarget?: number}) {
   const { t } = useLanguage()
+  const panel = useRef<HTMLElement>(null)
+  const aliasTarget = workspace.aliasTarget
+  useEffect(() => {
+    if (aliasTarget) {panel.current?.scrollIntoView({block:'start'}); panel.current?.focus({preventScroll:true})}
+  }, [aliasTarget])
   const profile = 'profile' in workspace ? workspace.profile : undefined
   const cloudflare = profile?.credentials.find(item => item.provider === 'cloudflare')
   const [page, setPage] = useState(1)
@@ -33,7 +38,7 @@ export function EmailRouting(workspace: Workspace) {
 
   const zones = !profile ? {items:sampleZones,totalPages:1} : result?.key === key ? result.data : undefined
   const zone = typeof zones !== 'string' ? zones?.items.find(item => item.id === choice) ?? zones?.items[0] : undefined
-  return <section className="panel">
+  return <section className="panel" tabIndex={-1} ref={panel}>
     <div className="panel-head"><h2>{t('Email Routing')}</h2>{!profile && <span className="eyebrow">{t('SYNTHETIC')}</span>}</div>
     {'profile' in workspace && !cloudflare ? <>
       <p>{t('Connect a Cloudflare credential in settings.')}</p><Button onClick={workspace.onSettings}>{t('Profile settings')}</Button>

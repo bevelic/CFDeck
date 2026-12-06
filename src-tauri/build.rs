@@ -10,6 +10,8 @@ fn main() {
         "profile_proxy",
         "profile_probe",
         "cf_zones",
+        "cf_domain_search",
+        "cf_record",
         "cf_dns",
         "cf_dns_change",
         "cf_ssl",

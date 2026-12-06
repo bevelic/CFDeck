@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { fuzzy } from '../../demo/scenario'
-import { dnsApi, type DnsRow, type ListPage } from '../../model/dns'
+import { dnsApi, type DnsRow, type DomainTarget, type ListPage } from '../../model/dns'
 import { errorText, type Profile } from '../../model/live'
 import type { Zone } from '../../model/types'
 import { DnsPanel } from './DnsPanel'
@@ -11,10 +11,11 @@ import { RedirectPanel } from './RedirectPanel'
 
 type Load<T> = { key: string; data: ListPage<T> } | { key: string; error: string }
 
-export function LiveDomains({ profile, onSettings }: {profile: Profile; onSettings: () => void}) {
+export function LiveDomains({ profile, onSettings, target }: {profile: Profile; onSettings: () => void; target?: DomainTarget}) {
   const { t } = useLanguage()
   const credential = profile.credentials.find(item => item.provider === 'cloudflare')
-  const [zone, setZone] = useState<Zone>()
+  const [zone, setZone] = useState<Zone | undefined>(target?.zone)
+  const [record, setRecord] = useState(target?.recordId ?? undefined)
   const [page, setPage] = useState(1)
   const [load, setLoad] = useState<Load<Zone>>()
   const [retry, setRetry] = useState(0)
@@ -36,7 +37,8 @@ export function LiveDomains({ profile, onSettings }: {profile: Profile; onSettin
   }, [profile.id, credential, key, page, view])
 
   if (!credential) return <section className="panel"><p>{t('Connect a Cloudflare credential in settings.')}</p><Button onClick={onSettings}>{t('Profile settings')}</Button></section>
-  const filtered = zonePage?.items.filter(item => fuzzy(filter, item.name)) ?? []
+  const filtered = (zone && !zonePage?.items.some(item => item.id === zone.id) ? [zone, ...(zonePage?.items ?? [])] : zonePage?.items ?? [])
+    .filter(item => fuzzy(filter, item.name))
   return <div className="stack">
     <nav className="actions domain-views" aria-label={t('Domain views')}>
       <Button onClick={() => setView('dns')} aria-pressed={view === 'dns'}>{t('DNS records')}</Button>
@@ -51,44 +53,45 @@ export function LiveDomains({ profile, onSettings }: {profile: Profile; onSettin
       {zonePage && <>
         <div className="actions">
           <label className="inline-label">{t('Filter loaded zones')}<input type="search" value={filter} onChange={event => setFilter(event.target.value)}/></label>
-          {filtered.length > 0 && <label className="inline-label">{t('Zone')}<select value={selected?.id ?? ''} onChange={event => setZone(filtered.find(item => item.id === event.target.value))}>
+          {filtered.length > 0 && <label className="inline-label">{t('Zone')}<select value={selected?.id ?? ''} onChange={event => {setRecord(undefined);setZone(filtered.find(item => item.id === event.target.value))}}>
             {!filtered.some(item => item.id === selected?.id) && <option value="">{t('Select a zone')}</option>}
             {filtered.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select></label>}
         </div>
         {!filtered.length && <p className="muted">{t('No matching zones.')}</p>}
-        <Pagination page={page} data={zonePage} move={next => { setZone(undefined); setPage(next) }}/>
+        <Pagination page={page} data={zonePage} move={next => { setRecord(undefined); setZone(undefined); setPage(next) }}/>
       </>}
     </section>}
-    {view === 'dns' && selected && zonePage && <Records key={selected.id} profileId={profile.id} zone={selected} writes={credential.allowWrites}/>}
+    {view === 'dns' && selected && (zonePage || !!zone) && <Records key={selected.id} profileId={profile.id} zone={selected} writes={credential.allowWrites} recordId={record} endSearch={() => setRecord(undefined)}/>}
     {view === 'ssl' && selected && zonePage && <DomainSsl key={selected.id} profileId={profile.id} zone={selected}/>}
     {view === 'registrar' && <RegistrarPanel profileId={profile.id}/>}
     {view === 'redirects' && <RedirectPanel profileId={profile.id} writes={credential.allowWrites}/>}
   </div>
 }
 
-function Records({ profileId, zone, writes }: { profileId: string; zone: Zone; writes: boolean }) {
+function Records({ profileId, zone, writes, recordId, endSearch }: { profileId: string; zone: Zone; writes: boolean; recordId?: string; endSearch: () => void }) {
   const { t } = useLanguage()
   const [page, setPage] = useState(1)
   const [retry, setRetry] = useState(0)
   const [load, setLoad] = useState<Load<DnsRow>>()
-  const key = `${profileId}:${zone.id}:${page}:${retry}`
+  const key = `${profileId}:${zone.id}:${recordId ?? page}:${retry}`
   const result = load?.key === key ? load : undefined
   const records = result && 'data' in result ? result.data : undefined
   useEffect(() => {
     let active = true
-    void dnsApi.records(profileId, zone.id, page).then(
+    const request = recordId ? dnsApi.record(profileId, zone.id, recordId).then(row => ({items:[row], totalPages:1})) : dnsApi.records(profileId, zone.id, page)
+    void request.then(
       data => { if (active) setLoad({key, data}) },
       problem => { if (active) setLoad({key, error:errorText(problem)}) },
     )
     return () => { active = false }
-  }, [key, page, profileId, zone.id])
+  }, [key, page, profileId, recordId, zone.id])
 
   return <>
     {!result && <section className="panel" aria-busy="true">{t('Loading records…')}</section>}
-    {result && 'error' in result && <section className="panel"><p className="notice" role="alert">{t(result.error)}</p><Button onClick={() => setRetry(value => value + 1)}>{t('Retry')}</Button></section>}
+    {result && 'error' in result && <section className="panel"><p className="notice" role="alert">{t(result.error)}</p><Button onClick={() => setRetry(value => value + 1)}>{t('Retry')}</Button>{recordId && <Button onClick={endSearch}>{t('Show all records')}</Button>}</section>}
     {records && <>
-      <DnsPanel zone={zone} rows={records.items} writes={writes} change={async change => {
+      <DnsPanel zone={zone} rows={records.items} writes={writes} endSearch={recordId ? endSearch : undefined} change={async change => {
         const updated = await dnsApi.change(profileId, zone.id, change)
         // 如果只刷新了另一页，不把当前操作的结果写入该页。
         setLoad(previous => {
