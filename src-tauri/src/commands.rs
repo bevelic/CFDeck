@@ -80,6 +80,30 @@ pub async fn profile_probe(vault: State<'_, Vault>, id: String) -> Result<Vec<Pr
 }
 
 #[tauri::command]
+pub async fn resend_observe(
+    vault: State<'_, Vault>,
+    id: String,
+    log_cursor: Option<String>,
+    mail_cursor: Option<String>,
+) -> Result<crate::providers::resend::Overview> {
+    let profile = vault.profile(&id)?;
+    Ok(
+        crate::providers::resend::observe(&profile, log_cursor.as_deref(), mail_cursor.as_deref())
+            .await,
+    )
+}
+
+#[tauri::command]
+pub async fn resend_send(
+    vault: State<'_, Vault>,
+    id: String,
+    input: crate::providers::resend::Send,
+) -> Result<crate::providers::resend::Accepted> {
+    let profile = vault.profile(&id)?;
+    crate::providers::resend::send(&profile, input).await
+}
+
+#[tauri::command]
 pub async fn cf_email_routing(
     vault: State<'_, Vault>,
     id: String,

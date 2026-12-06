@@ -26,8 +26,10 @@ Compare hashes locally with `shasum -a 256 FILE` on macOS or `Get-FileHash FILE 
 
 In Live mode, the Domains view uses the selected profile and pages through zones and records. The filters search the loaded page. Enable writes for that credential to add or edit A, AAAA, CNAME, TXT, and MX records. Review the record name and target before applying a change. For Bulk Redirects, creating a list does not route traffic. CFDeck shows existing rule bindings, and reports item edits as complete only when Cloudflare confirms the queued operation. Create or change the rule binding in the Cloudflare dashboard.
 
+Use **Tools → Email Routing** to select a zone and a verified forwarding address. Review the generated alias before saving. Catch-all can drop or forward unmatched mail; Worker-managed rules stay visible and must be changed in Cloudflare. CFDeck does not enable Email Routing or change MX records.
+
+Use **Tools → Resend** to review and send a plain text test or alert from a verified sending domain. Resend acceptance does not mean delivery. If delivery is unclear after a network error, retry the same request while the confirmation remains open, or check the Resend dashboard before starting a fresh send. To read quota and request logs, optionally configure a separate observation credential.
+
 ## When a panel has no data
 
 “No resources,” “permission denied,” “last observed,” and “unavailable” are distinct states. Check the profile, service URL, scope and date range before changing credentials. A disabled Pangolin API or unsupported metrics dataset should leave other providers usable. An account ID and email cannot authenticate a Cloudflare API Token request. Delete or rotate a compromised key at its provider; removing a local profile alone cannot revoke it.
-
-Use **Tools → Email Routing** to select a zone and a verified forwarding address. Review the generated alias before saving. Catch-all can drop or forward unmatched mail; Worker-managed rules stay visible and must be changed in Cloudflare. CFDeck does not enable Email Routing or change MX records.

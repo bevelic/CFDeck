@@ -4,5 +4,6 @@ pub mod email_routing;
 mod probes;
 pub mod r2;
 pub mod redirects;
+pub mod resend;
 
 pub use probes::{ProbeResult, probe_all};

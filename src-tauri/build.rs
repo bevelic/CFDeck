@@ -21,6 +21,8 @@ fn main() {
         "cf_redirect_status",
         "cf_email_routing",
         "cf_email_change",
+        "resend_observe",
+        "resend_send",
         "native_locale",
         "r2_objects",
         "r2_put",

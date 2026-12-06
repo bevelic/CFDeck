@@ -8,11 +8,12 @@ import type { Page } from '../../model/types'
 import { LiveDomains } from '../domains/LiveDomains'
 import { R2Browser } from '../tools/R2Browser'
 import { EmailRouting } from '../tools/EmailRouting'
+import { Resend } from '../tools/Resend'
 
 const resourceLabel: Record<Provider, string> = {
   cloudflare: 'Cloudflare account ID', r2: 'Cloudflare account ID',
   tailscale: 'Tailnet (use - for your default tailnet)', headscale: 'Instance label (optional)',
-  pangolin: 'Organization ID', resend: 'Sending domain (optional)',
+  pangolin: 'Organization ID', resend: 'Sending domain (optional)', resend_observe: '',
 }
 
 function ProfileSettings({ profile, onChange, onRemove }: {
@@ -57,10 +58,11 @@ function ProfileSettings({ profile, onChange, onRemove }: {
         void run(async () => { onChange(await live.credential(profile.id, selected, credential)); setProbes([]) })
       }}>
         <label>{t('Provider')}<select value={provider} onChange={event => setProvider(event.target.value as Provider)}>
-          {providers.map(item => <option key={item} value={item}>{providerLabels[item]}</option>)}</select></label>
-        <label key={provider}>{t(resourceLabel[provider])}<input name="resource" autoComplete="off"
+          {providers.map(item => <option key={item} value={item}>{t(providerLabels[item])}</option>)}</select></label>
+        {provider !== 'resend_observe' && <label key={provider}>{t(resourceLabel[provider])}<input name="resource" autoComplete="off"
           defaultValue={profile.credentials.find(item => item.provider === provider)?.resource ?? ''}
-          required={provider !== 'resend' && provider !== 'headscale'} maxLength={255}/></label>
+          required={provider !== 'resend' && provider !== 'headscale'} maxLength={255}/></label>}
+        {provider === 'resend_observe' && <p className="muted">{t('Resend requires a full-access key for usage and logs. CFDeck only uses this credential for reads.')}</p>}
         {(provider === 'headscale' || provider === 'pangolin') &&
           <label key={provider + '-origin'}>{t('HTTPS origin')}<input name="origin" required type="url" placeholder="https://host.example"
             defaultValue={profile.credentials.find(item => item.provider === provider)?.origin ?? ''}/></label>}
@@ -70,12 +72,12 @@ function ProfileSettings({ profile, onChange, onRemove }: {
           <label>{t('Public HTTPS origin (optional)')}<input name="origin" type="url" placeholder="https://assets.example" autoComplete="off" defaultValue={profile.credentials.find(item => item.provider === 'r2')?.origin ?? ''}/></label>
         </>}
         <label>{t(provider === 'r2' ? 'Secret access key' : 'API credential')}<input name="secret" type="password" required maxLength={4096} autoComplete="off"/></label>
-        <label className="inline-label"><input name="writes" type="checkbox"/>{t('Allow explicitly confirmed writes')}</label>
+        {provider !== 'resend_observe' && <label className="inline-label"><input name="writes" type="checkbox"/>{t('Allow explicitly confirmed writes')}</label>}
         <Button type="submit" variant="default" disabled={busy}>{t('Save credential')}</Button>
       </form>
       {profile.credentials.map(item => <div className="record" key={item.provider}>
         <ShieldCheck size={16}/>
-        <span className="record-name"><strong>{providerLabels[item.provider]}</strong><small>{item.resource || item.origin || t('Configured')} · {t(item.allowWrites ? 'Writes enabled' : 'Read only in CFDeck')}</small></span>
+        <span className="record-name"><strong>{t(providerLabels[item.provider])}</strong><small>{item.resource || item.origin || t('Configured')} · {t(item.allowWrites ? 'Writes enabled' : 'Read only in CFDeck')}</small></span>
         <Button disabled={busy} onClick={() => void run(async () => {
           onChange(await live.credential(profile.id, item.provider, null)); setProbes([])
         })}><Unplug size={14}/>{t('Disconnect')}</Button>
@@ -108,7 +110,7 @@ function ProfileSettings({ profile, onChange, onRemove }: {
     <section className="panel">
       <div className="panel-head"><h2>{t('Verify connections')}</h2><Button disabled={busy || !profile.credentials.length} onClick={() => void run(async () => setProbes(await live.probe(profile.id)))}><RefreshCw size={14}/>{t('Run checks')}</Button></div>
       <p className="muted">{t('Checks read one resource per connector and never change provider state. A sending-only mail key can reject this read check.')}</p>
-      {probes.map(item => <div className="record" key={item.provider}><span className="record-name"><strong>{providerLabels[item.provider]}</strong><small>{t(item.available ? 'Read check passed' : item.detail?.message ?? 'Unavailable')}</small></span></div>)}
+      {probes.map(item => <div className="record" key={item.provider}><span className="record-name"><strong>{t(providerLabels[item.provider])}</strong><small>{t(item.available ? 'Read check passed' : item.detail?.message ?? 'Unavailable')}</small></span></div>)}
     </section>
     <section className="panel">
       <div className="panel-head"><h2>{t('Remove profile')}</h2></div>
@@ -214,6 +216,7 @@ export function LiveWorkspace({ page, onSettings, onDemo }: { page: Page; onSett
     {state === 'unlocked' && page === 'tools' && profile && <div className="stack" key={profile.id}>
       <R2Browser profile={profile} onSettings={onSettings}/>
       <EmailRouting profile={profile} onSettings={onSettings}/>
+      <Resend profile={profile} onSettings={onSettings}/>
     </div>}
     {state === 'unlocked' && page !== 'settings' && !((page === 'domains' || page === 'tools') && profile) && <section className="panel">
       <div className="panel-head"><h2>{profile ? profile.name : t('Create a profile')}</h2></div>

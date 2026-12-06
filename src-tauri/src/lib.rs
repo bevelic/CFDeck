@@ -46,6 +46,8 @@ pub fn run() {
             commands::cf_redirect_status,
             commands::cf_email_routing,
             commands::cf_email_change,
+            commands::resend_observe,
+            commands::resend_send,
             native::native_locale,
             commands::r2_objects,
             commands::r2_put,

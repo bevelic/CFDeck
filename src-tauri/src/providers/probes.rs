@@ -39,10 +39,16 @@ async fn run_probe(client: &Client, provider: Provider, credential: &Credential)
             vec!["v1", "org", &credential.resource, "sites"],
             vec![("pageSize", "1")],
         ),
-        Provider::Resend => (
+        Provider::Resend => {
+            return Err(AppError::new(
+                "unsupported",
+                "A sending-only Resend key is checked when you send a message.",
+            ));
+        }
+        Provider::ResendObserve => (
             transport::https_origin("https://api.resend.com")?,
-            vec!["emails"],
-            vec![("limit", "1")],
+            vec!["usage"],
+            vec![],
         ),
         Provider::R2 => {
             return Err(AppError::new(

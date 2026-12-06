@@ -1,10 +1,10 @@
 import { invoke } from '@tauri-apps/api/core'
 
-export const providers = ['cloudflare', 'tailscale', 'headscale', 'pangolin', 'resend', 'r2'] as const
+export const providers = ['cloudflare', 'tailscale', 'headscale', 'pangolin', 'resend', 'resend_observe', 'r2'] as const
 export type Provider = typeof providers[number]
 export const providerLabels: Record<Provider, string> = {
   cloudflare: 'Cloudflare', tailscale: 'Tailscale', headscale: 'Headscale',
-  pangolin: 'Pangolin', resend: 'Resend', r2: 'R2 S3',
+  pangolin: 'Pangolin', resend: 'Resend (sending)', resend_observe: 'Resend (usage and logs)', r2: 'R2 S3',
 }
 export type Credential = { secret: string; resource: string; origin?: string; keyId?: string; bucket?: string; allowWrites: boolean }
 export type CredentialSummary = Omit<Credential, 'secret' | 'keyId'> & { provider: Provider }

@@ -11,7 +11,9 @@ import { Button } from './components/ui/button'
 import { LanguageSelector, useLanguage } from './components/Language'
 import { freshDemo, fuzzy, zones } from './demo/scenario'
 import { EmailRouting } from './features/tools/EmailRouting'
+import { Resend } from './features/tools/Resend'
 import type { DemoMail } from './model/emailRouting'
+import type { SentSummary } from './model/resend'
 import { DnsPanel } from './features/domains/DnsPanel'
 import { DomainSsl, RegistrarPanel } from './features/domains/DomainAssets'
 import { RedirectPanel } from './features/domains/RedirectPanel'
@@ -51,6 +53,7 @@ function App() {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [demoMail, setDemoMail] = useState<DemoMail>({})
+  const [demoSent, setDemoSent] = useState<SentSummary[]>([])
   const [notice, setNotice] = useState<{ key: string; values?: Record<string, number> }>()
   const [toastId, setToastId] = useState(0)
   function notify(key: string, values?: Record<string, number>) { setNotice({ key, values }); setToastId(count => count + 1) }
@@ -147,7 +150,7 @@ function App() {
           <div className="actions">
             <Button variant="default" onClick={() => { setMode('demo'); navigate('overview') }}>{t('Open Demo')}</Button>
             <Button onClick={() => { setMode('live'); navigate('settings') }}>{t('Open Live')}</Button>
-            <Button onClick={() => { setDemo(freshDemo()); setRedirectDemo(freshRedirectDemo()); setDemoMail({}); notify('Demo workspace reset') }}><RotateCcw size={15}/>{t('Reset Demo')}</Button>
+            <Button onClick={() => { setDemo(freshDemo()); setRedirectDemo(freshRedirectDemo()); setDemoMail({}); setDemoSent([]); notify('Demo workspace reset') }}><RotateCcw size={15}/>{t('Reset Demo')}</Button>
           </div>
         </Panel> : page === 'overview' ? <>
           <div className="metrics">{metrics.map(({ name, value, unit, note, icon: Icon, page }) => <button className="metric" key={name} onClick={() => navigate(page)}>
@@ -183,6 +186,7 @@ function App() {
             {demo.objects.map(object => <div className="record" key={object.name}><span className="record-name"><strong>{object.name}</strong><small>{object.bytes.toLocaleString(language)} {t('bytes')}</small></span><Button onClick={() => void copy(`https://cdn.harbor.example/${encodeURIComponent(object.name)}`)}>{t('Copy sample link')}</Button><Button variant="danger" onClick={() => setDemo(state => ({...state, objects: state.objects.filter(item => item.name !== object.name)}))}>{t('Remove')}</Button></div>)}
           </Panel>
           <EmailRouting demo={demoMail} onDemoChange={setDemoMail}/>
+          <Resend demo={demoSent} onDemoSend={sent => setDemoSent(items => [sent, ...items])}/>
         </div> : <div className="stack">
           <Panel title={t('Deployments')} label={t('SYNTHETIC')}><div className="record"><span className="status-dot"/><span className="record-name"><strong>harbor-web</strong><small>{t('Pages · production · deployed')}</small></span><span className="tag">{t('Success')}</span></div></Panel>
           <Panel title={t('Gateway requests')} label={t('TODAY / UTC')}><div className="record"><Sparkles size={17}/><span className="record-name"><strong>example-gateway</strong><small>{t('84,200 tokens · 72.4% cached · sample aggregates')}</small></span></div></Panel>

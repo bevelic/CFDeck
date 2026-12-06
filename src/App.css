@@ -24,7 +24,7 @@
 }
 * { box-sizing: border-box; }
 body { min-width: 300px; min-height: 100dvh; }
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 h1,h2,p { margin: 0; }
@@ -81,7 +81,8 @@ h1 { font-size: clamp(27px, 4vw, 42px); font-weight: 620; letter-spacing: -.06em
 .actions,.field { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .field { margin-bottom: 12px; }
 .field label { color: var(--subtle); }
-input:not([type="file"]), select { border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; min-width: 0; background: #09090b; }
+input:not([type="file"]), select, textarea { border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; min-width: 0; background: #09090b; }
+textarea { resize: vertical; }
 .record { display: flex; align-items: center; gap: 9px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .record-name { flex: 1 1 140px; font: 12px/1.6 var(--font-mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .record-name small { display: block; color: var(--subtle); font-size: 11px; }

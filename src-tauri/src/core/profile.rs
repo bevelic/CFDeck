@@ -13,6 +13,7 @@ pub enum Provider {
     Headscale,
     Pangolin,
     Resend,
+    ResendObserve,
     R2,
 }
 
@@ -83,6 +84,21 @@ impl Credential {
             return Err(AppError::new(
                 "validation",
                 "Enter the tailnet or organization identifier.",
+            ));
+        }
+        if provider == Provider::Resend
+            && !self.resource.is_empty()
+            && !crate::providers::resend::valid_domain(&self.resource)
+        {
+            return Err(AppError::new(
+                "validation",
+                "Enter only the Resend sending domain.",
+            ));
+        }
+        if provider == Provider::ResendObserve && self.allow_writes {
+            return Err(AppError::new(
+                "validation",
+                "A Resend observation credential is only used for reading.",
             ));
         }
         if provider == Provider::R2
