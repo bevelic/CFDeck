@@ -2,28 +2,32 @@
 
 # CFDeck
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-555)](LICENSE) ![Stage: design review](https://img.shields.io/badge/stage-development-555)
+[![License: MIT](https://img.shields.io/badge/license-MIT-555)](LICENSE) [![CI](https://github.com/bevelic/CFDeck/actions/workflows/ci.yml/badge.svg)](https://github.com/bevelic/CFDeck/actions/workflows/ci.yml)
 
 [简体中文](README.zh-CN.md) · [Getting started](docs/getting-started.md) · [Token permissions](docs/token-permissions.md) · [Development](docs/development.md)
 
-CFDeck is a planned desktop and Android control panel for people who run their own infrastructure. Check which domain expires next, which tunnel lost its connector, or whether an AI gateway served requests from cache. From the same account view, edit one DNS record, publish an image to R2, or create a forwarding alias.
+CFDeck is a desktop and Android control panel for personal infrastructure. Check the next domain expiry or a disconnected tunnel, then search for a DNS record, upload a file to R2, or create an email forwarding alias.
 
-**Status: development.** You can build the desktop Demo from source. Live connectors and release installers are in development.
+**Try it without credentials.** The app opens a local Demo with fictional data. Search for `harbor.example`, toggle a DNS record's proxy, or simulate an R2 upload. Reset the Demo from Settings. Live mode uses separate profiles.
 
-| Area | Planned interaction |
+| Area | What you can do |
 |---|---|
 | Overview | Domain expirations, connected nodes and tunnels, gateway cache and token usage, R2 storage, and Workers AI allowance with a visible data source. |
-| Domains | Search across configured accounts; edit DNS records and proxy state; inspect certificates, registration dates and account redirect lists. |
-| Network | Inspect Tailscale or Headscale devices, advertised and approved routes, Cloudflare Tunnel and Access, and a self-hosted Pangolin instance. |
-| Tools | Upload and browse R2 objects, copy a Markdown link, route a random email alias, or send a test email via Resend. |
-| Edge & AI | Inspect Workers and Pages deployments, check gateway logs and try a supported embedding or transcription model. |
+| Domains | Search across profiles, edit DNS and proxy state, inspect certificates and expiry dates, manage Bulk Redirects. |
+| Network | Inspect Tailscale or Headscale devices and approve advertised exit routes. Check Cloudflare Tunnel, Access policies, and Pangolin sites and resources. |
+| Tools | Browse and upload R2 objects, manage bucket custom domains, copy Markdown links, route email aliases, and send test mail through Resend. |
+| Edge & AI | Inspect Workers and Pages deployments, review AI Gateway analytics and legacy log metadata, run BGE embeddings or Whisper transcription, and estimate Workers AI allowance. |
 
-**Try it without credentials.** The first-run Demo uses fictional data and locally simulated actions. A good first exercise will be to change the proxy state of a demo record, inspect the result, then reset the workspace. Live profiles will be separate; an unavailable API must never be reported as a successful demo operation.
+The app defaults to Simplified Chinese. Choose **设置 → 界面语言 → English** to switch. On macOS, **⌘,** opens Settings and **⌘K** opens search. Windows uses **Ctrl+,** and **Ctrl+K**. Android provides four tabs and receives files from the system share sheet for review.
 
-The interface starts in Simplified Chinese. Choose **设置 → 界面语言 → English** to switch; CFDeck remembers the choice on this device.
+| Supported platform | Package |
+|---|---|
+| macOS Apple Silicon (arm64) | DMG |
+| Windows 11 x64 | MSI or EXE |
+| Android arm64-v8a | Signed APK |
 
-**Installation target.** The v1.0.0 targets are macOS on Apple Silicon (arm64, DMG), Windows 11 x64 (MSI and EXE), and Android arm64-v8a (signed APK). The [installation guide](docs/getting-started.md) explains how to identify the correct artifact once it exists.
+See the [installation guide](docs/getting-started.md) for official release assets and the [development guide](docs/development.md) to build from source.
 
-**Credential design.** Secrets belong in an encrypted vault on the device. Each connector should request only what its enabled operations need. Some providers do not offer read-only keys for all views; the [permissions guide](docs/token-permissions.md) identifies those cases. CFDeck will not establish VPN connections or edit Workers source code.
+Live credentials stay in an encrypted vault on the device. Writes require permission in CFDeck and the applicable provider scope. See [Token permissions](docs/token-permissions.md) for the scope of each connector and [Getting started](docs/getting-started.md) for limits such as Workers Logs and R2 multipart recovery. CFDeck manages resources through APIs; VPN connections and Workers editing stay in their existing tools.
 
-[Contributing](CONTRIBUTING.md) · [Security reports](SECURITY.md) · [MIT license](LICENSE)
+[Contributing](CONTRIBUTING.md) · [Release process](docs/releasing.md) · [Security reports](SECURITY.md) · [MIT license](LICENSE)
