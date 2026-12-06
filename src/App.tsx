@@ -16,6 +16,7 @@ import { TailnetPanel } from './features/network/TailnetPanel'
 import { ZeroTrust } from './features/network/ZeroTrust'
 import { Pangolin } from './features/network/Pangolin'
 import { Deployments } from './features/edge/Deployments'
+import { Gateways } from './features/edge/Gateways'
 import type { DemoMail } from './model/emailRouting'
 import type { SentSummary } from './model/resend'
 import type { PagesDeployment } from './model/deployments'
@@ -193,7 +194,7 @@ function App() {
           <Resend demo={demoSent} onDemoSend={sent => setDemoSent(items => [sent, ...items])}/>
         </div> : <div className="stack">
           <Deployments demo={demoDeployments} onDemoRetry={deployment=>setDemoDeployments(items=>[deployment,...items])}/>
-          <Panel title={t('Gateway requests')} label={t('TODAY / UTC')}><div className="record"><Sparkles size={17}/><span className="record-name"><strong>example-gateway</strong><small>{t('84,200 tokens · 72.4% cached · sample aggregates')}</small></span></div></Panel>
+          <Gateways/>
         </div>}
       </main>
     </div>

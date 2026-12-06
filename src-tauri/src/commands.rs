@@ -191,6 +191,56 @@ pub async fn pangolin_resources(
 }
 
 #[tauri::command]
+pub async fn cf_gateways(
+    vault: State<'_, Vault>,
+    id: String,
+    page: u32,
+) -> Result<crate::core::transport::Page<crate::providers::gateway::Gateway>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .gateways(page)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_gateway_requests(
+    vault: State<'_, Vault>,
+    id: String,
+    gateway: String,
+) -> Result<Option<u64>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .gateway_requests(&gateway)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_gateway_logs(
+    vault: State<'_, Vault>,
+    id: String,
+    gateway: String,
+    page: u32,
+) -> Result<crate::providers::gateway::Logs> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .gateway_logs(&gateway, page)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_gateway_routes(
+    vault: State<'_, Vault>,
+    id: String,
+    gateway: String,
+    page: u32,
+) -> Result<crate::core::transport::Page<crate::providers::gateway::Route>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .gateway_routes(&gateway, page)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_workers(
     vault: State<'_, Vault>,
     id: String,

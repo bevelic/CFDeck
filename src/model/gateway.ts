@@ -1,0 +1,51 @@
+import { invoke } from '@tauri-apps/api/core'
+import type { ListPage } from './dns'
+
+export type Gateway = { id: string; collectLogs: boolean | null; rateLimitingLimit: number | null; rateLimitingInterval: number | null }
+export type GatewayLog = {
+  id: string; createdAt: string; provider: string | null; model: string | null; statusCode: number | null
+  cached: boolean | null; tokensIn: number | null; tokensOut: number | null; duration: number | null; step: number | null
+}
+type Logs = ListPage<GatewayLog> & { truncated: boolean | null }
+type Route = { id: string; name: string; deployment: { versionId: string } | null; elements: {
+  type: string; outputs: { fallback: { elementId: string } | null }; properties: { provider: string | null; model: string | null } | null
+}[] }
+
+export const gatewayApi = {
+  list: (id: string, page: number) => invoke<ListPage<Gateway>>('cf_gateways', { id, page }),
+  requests: (id: string, gateway: string) => invoke<number | null>('cf_gateway_requests', { id, gateway }),
+  logs: (id: string, gateway: string, page: number) => invoke<Logs>('cf_gateway_logs', { id, gateway, page }),
+  routes: (id: string, gateway: string, page: number) => invoke<ListPage<Route>>('cf_gateway_routes', { id, gateway, page }),
+}
+
+export function summarizeGatewayLogs(logs: GatewayLog[]) {
+  let hits = 0, cacheCoverage = 0, tokens = 0, tokenCoverage = 0
+  for (const item of logs) {
+    if (item.cached !== null) { cacheCoverage++; if (item.cached) hits++ }
+    // 只统计输入和输出都明确返回的记录，避免把缺失字段解释成零。
+    if (item.tokensIn !== null && item.tokensOut !== null) { tokenCoverage++; tokens += item.tokensIn + item.tokensOut }
+  }
+  return {
+    hitRate: cacheCoverage ? hits / cacheCoverage : null, cacheCoverage,
+    tokens: tokenCoverage ? tokens : null, tokenCoverage,
+  }
+}
+
+export const sampleGateways: ListPage<Gateway> = { items: [
+  { id: 'harbor-ai', collectLogs: true, rateLimitingLimit: 80, rateLimitingInterval: 60 },
+  { id: 'private-tests', collectLogs: false, rateLimitingLimit: null, rateLimitingInterval: null },
+], totalPages: 1 }
+
+const example = { createdAt: new Date().toISOString(), tokensOut: 835, cached: false, duration: 864, step: null, statusCode: 200 }
+export const sampleGatewayLogs: Logs = { items: [
+  { ...example, id: 'sample-1', provider: 'openai', model: 'gpt-4o-mini', cached: true, tokensIn: 1604, duration: 25 },
+  { ...example, id: 'sample-2', provider: 'anthropic', model: 'claude-sonnet', statusCode: 429, tokensIn: null, tokensOut: null, step: 0, duration: 81 },
+  { ...example, id: 'sample-3', provider: 'google-ai-studio', model: 'gemini-flash', tokensIn: 840, step: 1 },
+  { ...example, id: 'sample-4', provider: 'deepseek', model: 'deepseek-chat', cached: null, tokensIn: 803 },
+], totalPages: 1, truncated: false }
+export const sampleGatewayRoutes: ListPage<Route> = { totalPages: 1, items: [{
+  id: 'route-chat', name: 'chat-with-fallback', deployment: { versionId: 'sample-v4' }, elements: [
+    { type: 'model', outputs: { fallback: { elementId: 'studio' } }, properties: { provider: 'anthropic', model: 'claude-sonnet' } },
+    { type: 'model', outputs: { fallback: null }, properties: { provider: 'google-ai-studio', model: 'gemini-flash' } },
+  ],
+}] }
