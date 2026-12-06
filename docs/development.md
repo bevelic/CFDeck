@@ -29,7 +29,13 @@ pnpm test
 pnpm exec vite build
 ```
 
-Use [Tauri CLI](https://v2.tauri.app/reference/cli/) through the locked project dependency. Desktop bundles are intended to use `pnpm tauri build` on the matching OS; Android release packaging uses the Android build subcommand and its APK option. Check the effective CLI help before locking CI. A browser Vite build does not validate a native bundle.
+Use the locked [Tauri CLI](https://v2.tauri.app/reference/cli/) to build each supported installer on the matching host. A Windows Server GitHub Actions runner can build the Windows installers; verify installation and upgrade on Windows 11 x64 separately. A Vite build does not validate an installer.
+
+| Release platform | Build command | Artifact |
+|---|---|---|
+| macOS Apple Silicon (arm64) | `pnpm tauri build --target aarch64-apple-darwin --bundles dmg` | DMG |
+| Windows 11 x64 | `pnpm tauri build --target x86_64-pc-windows-msvc --bundles msi,nsis` | MSI and EXE |
+| Android arm64-v8a | `pnpm tauri android build --target aarch64 --apk` | APK (sign the release package) |
 
 The checked-in Android project targets SDK 37 and uses Gradle 9.9.2. The ARM64 debug build was verified with NDK 29.0.14206865 and JDK 25. With those tools and environment paths set, install the Rust Android target and build a local APK:
 

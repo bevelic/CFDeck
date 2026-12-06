@@ -10,9 +10,9 @@ Use the [project Releases page](https://github.com/bevelic/CFDeck/releases). Sel
 
 | Device | Expected file | Installation and first check |
 |---|---|---|
-| Mac with Apple silicon / Intel | DMG matching the chip shown in About This Mac | Open the disk image, move CFDeck to Applications, launch it and verify the macOS publisher prompt. |
-| Windows x64 | MSI, or the EXE installer | Check publisher details, run one installer, then launch CFDeck from Start. Release notes will specify the WebView2 requirement. |
-| Android | Release APK compatible with the device ABI | Verify the release and signer, allow installation from the selected source if required, install, then remove that source permission if desired. Keep the same signer for updates. |
+| Mac with Apple Silicon (arm64) | Apple Silicon DMG | Open the disk image, move CFDeck to Applications, launch it and verify the macOS publisher prompt. |
+| Windows 11 x64 | MSI, or the EXE installer | Check publisher details, run one installer, then launch CFDeck from Start. Release notes will specify the WebView2 requirement. |
+| Android arm64-v8a (Android 7.0 / API 24 or newer) | Signed arm64-v8a APK | Verify the release and signer, allow installation from the selected source if required, install, then remove that source permission if desired. Keep the same signer for updates. |
 
 Compare hashes locally with `shasum -a 256 FILE` on macOS or `Get-FileHash FILE -Algorithm SHA256` in PowerShell. A checksum detects file corruption; it does not replace checking publisher identity. If a signature, hash or platform does not match, stop rather than bypassing OS protections.
 

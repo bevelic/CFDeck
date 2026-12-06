@@ -22,7 +22,7 @@ CFDeck is a planned desktop and Android control panel for people who run their o
 
 The interface starts in Simplified Chinese. Choose **设置 → 界面语言 → English** to switch; CFDeck remembers the choice on this device.
 
-**Installation target.** Apple Silicon and Intel DMGs, a Windows x64 MSI/EXE, and a signed Android APK are the v1.0.0 targets. The [installation guide](docs/getting-started.md) explains how to identify the correct artifact once it exists.
+**Installation target.** The v1.0.0 targets are macOS on Apple Silicon (arm64, DMG), Windows 11 x64 (MSI and EXE), and Android arm64-v8a (signed APK). The [installation guide](docs/getting-started.md) explains how to identify the correct artifact once it exists.
 
 **Credential design.** Secrets belong in an encrypted vault on the device. Each connector should request only what its enabled operations need. Some providers do not offer read-only keys for all views; the [permissions guide](docs/token-permissions.md) identifies those cases. CFDeck will not establish VPN connections or edit Workers source code.
 

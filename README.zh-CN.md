@@ -22,7 +22,7 @@ CFDeck 面向管理个人域名、云资源和自建服务的开发者。打开�
 
 首次启动默认显示简体中文。可在「设置 → 界面语言」选择 English，应用会在当前设备记住选择。
 
-**安装目标。** macOS 分 Apple Silicon 和 Intel 的 DMG；Windows 提供 x64 MSI/EXE；Android 提供签名 APK。发布后按[安装指南](docs/getting-started.md)选择对应文件。
+**安装目标。** v1.0.0 面向 macOS Apple Silicon（arm64，DMG）、Windows 11 x64（MSI 和 EXE）以及 Android arm64-v8a（签名 APK）。发布后按[安装指南](docs/getting-started.md)选择对应文件。
 
 **凭证设计。** 密钥保存在本机加密库，按功能启用最低权限。供应商无法提供细粒度只读 key 的情形列在[权限指南](docs/token-permissions.md)。CFDeck 不建立 VPN 连接，也不编辑 Workers 源码。
 
