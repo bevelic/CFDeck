@@ -3,6 +3,7 @@ import { ArrowDownToLine, Folder, RotateCcw } from 'lucide-react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { SwipeRow } from '../../components/SwipeRow'
+import { dnsApi } from '../../model/dns'
 import { errorText, type Profile } from '../../model/live'
 import { useProviderQuery } from '../../model/useProviderQuery'
 import { R2Domains } from './R2Domains'
@@ -40,6 +41,7 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
   const cloudflare = profile.credentials.find(item => item.provider === 'cloudflare')
   const matching = !!credential && !!cloudflare && credential.resource.toLowerCase() === cloudflare.resource.toLowerCase()
   const loadDomains = useCallback(() => storageApi.domains(profile.id, bucket), [bucket, profile.id])
+  const fetchZones = useCallback((page: number) => dnsApi.zones(profile.id, page), [profile.id])
   const domainQuery = useProviderQuery(matching && bucket ? loadDomains : undefined)
   const domains = Array.isArray(domainQuery.data) ? domainQuery.data : []
   const activeDomain = servingOrigin(domains.find(domain => domain.domain === selection))
@@ -187,7 +189,8 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
     </div>}
     {bucket && <>
       <div className="actions list-pages"><Button disabled={busy || !prefix} onClick={() => move(prefix.replace(/[^/]+\/$/, ''))}>{t('Parent folder')}</Button><span className="tag">{bucket}/{prefix}</span></div>
-      <R2Domains key={bucket} profile={profile} bucket={bucket} matching={matching}
+      <R2Domains key={bucket} bucket={bucket} matching={matching} fetchZones={fetchZones}
+        changeDomain={draft => storageApi.changeDomain(profile.id,bucket,draft)}
         result={domainQuery.data} refresh={domainQuery.refresh} busy={busy}
         selected={selection} select={setSelection} canWrite={cloudflare?.allowWrites === true}/>
       {publicOrigin && <p className="muted">{activeDomain ? t('Object links use {domain}.', {domain:activeDomain}) : t('Public links use the HTTPS origin configured in settings. Availability is not verified here.')}</p>}

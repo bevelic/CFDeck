@@ -1,4 +1,5 @@
 import type { DnsRow } from '../model/dns'
+import { servingOrigin, type ObjectEntry, type R2Domain, type R2DomainChange } from '../model/storage'
 import type { DnsRecord, Zone } from '../model/types'
 
 export const zones: Zone[] = [
@@ -16,16 +17,44 @@ export const exampleRecords: DnsRecord[] = [
 
 export type DemoState = {
   records: DnsRow[]
-  objects: { name: string; bytes: number }[]
+  objects: ObjectEntry[]
+  r2Domains: R2Domain[]
   approved: boolean
 }
 
 export function freshDemo(): DemoState {
   return {
     records: exampleRecords.map(record => ({ ...record })),
-    objects: [{ name: 'wallpaper.webp', bytes: 842122 }, { name: 'release-notes.txt', bytes: 4341 }],
+    objects: [{ key: 'wallpaper.webp', size: 842122 }, { key: 'docs/release-notes.txt', size: 4341 }],
+    r2Domains: [{ domain:'cdn.harbor.example', enabled:true, status:{ownership:'active',ssl:'active'} }],
     approved: false,
   }
+}
+
+export function demoR2Folder(entries: ObjectEntry[], prefix: string) {
+  const folders = new Set<string>()
+  const objects: ObjectEntry[] = []
+  for (const entry of entries) {
+    if (!entry.key.startsWith(prefix)) continue
+    const slash = entry.key.indexOf('/',prefix.length)
+    if (slash >= 0) folders.add(entry.key.slice(0,slash + 1))
+    else objects.push(entry)
+  }
+  return {folders:[...folders].sort(), objects}
+}
+
+export function demoR2Domain(domains: R2Domain[], change: R2DomainChange) {
+  const current = domains.find(item => item.domain === change.domain)
+  if (change.operation === 'access') {
+    if (!current || current.enabled !== change.previous) throw new Error('The resource changed or already exists.')
+    return domains.map(item => item.domain === change.domain ? {...item,enabled:change.enabled} : item)
+  }
+  if (current) throw new Error('The resource changed or already exists.')
+  const next = { domain:change.domain, enabled:true, status:{ownership:'active',ssl:'active'} }
+  if (!servingOrigin(next)) throw new Error('Enter a valid hostname without a scheme, port or path.')
+  const zone = zones.find(item => item.id === change.zone)
+  if (!zone || (change.domain !== zone.name && !change.domain.endsWith('.' + zone.name))) throw new Error('Use the selected zone or a subdomain of it.')
+  return [...domains,next]
 }
 
 export function fuzzy(input: string, value: string): boolean {

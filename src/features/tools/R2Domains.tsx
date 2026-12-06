@@ -1,27 +1,29 @@
 import { useCallback, useState } from 'react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
-import { dnsApi } from '../../model/dns'
-import { errorText, type Profile } from '../../model/live'
-import { servingOrigin, storageApi, type R2Domain, type R2DomainChange } from '../../model/storage'
+import type { ListPage } from '../../model/dns'
+import { errorText } from '../../model/live'
+import { servingOrigin, type R2Domain, type R2DomainChange } from '../../model/storage'
+import type { Zone } from '../../model/types'
 import { useProviderQuery } from '../../model/useProviderQuery'
 
 type Props = {
-  profile: Profile; bucket: string; matching: boolean; canWrite: boolean; busy: boolean
+  bucket: string; matching: boolean; canWrite: boolean; busy: boolean; demo?: boolean
+  fetchZones: (page: number) => Promise<ListPage<Zone>>; changeDomain: (draft: R2DomainChange) => Promise<void>
   selected: string; select: (domain: string) => void
   result?: R2Domain[] | string; refresh: () => void
 }
 
 const states = new Set(['active', 'pending', 'initializing', 'deactivated', 'blocked', 'error', 'unknown'])
 
-export function R2Domains({profile, bucket, matching, canWrite, busy, selected, select, result, refresh}: Props) {
+export function R2Domains({bucket, matching, canWrite, busy, demo, fetchZones, changeDomain, selected, select, result, refresh}: Props) {
   const {t} = useLanguage()
   const [open, setOpen] = useState(false)
   const [page, setPage] = useState(1)
   const [draft, setDraft] = useState<R2DomainChange>()
   const [working, setWorking] = useState(false)
   const [message, setMessage] = useState<{text: string; error?: boolean}>()
-  const loadZones = useCallback(() => dnsApi.zones(profile.id, page), [page, profile.id])
+  const loadZones = useCallback(() => fetchZones(page), [page, fetchZones])
   const zones = useProviderQuery(matching && open && canWrite ? loadZones : undefined)
   const zonePage = typeof zones.data === 'object' ? zones.data : undefined
   const domains = Array.isArray(result) ? result : []
@@ -33,9 +35,9 @@ export function R2Domains({profile, bucket, matching, canWrite, busy, selected, 
     if (!draft || frozen) return
     setWorking(true); setMessage(undefined)
     try {
-      await storageApi.changeDomain(profile.id, bucket, draft)
+      await changeDomain(draft)
       if (draft.operation === 'access' && !draft.enabled && selected === draft.domain) select('')
-      setMessage({text:'Custom domain settings updated. Ownership and TLS can take time to activate.'})
+      setMessage({text:demo ? 'Sample domain updated.' : 'Custom domain settings updated. Ownership and TLS can take time to activate.'})
     } catch (problem) {
       setMessage({text:errorText(problem), error:true})
     } finally {setWorking(false); setDraft(undefined); refresh()}
@@ -45,7 +47,7 @@ export function R2Domains({profile, bucket, matching, canWrite, busy, selected, 
     <summary>{t('R2 custom domains')}{ready.length ? ' · ' + ready.length : ''}</summary>
     <div className="panel-head">
       <p className="muted">{t('Custom domains serve objects from this bucket over public HTTPS.')}</p>
-      {matching && <Button disabled={frozen} onClick={refresh}>{t('Refresh')}</Button>}
+      {matching && !demo && <Button disabled={frozen} onClick={refresh}>{t('Refresh')}</Button>}
     </div>
     {!matching ? <p>{t('R2 and Cloudflare must use the same account for custom domains.')}</p>
       : result === undefined ? <p aria-busy="true">{t('Loading custom domains…')}</p>
@@ -54,7 +56,7 @@ export function R2Domains({profile, bucket, matching, canWrite, busy, selected, 
       : <>
         <label className="inline-label">{t('Domain for copied links')}
           <select disabled={frozen} value={selected} onChange={event => select(event.target.value)}>
-            <option value="">{t('Use the configured origin, if any')}</option>
+            <option value="">{t(demo ? 'Use the first active demo domain' : 'Use the configured origin, if any')}</option>
             {selected && !ready.some(item => item.domain === selected) && <option value={selected} disabled>{selected}</option>}
             {ready.map(domain => <option key={domain.domain} value={domain.domain}>{domain.domain}</option>)}
           </select>

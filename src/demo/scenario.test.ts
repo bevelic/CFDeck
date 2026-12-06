@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { demoChange } from '../model/dns'
 import { changeDemoMail, demoMailData, newAlias } from '../model/emailRouting'
-import { commandRank, freshDemo, fuzzy, zones } from './scenario'
+import { commandRank, demoR2Domain, demoR2Folder, freshDemo, fuzzy, zones } from './scenario'
+import { servingOrigin } from '../model/storage'
 
 describe('demo isolation', () => {
   it('resets a mutated record and does not proxy TXT records', () => {
@@ -41,5 +42,14 @@ describe('demo isolation', () => {
     expect(commandRank('AI', 'Edge & AI')).toBeLessThan(commandRank('AI', 'Domains'))
     expect(commandRank('AI', '边缘与 AI')).toBeLessThan(commandRank('AI', 'pinhole.example'))
     expect(commandRank('harbor.example', 'harbor.example')).toBeLessThan(commandRank('harbor.example', 'www.harbor.example'))
+  })
+  it('keeps demo R2 folders isolated and stops generating links when access is disabled', () => {
+    const demo = freshDemo()
+    expect(demoR2Folder(demo.objects, '').folders).toEqual(['docs/'])
+    expect(demoR2Folder(demo.objects, 'docs/').objects.map(item => item.key)).toEqual(['docs/release-notes.txt'])
+    expect(() => demoR2Domain(demo.r2Domains, {operation:'attach',zone:'harbor',domain:'other-harbor.example'})).toThrow()
+    const disabled = demoR2Domain(demo.r2Domains, {operation:'access',domain:'cdn.harbor.example',previous:true,enabled:false})
+    expect(servingOrigin(disabled[0])).toBeUndefined()
+    expect(servingOrigin(freshDemo().r2Domains[0])).toBe('https://cdn.harbor.example')
   })
 })
