@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   Activity, ArrowDownToLine, ArrowRight, Box, Cable, ChevronRight, CircleHelp, Cloud, Command,
-  Globe2, LayoutGrid, Mail, Plus, RotateCcw, Search, Settings2, ShieldCheck, Sparkles, X,
+  Globe2, LayoutGrid, Mail, Plus, RotateCcw, Search, Settings2, Sparkles, X,
 } from 'lucide-react'
-import { isTauri } from '@tauri-apps/api/core'
+import { LiveWorkspace } from './features/settings/LiveWorkspace'
 import { Button } from './components/ui/button'
 import { freshDemo, fuzzy, localAlias, setProxy, zones } from './demo/scenario'
 import type { Mode, Page } from './model/types'
@@ -113,17 +113,13 @@ function App() {
           <span className="eyebrow"><span className="accent-line"/>{mode === 'demo' ? 'Sample workspace' : 'Personal workspace'}</span>
           <h1>{headings[page].title}</h1><p>{headings[page].detail}</p>
         </div>
-        {page === 'settings' ? <Panel title="Workspace mode">
+        {mode === 'live' ? <LiveWorkspace page={page} onSettings={() => navigate('settings')} onDemo={() => { setMode('demo'); navigate('overview') }} /> : page === 'settings' ? <Panel title="Workspace mode">
           <p className="muted">Demo actions only modify synthetic data in this window.</p>
           <div className="actions">
-            <Button variant={mode === 'demo' ? 'default' : 'outline'} onClick={() => { setMode('demo'); navigate('overview') }}>Open Demo</Button>
-            <Button variant={mode === 'live' ? 'default' : 'outline'} onClick={() => { setMode('live'); navigate('overview') }}>Open Live</Button>
+            <Button variant="default" onClick={() => { setMode('demo'); navigate('overview') }}>Open Demo</Button>
+            <Button onClick={() => { setMode('live'); navigate('settings') }}>Open Live</Button>
             <Button onClick={() => { setDemo(freshDemo()); notify('Demo workspace reset') }}><RotateCcw size={15}/>Reset Demo</Button>
           </div>
-          <div className="notice"><ShieldCheck size={18}/><span>{isTauri() ? 'Native desktop window' : 'Browser preview'} · Live connection setup is not available in this build.</span></div>
-        </Panel> : mode === 'live' ? <Panel title="No connected profiles">
-          <p className="muted">This build contains the Demo foundation. No provider requests have been sent.</p>
-          <Button onClick={() => navigate('settings')}>Workspace settings <ArrowRight size={15}/></Button>
         </Panel> : page === 'overview' ? <>
           <div className="metrics">{metrics.map(({ name, value, unit, note, icon: Icon, page }) => <button className="metric" key={name} onClick={() => navigate(page)}>
             <span className="metric-top"><Icon size={17}/>{name}<ArrowRight size={15} className="metric-arrow"/></span>

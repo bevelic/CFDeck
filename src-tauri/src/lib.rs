@@ -1,6 +1,37 @@
+mod commands;
+mod core;
+mod providers;
+
+use tauri::Manager;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            let folder = app.path().app_local_data_dir()?.join("vault");
+            app.manage(core::vault::Vault::new(folder));
+            let app = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let mut clock = tokio::time::interval(std::time::Duration::from_secs(15));
+                loop {
+                    clock.tick().await;
+                    // status 淘汰过期会话而不续期；后台留有密钥的时间不超过一个检查周期。
+                    let _ = app.state::<core::vault::Vault>().status();
+                }
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::vault_status,
+            commands::vault_unlock,
+            commands::vault_lock,
+            commands::profile_list,
+            commands::profile_create,
+            commands::profile_remove,
+            commands::profile_credential,
+            commands::profile_proxy,
+            commands::profile_probe,
+        ])
         .run(tauri::generate_context!())
         .expect("failed to run CFDeck");
 }

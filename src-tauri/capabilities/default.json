@@ -1,9 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Local main window; no generic file, network, opener or shell capabilities",
+  "description": "Local main window profile operations; no generic file, network or shell access",
   "windows": [
     "main"
   ],
-  "permissions": []
+  "permissions": [
+    "allow-workspace"
+  ]
 }

@@ -1,0 +1,205 @@
+use std::time::Duration;
+
+use reqwest::{Client, Proxy, Url, redirect::Policy};
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+use super::{
+    error::{AppError, Result},
+    profile::ProxyConfig,
+};
+
+const RESPONSE_LIMIT: usize = 8 * 1024 * 1024;
+
+pub fn https_origin(raw: &str) -> Result<Url> {
+    let invalid = || {
+        AppError::new(
+            "validation",
+            "Use an HTTPS origin without a path, query or credentials.",
+        )
+    };
+    let url = Url::parse(raw.trim()).map_err(|_| invalid())?;
+    if url.scheme() != "https"
+        || url.host().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.path() != "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(invalid());
+    }
+    Ok(url)
+}
+
+pub fn endpoint(mut origin: Url, segments: &[&str]) -> Result<Url> {
+    {
+        let mut target = origin
+            .path_segments_mut()
+            .map_err(|_| AppError::internal())?;
+        target.pop_if_empty();
+        for segment in segments {
+            if segment.is_empty()
+                || matches!(*segment, "." | "..")
+                || segment.chars().any(char::is_control)
+            {
+                return Err(AppError::new(
+                    "validation",
+                    "An identifier is empty or invalid.",
+                ));
+            }
+            target.push(segment);
+        }
+    }
+    Ok(origin)
+}
+
+pub fn client(config: &ProxyConfig) -> Result<Client> {
+    let mut builder = Client::builder()
+        .user_agent(concat!("CFDeck/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(24))
+        .redirect(Policy::none());
+    match config {
+        ProxyConfig::System => {}
+        ProxyConfig::Direct => builder = builder.no_proxy(),
+        ProxyConfig::Custom {
+            url,
+            username,
+            password,
+        } => {
+            let invalid = || {
+                AppError::new(
+                    "validation",
+                    "Enter an HTTP or SOCKS5 proxy URL with an explicit port.",
+                )
+            };
+            let parsed = Url::parse(url.trim()).map_err(|_| invalid())?;
+            if !matches!(parsed.scheme(), "http" | "https" | "socks5" | "socks5h")
+                || parsed.host().is_none()
+                || parsed.port_or_known_default().is_none()
+                || !matches!(parsed.path(), "/" | "")
+                || !parsed.username().is_empty()
+                || parsed.password().is_some()
+                || parsed.query().is_some()
+                || parsed.fragment().is_some()
+            {
+                return Err(invalid());
+            }
+            let mut proxy = Proxy::all(parsed).map_err(|_| invalid())?;
+            if let Some(name) = username {
+                proxy = proxy.basic_auth(name, password.as_deref().unwrap_or(""));
+            } else if password.is_some() {
+                return Err(invalid());
+            }
+            builder = builder.no_proxy().proxy(proxy);
+        }
+    }
+    builder
+        .build()
+        .map_err(|_| AppError::new("transport", "The network client could not be initialized."))
+}
+
+fn network_error(error: reqwest::Error) -> AppError {
+    if error.is_timeout() {
+        AppError::new("timeout", "The provider did not respond in time.")
+    } else {
+        AppError::new("network", "Check the network, proxy and TLS settings.")
+    }
+}
+
+pub async fn json<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T> {
+    let mut response = request.send().await.map_err(network_error)?;
+    if !response.status().is_success() {
+        let retry_after = response
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<u64>().ok());
+        return Err(AppError::http(response.status().as_u16(), retry_after));
+    }
+    let too_large = || {
+        AppError::new(
+            "response_size",
+            "The provider response exceeded the size limit.",
+        )
+    };
+    if response
+        .content_length()
+        .is_some_and(|length| length > RESPONSE_LIMIT as u64)
+    {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(network_error)? {
+        if bytes.len() + chunk.len() > RESPONSE_LIMIT {
+            return Err(too_large());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&bytes)
+        .map_err(|_| AppError::new("response", "The provider returned an unexpected response."))
+}
+
+pub async fn cloudflare<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T> {
+    // Cloudflare 有时用 HTTP 200 返回 API 层失败；不把此响应当成功。
+    #[derive(serde::Deserialize)]
+    struct Envelope {
+        success: bool,
+        result: Option<Value>,
+    }
+    let envelope: Envelope = json(request).await?;
+    if !envelope.success {
+        return Err(AppError::new(
+            "upstream",
+            "Cloudflare returned an unsuccessful API result.",
+        ));
+    }
+    serde_json::from_value(envelope.result.unwrap_or(Value::Null))
+        .map_err(|_| AppError::new("response", "Cloudflare returned an unexpected result."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_credentials_in_origin_and_segment_traversal() {
+        let origin = https_origin("https://edge.example:8443").unwrap();
+        assert!(https_origin("https://user:secret@edge.example").is_err());
+        assert!(https_origin("http://edge.example").is_err());
+        assert!(endpoint(origin.clone(), &["api", ".."]).is_err());
+        assert_eq!(
+            endpoint(origin, &["org", "a/b"]).unwrap().path(),
+            "/org/a%2Fb"
+        );
+    }
+
+    #[test]
+    fn accepts_supported_proxy_urls_and_rejects_bare_secrets() {
+        for url in ["http://localhost:8080", "socks5h://localhost:1080"] {
+            assert!(
+                client(&ProxyConfig::Custom {
+                    url: url.into(),
+                    username: None,
+                    password: None
+                })
+                .is_ok()
+            );
+        }
+        for url in [
+            "ftp://localhost:8080",
+            "http://user:secret@localhost:8080",
+            "socks5://localhost",
+        ] {
+            assert!(
+                client(&ProxyConfig::Custom {
+                    url: url.into(),
+                    username: None,
+                    password: None
+                })
+                .is_err()
+            );
+        }
+    }
+}

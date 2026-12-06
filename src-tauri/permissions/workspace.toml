@@ -1,0 +1,8 @@
+[[permission]]
+identifier = "allow-workspace"
+description = "Manage CFDeck profiles and run non-mutating connection checks."
+commands.allow = [
+  "vault_status", "vault_unlock", "vault_lock",
+  "profile_list", "profile_create", "profile_remove",
+  "profile_credential", "profile_proxy", "profile_probe",
+]
