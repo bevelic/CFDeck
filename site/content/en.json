@@ -1,7 +1,7 @@
 {
   "language": "English",
   "title": "CFDeck · A local console for DNS, R2 and private networks",
-  "description": "Edit Cloudflare DNS, upload to R2, find Tailscale devices, and check deployment and AI usage in one local app. Open source, with a built-in demo.",
+  "description": "Connect your Cloudflare account to manage domains and DNS. Add R2, Tailscale, and more as needed. CFDeck is open source and runs locally.",
   "navigation": { "skip": "Skip to content", "showcase": "Product tour", "workflows": "Features", "start": "Get CFDeck", "repo": "Source", "motionPause": "Pause motion", "motionPlay": "Resume motion" },
   "hero": {
     "eyebrow": "OPEN SOURCE · RUNS LOCALLY",
@@ -16,9 +16,9 @@
   },
   "showcase": {
     "eyebrow": "01 / PRODUCT TOUR",
-    "label": "Choose a demo screen",
-    "demo": "Demo data",
-    "caption": "Actual CFDeck app · demo workspace shown in Chinese",
+    "label": "Choose an app screen",
+    "demo": "Sample data",
+    "caption": "CFDeck app shown in Chinese",
     "expand": "Enlarge screenshot",
     "close": "Close screenshot",
     "screens": {
@@ -41,8 +41,8 @@
   },
   "start": {
     "eyebrow": "03 / GET STARTED",
-    "title": "Try the demo first.",
-    "description": "CFDeck starts in Chinese. Switch to English in Settings. Demo mode needs no account and keeps changes on your device. When you connect a service, the app stores your credentials in a local encrypted vault.",
+    "title": "Connect Cloudflare and open your domains",
+    "description": "Enter your Cloudflare account ID and API token to manage DNS. CFDeck keeps your token encrypted on this device. Switch to English in Settings.",
     "previewNote": "The installers are not published yet. You can build CFDeck from source in the meantime.",
     "publishedNote": "Download the installer for your device from GitHub Releases.",
     "guide": "Build from source",

@@ -8,7 +8,7 @@
 
 CFDeck is a desktop and Android control panel for personal infrastructure. Check the next domain expiry or a disconnected tunnel, then search for a DNS record, upload a file to R2, or create an email forwarding alias.
 
-**Try it without credentials.** The app opens a local Demo with fictional data. Search for `harbor.example`, toggle a DNS record's proxy, or simulate an R2 upload. Reset the Demo from Settings. Live mode uses separate profiles.
+Open CFDeck and enter your Cloudflare account ID and API token. After the connection check, your domains are ready to browse. With DNS Write on the token and changes enabled in CFDeck, you can add, edit, and delete records. Add R2, Tailscale, and other services from Settings as needed.
 
 | Area | What you can do |
 |---|---|
@@ -30,6 +30,6 @@ See the [installation guide](docs/getting-started.md) for official release asset
 
 The macOS build uses ad hoc signing without notarization, Windows installers are unsigned, and the Android APK is signed with the CFDeck project key. Desktop installers may show a system warning.
 
-Live credentials stay in an encrypted vault on the device. Writes require permission in CFDeck and the applicable provider scope. See [Token permissions](docs/token-permissions.md) for the scope of each connector and [Getting started](docs/getting-started.md) for limits such as Workers Logs and R2 multipart recovery. CFDeck manages resources through APIs; VPN connections and Workers editing stay in their existing tools.
+The operating system protects the key that encrypts your saved tokens. CFDeck needs no separate login or app passphrase. For details, see [Token permissions](docs/token-permissions.md) and [Getting started](docs/getting-started.md). Keep using your existing clients to connect to a VPN or edit Workers source code.
 
 [Contributing](CONTRIBUTING.md) · [Release process](docs/releasing.md) · [Security reports](SECURITY.md) · [MIT license](LICENSE)

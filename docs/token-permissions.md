@@ -1,6 +1,6 @@
 # Credentials and permissions
 
-CFDeck is not released yet. This guide describes the credentials planned for Live profiles. **Demo requires none.** Enable one connector at a time, restrict it to the selected accounts, zones, buckets or sending domains, and verify a read operation before granting write access. Do not put keys into issues, screenshots, frontend environment variables or Git.
+Start with the service you want to use. Restrict its token to the account, zones, buckets or sending domains you need. Check that CFDeck can read the intended resources before enabling changes. Keep tokens out of issues, screenshots, frontend environment variables and Git.
 
 ## Cloudflare
 
@@ -28,7 +28,7 @@ The current S3 browser connects to buckets in the default jurisdiction. Store th
 
 - **Tailscale:** Choose scoped [trust credentials](https://tailscale.com/docs/reference/trust-credentials). Use devices:core:read for inventory and devices:routes:read for route details; add devices:routes only to approve advertised routes. Tailnet API access does not select an exit node on someone else's device. Use the [native client](https://tailscale.com/docs/features/exit-nodes) for that choice.
 - **Headscale:** Supply the HTTPS URL of your own instance and an API key issued by its administrator. Consult the [versioned API guidance](https://headscale.net/stable/ref/api/) and the instance's Swagger. A Headscale key does not inherit the granular scopes of Tailscale credentials. Check compatibility before enabling mutations.
-- **Pangolin:** Enable the [Integration API](https://docs.pangolin.net/self-host/advanced/integration-api) on your instance, configure its API URL and organization, then create an organization-scoped key for reading sites and public resources. Confirm the API version and available operations against that instance's documentation. No root-level key is needed for the planned organization view. If a protection switch is unavailable, change it in the instance UI.
+- **Pangolin:** Enable the [Integration API](https://docs.pangolin.net/self-host/advanced/integration-api) on your instance, configure its API URL and organization, then create an organization-scoped key for reading sites and public resources. Confirm the API version and available operations against that instance's documentation. Use Pangolin itself to change protection settings.
 - **Resend:** Create a [sending_access key](https://resend.com/docs/api-reference/api-keys/create-api-key) restricted to a verified domain to send a test email. For optional sent summaries, [usage](https://resend.com/docs/api-reference/usage/retrieve-usage) and [request logs](https://resend.com/docs/api-reference/logs/list-logs), configure a separate **Resend (usage and logs)** credential. Resend does not offer a dedicated read-only key for these views, so this requires a full-access key. CFDeck uses that key only for reads and excludes recipient addresses, subjects and message bodies from the sent summaries.
 
 To rotate a credential, issue a replacement at the provider, update the local profile, test the narrowest read/action, then revoke the old credential at its issuer. If a key leaks, revoke it immediately and review provider activity; deleting a screenshot or local profile does not revoke a token.

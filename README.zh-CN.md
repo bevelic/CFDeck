@@ -8,7 +8,7 @@
 
 CFDeck 是用于管理个人域名、云资源和自建服务的桌面及 Android 应用。打开总览查看哪个域名快到期、哪个隧道断开，再进入 DNS、R2 或邮件路由处理。
 
-**无需账号即可体验。** 首次打开进入本地 Demo。可以搜索 `harbor.example`、切换示例 DNS 的代理状态或模拟上传文件，在设置中重置演示数据。真实模式使用独立配置。
+打开 CFDeck，填入 Cloudflare 账户 ID 和 API Token。连接通过后会显示你的域名。Token 有 DNS 写权限，且你在 CFDeck 允许修改时，就能添加、编辑或删除解析记录。R2、Tailscale 等服务可按需在设置里接入。
 
 | 页面 | 可用操作 |
 |---|---|
@@ -30,6 +30,6 @@ CFDeck 是用于管理个人域名、云资源和自建服务的桌面及 Androi
 
 macOS 版使用 ad hoc 签名且未公证，Windows 安装包未签名，Android APK 使用项目密钥签名；桌面端首次安装可能出现系统提示。
 
-真实凭证保存在本机加密库。写操作同时受 CFDeck 设置和服务商权限约束。各项权限及限制见 [Token 权限指南](docs/token-permissions.md) 和 [安装与上手](docs/getting-started.md)。VPN 连接和 Workers 源码编辑继续使用原有工具。
+Token 加密保存在本机，密钥由操作系统保护。CFDeck 无需单独注册或设置口令。接入方法见 [Token 权限指南](docs/token-permissions.md) 和 [安装与上手](docs/getting-started.md)。VPN 连接和 Workers 源码编辑继续使用原有工具。
 
 [参与贡献](CONTRIBUTING.md) · [发布流程](docs/releasing.md) · [安全问题报告](SECURITY.md) · [MIT 许可证](LICENSE)

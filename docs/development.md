@@ -13,7 +13,7 @@ pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-The app should open in Demo without network credentials. Use synthetic fixtures, a loopback test server and an isolated vault in integration tests; select Live only with dedicated test resources. The .env.example template contains optional test identifiers, with no credentials. Do not add secrets to VITE_* variables: those are compiled into the frontend.
+With a fresh profile, CFDeck opens the Cloudflare connection form. Use **Settings → View sample data** to check the interface without credentials. Use synthetic fixtures, a loopback test server and isolated storage for automated tests, and dedicated accounts for provider integration. `.env.example` contains optional test identifiers. Never put secrets in `VITE_*` variables; Vite compiles them into the frontend.
 
 The quality gate, from the repository root (Rust uses the Tauri crate's manifest):
 

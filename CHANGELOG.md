@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.0.1]
+
+- Connect Cloudflare from the first screen, then open your domain list. Settings can allow DNS changes without asking for the token again.
+- Save tokens with a key protected by the operating system. CFDeck opens saved accounts without an app passphrase. Import v1.0.0 accounts once with the old passphrase.
+- Keep sample data under Settings before connecting, and remove mode labels from the account workspace and desktop menu.
+- Update the website and setup guides around account connection and DNS management.
+
 ## [1.0.0]
 
 - Add a local Demo and encrypted Live workspaces with per-profile credentials and network proxy settings.

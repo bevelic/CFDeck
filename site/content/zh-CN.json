@@ -1,7 +1,7 @@
 {
   "language": "简体中文",
   "title": "CFDeck · 域名、图床与内网设备的本地控制台",
-  "description": "在一个窗口里改 Cloudflare DNS、上传 R2 图片、查 Tailscale 设备，也能看部署和 AI 用量。开源，本地运行，自带演示。",
+  "description": "连接 Cloudflare 账户，管理域名和 DNS；按需接入 R2、Tailscale 等服务。开源，在本机运行。",
   "navigation": { "skip": "跳到正文", "showcase": "产品实图", "workflows": "能做什么", "start": "获取 CFDeck", "repo": "源码", "motionPause": "暂停动效", "motionPlay": "恢复动效" },
   "hero": {
     "eyebrow": "开源 · 本地运行",
@@ -17,8 +17,8 @@
   "showcase": {
     "eyebrow": "01 / 产品实图",
     "label": "切换演示界面",
-    "demo": "演示数据",
-    "caption": "CFDeck 应用实图 · 演示工作区",
+    "demo": "示例数据",
+    "caption": "CFDeck 应用实图",
     "expand": "放大截图",
     "close": "关闭截图",
     "screens": {
@@ -41,8 +41,8 @@
   },
   "start": {
     "eyebrow": "03 / 上手",
-    "title": "先逛演示，再接自己的服务。",
-    "description": "第一次打开是简体中文，也可以切到 English。演示不需要账号或密钥，改动只留在本机。接入真实服务后，凭证保存在本机加密库里。",
+    "title": "连接 Cloudflare，开始管理域名",
+    "description": "打开 CFDeck，填入 Cloudflare 账户 ID 和 API Token。连接后直接查看域名、管理解析。Token 加密保存在本机，平时打开就能接着用。",
     "previewNote": "正式安装包尚未发布。想先试，可以从源码构建。",
     "publishedNote": "从 GitHub Releases 下载与你设备匹配的安装包。",
     "guide": "从源码构建",
