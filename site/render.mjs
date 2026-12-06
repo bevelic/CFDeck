@@ -114,7 +114,10 @@ ${alternates}
 ${sky()}
 <section class="hero shell" aria-labelledby="hero-title">
   <p class="eyebrow"><i></i>${escape(c.hero.eyebrow)}</p>
-  <h1 id="hero-title">${escape(c.hero.lineOne)}<br><span>${escape(c.hero.lineTwo)}</span></h1>
+  <h1 id="hero-title">
+    <span class="hero-line">${escape(c.hero.lineOne)}</span>
+    <span class="hero-line hero-accent">${escape(c.hero.lineTwo)}</span>
+  </h1>
   <p class="hero-text">${escape(c.hero.description)}</p>
   <div class="button-row">${button(published ? c.hero.primaryPublished : c.hero.primary, published ? '#start' : '#showcase', 'button-primary', 'arrow')}${button(c.hero.secondary, repo, 'button-secondary', 'external')}</div>
   <a class="release-pill" href="#start"><span>v${escape(version)}</span><i></i>${escape(published ? c.hero.published : c.hero.preview)}</a>

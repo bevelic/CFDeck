@@ -5,8 +5,8 @@
   "navigation": { "skip": "跳到正文", "showcase": "产品实图", "workflows": "能做什么", "start": "获取 CFDeck", "repo": "源码", "motionPause": "暂停动效", "motionPlay": "恢复动效" },
   "hero": {
     "eyebrow": "开源 · 本地运行",
-    "lineOne": "你的云服务，",
-    "lineTwo": "一块面板就够。",
+    "lineOne": "你的云服务",
+    "lineTwo": "一块面板就够",
     "description": "改 Cloudflare 解析、把截图传到 R2、查家里 NAS 的内网地址。几件常做的事，不必在几个后台之间来回切。",
     "primary": "看看实际界面",
     "primaryPublished": "下载 CFDeck",

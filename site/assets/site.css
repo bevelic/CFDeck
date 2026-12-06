@@ -66,7 +66,14 @@ section[id], main[id] { scroll-margin: 88px; }
 .eyebrow i, .demo-badge i, .release-note i { width: 6px; height: 6px; border-radius: 50%; background: #99e9ce; box-shadow: 0 0 12px #69e4b999; flex: none; }
 .hero h1 { margin: 16px 0 12px; font-size: var(--hero-title-size); line-height: 1.12; font-weight: 740; letter-spacing: -.05em; text-wrap: balance; }
 html[lang="zh-CN"] .hero h1 { letter-spacing: -.028em; line-height: 1.19; }
-.hero h1 span { display: inline-block; color: #bdb0ff; background: linear-gradient(94deg, #9ce0ff 1%, #bbb2ff 32%, #d9a2ff 63%, #ffad9b 99%); background-clip: text; -webkit-text-fill-color: transparent; }
+.hero-line { display: block; inline-size: fit-content; max-inline-size: 100%; margin-inline: auto; }
+.hero-accent { color: #bdb0ff; background: linear-gradient(94deg, #9ce0ff 1%, #bbb2ff 32%, #d9a2ff 63%, #ffad9b 99%); background-clip: text; -webkit-text-fill-color: transparent; }
+
+@media (min-width: 900px) {
+  html[lang="zh-CN"] .hero h1 { inline-size: min(100%, 9em); }
+  html[lang="zh-CN"] .hero-line { margin-inline: 0 auto; text-align: start; }
+  html[lang="zh-CN"] .hero-accent { margin-inline: auto 0; text-align: end; }
+}
 .hero-text { margin: 0; max-width: 33rem; color: #c4bfd6; font-size: var(--lead-size); line-height: 1.75; text-wrap: balance; }
 .button-row { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 11px 16px; min-height: 46px; border: 1px solid transparent; border-radius: 10px; font-size: 14px; font-weight: 700; transition: transform .23s var(--ease), box-shadow .23s ease, background .23s ease, border-color .23s ease; }
@@ -226,7 +233,7 @@ a.package:hover { background-color: #d4aaf545; }
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
 }
 @media (forced-colors: active) {
-  .hero h1 span { background: none; -webkit-text-fill-color: currentColor; }
+  .hero-accent { background: none; -webkit-text-fill-color: currentColor; }
   .language a[aria-current], .shot-tab[aria-selected="true"] { outline: 1px solid Highlight; }
 }
 
