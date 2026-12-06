@@ -136,3 +136,7 @@ input:not([type="file"]), select { border: 1px solid var(--line); border-radius:
 .dns-drawer .panel-head { font-weight: 600; }
 .dns-drawer > p { margin-bottom: 16px; }
 .dns-drawer .dns-form { grid-template-columns: 1fr; }
+
+.asset-section { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.asset-section h3 { font-weight: 600; margin-bottom: 8px; }
+.domain-views [aria-pressed='true'] { color: var(--fg); border-color: var(--accent); }

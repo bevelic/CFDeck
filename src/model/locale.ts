@@ -113,6 +113,15 @@ const zh: Record<string, string> = {
   'Enter a full domain name inside this zone, or @ for the apex.': '请输入此区域内的完整域名，或用 @ 表示根域名。',
   'Loading zones…': '正在加载域名…', 'Loading records…': '正在加载记录…', 'Refresh': '刷新', 'Retry': '重试',
   'Previous': '上一页', 'Page {page}': '第 {page} 页', 'Next': '下一页',
+  'Domain views': '域名视图', 'SSL certificates': 'SSL 证书', 'Loading certificates…': '正在加载证书…',
+  'Edge certificate packs': '边缘证书包', 'Unknown': '未知', 'Enabled': '已启用', 'Disabled': '已停用',
+  'No certificates returned.': '未返回证书。', 'Unknown hostnames': '主机名未知',
+  'Issued certificates only. This does not verify installation on the origin.': '仅显示已签发记录，无法确认源站是否安装证书。',
+  'Expires {date} UTC': '到期：{date} UTC', 'Unknown expiry': '到期时间未知',
+  'Only domains registered through Cloudflare appear here.': '这里只显示通过 Cloudflare Registrar 注册的域名。',
+  'Loading registrations…': '正在加载注册记录…', 'No registrations returned.': '未返回注册记录。',
+  'Expired': '已到期', '{days} days remaining': '剩余 {days} 天', 'Auto-renew on': '自动续费开启', 'Auto-renew off': '自动续费关闭',
+  'The pagination cursor is invalid.': '分页游标无效。',
   'R2 requires a bucket-level S3 check.': 'R2 需要针对存储桶验证 S3 访问。',
 }
 

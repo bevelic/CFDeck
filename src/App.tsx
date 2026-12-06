@@ -9,6 +9,7 @@ import { Button } from './components/ui/button'
 import { LanguageSelector, useLanguage } from './components/Language'
 import { freshDemo, fuzzy, localAlias, zones } from './demo/scenario'
 import { DnsPanel } from './features/domains/DnsPanel'
+import { DomainSsl, RegistrarPanel } from './features/domains/DomainAssets'
 import { demoChange } from './model/dns'
 import type { Mode, Page } from './model/types'
 
@@ -39,6 +40,7 @@ function App() {
   const [mode, setMode] = useState<Mode>('demo')
   const [demo, setDemo] = useState(freshDemo)
   const [zone, setZone] = useState(zones[0].id)
+  const [domainView, setDomainView] = useState<'dns' | 'ssl' | 'registrar'>('dns')
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [aliasPrefix, setAliasPrefix] = useState('shop')
@@ -131,13 +133,20 @@ function App() {
             <span className="metric-value">{value} <small>{t(unit)}</small></span>
             <span className="metric-note">{t(note)}</span>
           </button>)}</div>
-          <div className="notice"><CircleHelp size={18}/><span><strong>{t('Explore without connecting an account.')}</strong> {t('The values and changes in this workspace are local examples.')}</span><Button variant="ghost" onClick={() => navigate('domains')}>{t('Try DNS')} <ArrowRight size={15}/></Button></div>
+          <div className="notice"><CircleHelp size={18}/><span><strong>{t('Explore without connecting an account.')}</strong> {t('The values and changes in this workspace are local examples.')}</span><Button variant="ghost" onClick={() => { setDomainView('dns'); navigate('domains') }}>{t('Try DNS')} <ArrowRight size={15}/></Button></div>
         </> : page === 'domains' ? <div className="stack">
-          <Panel title={t('Zone')} label={t('SYNTHETIC')}><div className="field"><label className="sr-only" htmlFor="zone">{t('Zone')}</label><select id="zone" value={zone} onChange={event => setZone(event.target.value)}>{zones.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div></Panel>
-          <DnsPanel key={currentZone.id} zone={currentZone} rows={records} demo change={async change => {
+          <nav className="actions domain-views" aria-label={t('Domain views')}>
+            <Button onClick={() => setDomainView('dns')} aria-pressed={domainView === 'dns'}>{t('DNS records')}</Button>
+            <Button onClick={() => setDomainView('ssl')} aria-pressed={domainView === 'ssl'}>{t('SSL certificates')}</Button>
+            <Button onClick={() => setDomainView('registrar')} aria-pressed={domainView === 'registrar'}>Registrar</Button>
+          </nav>
+          {domainView !== 'registrar' && <Panel title={t('Zone')} label={t('SYNTHETIC')}><div className="field"><label className="sr-only" htmlFor="zone">{t('Zone')}</label><select id="zone" value={zone} onChange={event => setZone(event.target.value)}>{zones.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div></Panel>}
+          {domainView === 'dns' && <DnsPanel key={currentZone.id} zone={currentZone} rows={records} demo change={async change => {
             const updated = demoChange(demo.records, currentZone, change)
             setDemo(state => ({...state, records:updated}))
-          }}/>
+          }}/> }
+          {domainView === 'ssl' && <DomainSsl key={currentZone.id} zone={currentZone}/>}
+          {domainView === 'registrar' && <RegistrarPanel/>}
         </div> : page === 'network' ? <div className="stack">
           <Panel title={t('Tailnet devices')} label={t('SYNTHETIC')}>
             <div className="record"><span className="status-dot"/><span className="record-name"><strong>workstation</strong><small>192.0.2.17 · {t('control connected')}</small></span><Button onClick={() => void copy('192.0.2.17')}>{t('Copy IP')}</Button></div>
@@ -166,9 +175,9 @@ function App() {
         <Dialog.Title className="sr-only">{t('Command palette')}</Dialog.Title>
         <Dialog.Description className="sr-only">{t('Find a page or domain')}</Dialog.Description>
         <div className="palette-field"><Search size={18}/><input aria-label={t('Search commands')} placeholder={t('Search pages or domains…')} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
-          if (event.key === 'Enter' && commands[0]) { const item = commands[0]; if ('zone' in item && item.zone) setZone(item.zone); navigate(item.page) }
+          if (event.key === 'Enter' && commands[0]) { const item = commands[0]; if ('zone' in item && item.zone) { setZone(item.zone); setDomainView('dns') } navigate(item.page) }
         }}/><Dialog.Close asChild><Button variant="ghost" aria-label={t('Close palette')}><X size={16}/></Button></Dialog.Close></div>
-        <div className="palette-list">{commands.length ? commands.map(item => <button key={item.title} onClick={() => { if ('zone' in item && item.zone) setZone(item.zone); navigate(item.page) }}><span>{t(item.title)}</span><small>{t(item.group)}</small></button>) : <p className="muted">{t('No matching commands.')}</p>}</div>
+        <div className="palette-list">{commands.length ? commands.map(item => <button key={item.title} onClick={() => { if ('zone' in item && item.zone) { setZone(item.zone); setDomainView('dns') } navigate(item.page) }}><span>{t(item.title)}</span><small>{t(item.group)}</small></button>) : <p className="muted">{t('No matching commands.')}</p>}</div>
       </Dialog.Content></Dialog.Portal>
     </Dialog.Root>
   </div>

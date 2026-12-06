@@ -18,7 +18,7 @@ pub struct Zone {
 }
 
 #[derive(Deserialize)]
-struct OwnedZone {
+pub(super) struct OwnedZone {
     name: String,
     account: Account,
 }
@@ -213,7 +213,7 @@ impl<'a> Cloudflare<'a> {
         }
     }
 
-    async fn owned_zone(&self, zone: &str) -> Result<OwnedZone> {
+    pub(super) async fn owned_zone(&self, zone: &str) -> Result<OwnedZone> {
         validate_id(zone)?;
         let result: OwnedZone =
             transport::cloudflare(self.request(Method::GET, &["zones", zone])?).await?;
@@ -345,7 +345,7 @@ fn validate_id(id: &str) -> Result<()> {
     }
 }
 
-fn paginate(request: RequestBuilder, page: u32) -> Result<RequestBuilder> {
+pub(super) fn paginate(request: RequestBuilder, page: u32) -> Result<RequestBuilder> {
     if !(1..=10000).contains(&page) {
         return Err(AppError::new(
             "validation",

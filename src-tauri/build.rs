@@ -12,6 +12,8 @@ fn main() {
         "cf_zones",
         "cf_dns",
         "cf_dns_change",
+        "cf_ssl",
+        "cf_registrations",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

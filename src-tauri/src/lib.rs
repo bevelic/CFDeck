@@ -34,6 +34,8 @@ pub fn run() {
             commands::cf_zones,
             commands::cf_dns,
             commands::cf_dns_change,
+            commands::cf_ssl,
+            commands::cf_registrations,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run CFDeck");

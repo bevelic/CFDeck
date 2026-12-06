@@ -6,4 +6,5 @@ commands.allow = [
   "profile_list", "profile_create", "profile_remove",
   "profile_credential", "profile_proxy", "profile_probe",
   "cf_zones", "cf_dns", "cf_dns_change",
+  "cf_ssl", "cf_registrations",
 ]

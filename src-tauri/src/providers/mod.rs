@@ -1,3 +1,4 @@
+pub mod certificates;
 pub mod cloudflare;
 mod probes;
 

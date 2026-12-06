@@ -151,6 +151,7 @@ struct CloudflareEnvelope {
 #[derive(Deserialize)]
 struct ResultInfo {
     total_pages: Option<u32>,
+    cursor: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -185,6 +186,25 @@ pub async fn cloudflare_page<T: DeserializeOwned>(
     Ok(Page {
         items: envelope.parse()?,
         total_pages: envelope.result_info.and_then(|info| info.total_pages),
+    })
+}
+
+#[derive(Serialize)]
+pub struct CursorPage<T> {
+    pub items: Vec<T>,
+    pub cursor: Option<String>,
+}
+
+pub async fn cloudflare_cursor<T: DeserializeOwned>(
+    request: reqwest::RequestBuilder,
+) -> Result<CursorPage<T>> {
+    let mut envelope: CloudflareEnvelope = json(request).await?;
+    Ok(CursorPage {
+        items: envelope.parse()?,
+        cursor: envelope
+            .result_info
+            .and_then(|info| info.cursor)
+            .filter(|item| !item.is_empty()),
     })
 }
 

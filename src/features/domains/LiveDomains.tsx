@@ -6,6 +6,7 @@ import { dnsApi, type DnsRow, type ListPage } from '../../model/dns'
 import { errorText, type Profile } from '../../model/live'
 import type { Zone } from '../../model/types'
 import { DnsPanel } from './DnsPanel'
+import { DomainSsl, RegistrarPanel } from './DomainAssets'
 
 type Load<T> = { key: string; data: ListPage<T> } | { key: string; error: string }
 
@@ -16,6 +17,7 @@ export function LiveDomains({ profile, onSettings }: {profile: Profile; onSettin
   const [page, setPage] = useState(1)
   const [load, setLoad] = useState<Load<Zone>>()
   const [retry, setRetry] = useState(0)
+  const [view, setView] = useState<'dns' | 'ssl' | 'registrar'>('dns')
   const [filter, setFilter] = useState('')
   const key = `${profile.id}:${credential?.resource}:${page}:${retry}`
   const zones = load?.key === key ? load : undefined
@@ -23,19 +25,24 @@ export function LiveDomains({ profile, onSettings }: {profile: Profile; onSettin
   const selected = zone ?? zonePage?.items[0]
 
   useEffect(() => {
-    if (!credential) return
+    if (!credential || view === 'registrar') return
     let active = true
     void dnsApi.zones(profile.id, page).then(
       data => { if (active) setLoad({key, data}) },
       problem => { if (active) setLoad({key, error:errorText(problem)}) },
     )
     return () => { active = false }
-  }, [profile.id, credential, key, page])
+  }, [profile.id, credential, key, page, view])
 
   if (!credential) return <section className="panel"><p>{t('Connect a Cloudflare credential in settings.')}</p><Button onClick={onSettings}>{t('Profile settings')}</Button></section>
   const filtered = zonePage?.items.filter(item => fuzzy(filter, item.name)) ?? []
   return <div className="stack">
-    <section className="panel">
+    <nav className="actions domain-views" aria-label={t('Domain views')}>
+      <Button onClick={() => setView('dns')} aria-pressed={view === 'dns'}>{t('DNS records')}</Button>
+      <Button onClick={() => setView('ssl')} aria-pressed={view === 'ssl'}>{t('SSL certificates')}</Button>
+      <Button onClick={() => setView('registrar')} aria-pressed={view === 'registrar'}>Registrar</Button>
+    </nav>
+    {view !== 'registrar' && <section className="panel">
       <div className="panel-head"><h2>{t('Cloudflare zones')}</h2><Button onClick={() => setRetry(value => value + 1)}>{t('Refresh')}</Button></div>
       {!zones && <p className="muted" aria-busy="true">{t('Loading zones…')}</p>}
       {zones && 'error' in zones && <p className="notice" role="alert">{t(zones.error)}</p>}
@@ -50,8 +57,10 @@ export function LiveDomains({ profile, onSettings }: {profile: Profile; onSettin
         {!filtered.length && <p className="muted">{t('No matching zones.')}</p>}
         <Pagination page={page} data={zonePage} move={next => { setZone(undefined); setPage(next) }}/>
       </>}
-    </section>
-    {selected && zonePage && <Records key={selected.id} profileId={profile.id} zone={selected} writes={credential.allowWrites}/>}
+    </section>}
+    {view === 'dns' && selected && zonePage && <Records key={selected.id} profileId={profile.id} zone={selected} writes={credential.allowWrites}/>}
+    {view === 'ssl' && selected && zonePage && <DomainSsl key={selected.id} profileId={profile.id} zone={selected}/>}
+    {view === 'registrar' && <RegistrarPanel profileId={profile.id}/>}
   </div>
 }
 

@@ -116,3 +116,27 @@ pub async fn cf_dns_change(
         .change_dns(&zone, change)
         .await
 }
+
+#[tauri::command]
+pub async fn cf_ssl(
+    vault: State<'_, Vault>,
+    id: String,
+    zone: String,
+    edge_page: u32,
+    origin_page: u32,
+) -> Result<crate::providers::certificates::Ssl> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    crate::providers::certificates::ssl(&client, &zone, edge_page, origin_page).await
+}
+
+#[tauri::command]
+pub async fn cf_registrations(
+    vault: State<'_, Vault>,
+    id: String,
+    cursor: Option<String>,
+) -> Result<crate::core::transport::CursorPage<crate::providers::certificates::Registration>> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    crate::providers::certificates::registrations(&client, cursor.as_deref()).await
+}
