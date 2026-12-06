@@ -28,6 +28,8 @@ const URI_ESCAPE: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC
     .remove(b'~');
 const MAX_OBJECT_KEY: usize = 1024;
 pub const BLOCK_BYTES: usize = 8 * 1024 * 1024;
+const MAX_PARTS: usize = 10_000;
+const UPLOAD_MARKER: &str = "x-amz-meta-cfdeck-upload";
 
 fn signing_error() -> AppError {
     AppError::new(
@@ -244,6 +246,156 @@ impl<'a> R2<'a> {
         Ok(())
     }
 
+    pub async fn begin(&self, bucket: &str, key: &str, media_type: &str) -> Result<UploadTicket> {
+        self.require_write()?;
+        let url = r2_url(&self.origin, bucket, Some(key), &[("uploads", "")])?;
+        let marker = uuid::Uuid::new_v4().to_string();
+        let mut headers = HeaderMap::new();
+        headers.insert(reqwest::header::CONTENT_TYPE, media_header(media_type));
+        headers.insert(
+            UPLOAD_MARKER,
+            marker.parse().map_err(|_| AppError::internal())?,
+        );
+        let response = self.request(Method::POST, url, headers, Vec::new()).await?;
+        let bytes = transport::response_bytes(response).await?;
+        #[derive(Deserialize)]
+        #[serde(rename_all = "PascalCase")]
+        struct Initiated {
+            upload_id: String,
+        }
+        let status: Initiated = decode_xml(&bytes, "InitiateMultipartUploadResult")?;
+        validate_upload_id(&status.upload_id)?;
+        Ok(UploadTicket {
+            upload_id: status.upload_id,
+            marker,
+        })
+    }
+
+    pub async fn part(
+        &self,
+        bucket: &str,
+        key: &str,
+        upload_id: &str,
+        number: u32,
+        body: Vec<u8>,
+    ) -> Result<String> {
+        self.require_write()?;
+        validate_upload_id(upload_id)?;
+        if !(1..=MAX_PARTS as u32).contains(&number) || body.is_empty() || body.len() > BLOCK_BYTES
+        {
+            return Err(invalid_parts());
+        }
+        let number = number.to_string();
+        let url = r2_url(
+            &self.origin,
+            bucket,
+            Some(key),
+            &[("partNumber", &number), ("uploadId", upload_id)],
+        )?;
+        let response = self
+            .request(Method::PUT, url, HeaderMap::new(), body)
+            .await?;
+        let tag = response
+            .headers()
+            .get(reqwest::header::ETAG)
+            .and_then(|value| value.to_str().ok())
+            .filter(|value| valid_etag(value))
+            .ok_or_else(xml_error)?;
+        Ok(tag.to_owned())
+    }
+
+    pub async fn complete(
+        &self,
+        bucket: &str,
+        key: &str,
+        ticket: UploadTicket,
+        parts: Vec<Part>,
+    ) -> Result<()> {
+        self.require_write()?;
+        validate_upload_id(&ticket.upload_id)?;
+        uuid::Uuid::parse_str(&ticket.marker).map_err(|_| invalid_parts())?;
+        let body = multipart_body(parts)?;
+        let url = r2_url(
+            &self.origin,
+            bucket,
+            Some(key),
+            &[("uploadId", &ticket.upload_id)],
+        )?;
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            reqwest::header::CONTENT_TYPE,
+            HeaderValue::from_static("application/xml"),
+        );
+        headers.insert(
+            reqwest::header::IF_NONE_MATCH,
+            HeaderValue::from_static("*"),
+        );
+        let finalized = async {
+            let response = self.request(Method::POST, url, headers, body).await?;
+            let bytes = transport::response_bytes(response).await?;
+            #[derive(Deserialize)]
+            struct Finished {
+                #[serde(rename = "ETag")]
+                etag: String,
+            }
+            let item: Finished = decode_xml(&bytes, "CompleteMultipartUploadResult")?;
+            if !valid_etag(&item.etag) {
+                return Err(xml_error());
+            }
+            Ok(())
+        }
+        .await;
+        match finalized {
+            Ok(()) => Ok(()),
+            Err(error)
+                if matches!(
+                    error.kind,
+                    "timeout" | "network" | "upstream" | "response" | "response_size"
+                ) =>
+            {
+                if self
+                    .verify(bucket, key, &ticket.marker)
+                    .await
+                    .unwrap_or(false)
+                {
+                    Ok(())
+                } else {
+                    Err(AppError::new(
+                        "unknown_outcome",
+                        "R2 did not confirm completion. Check the upload result before starting again.",
+                    ))
+                }
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    pub async fn verify(&self, bucket: &str, key: &str, marker: &str) -> Result<bool> {
+        uuid::Uuid::parse_str(marker).map_err(|_| invalid_parts())?;
+        let url = r2_url(&self.origin, bucket, Some(key), &[])?;
+        match self
+            .request(Method::HEAD, url, HeaderMap::new(), Vec::new())
+            .await
+        {
+            Ok(response) => Ok(response
+                .headers()
+                .get(UPLOAD_MARKER)
+                .and_then(|value| value.to_str().ok())
+                == Some(marker)),
+            Err(error) if error.kind == "not_found" => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub async fn abort(&self, bucket: &str, key: &str, upload_id: &str) -> Result<()> {
+        self.require_write()?;
+        validate_upload_id(upload_id)?;
+        let url = r2_url(&self.origin, bucket, Some(key), &[("uploadId", upload_id)])?;
+        self.request(Method::DELETE, url, HeaderMap::new(), Vec::new())
+            .await?;
+        Ok(())
+    }
+
     pub async fn check(&self, bucket: &str) -> Result<()> {
         let url = r2_url(
             &self.origin,
@@ -302,6 +454,65 @@ impl<'a> R2<'a> {
             },
         })
     }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadTicket {
+    upload_id: String,
+    marker: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all(deserialize = "camelCase", serialize = "PascalCase"))]
+pub struct Part {
+    part_number: u32,
+    #[serde(rename(serialize = "ETag"))]
+    etag: String,
+}
+
+fn invalid_parts() -> AppError {
+    AppError::new("validation", "The multipart upload data is invalid.")
+}
+
+fn validate_upload_id(id: &str) -> Result<()> {
+    if id.is_empty() || id.len() > 8192 || id.chars().any(char::is_control) {
+        return Err(invalid_parts());
+    }
+    Ok(())
+}
+
+fn valid_etag(tag: &str) -> bool {
+    let tag = tag
+        .strip_prefix('"')
+        .and_then(|value| value.strip_suffix('"'))
+        .unwrap_or(tag);
+    !tag.is_empty()
+        && tag.len() <= 128
+        && tag
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+}
+
+fn multipart_body(parts: Vec<Part>) -> Result<Vec<u8>> {
+    if parts.is_empty()
+        || parts.len() > MAX_PARTS
+        || parts
+            .iter()
+            .enumerate()
+            .any(|(i, part)| part.part_number != i as u32 + 1 || !valid_etag(&part.etag))
+    {
+        return Err(invalid_parts());
+    }
+    #[derive(Serialize)]
+    #[serde(rename = "CompleteMultipartUpload")]
+    struct Complete {
+        #[serde(rename = "Part")]
+        parts: Vec<Part>,
+    }
+    quick_xml::se::to_string(&Complete { parts })
+        .map(String::into_bytes)
+        .map_err(|_| xml_error())
 }
 
 fn media_header(media_type: &str) -> HeaderValue {
@@ -413,6 +624,39 @@ mod tests {
             auth.to_str()
                 .unwrap()
                 .ends_with("f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41")
+        );
+    }
+
+    #[test]
+    fn multipart_uses_the_exact_part_order_and_xml_contract() {
+        let parts = vec![
+            Part {
+                part_number: 1,
+                etag: "\"f123\"".into(),
+            },
+            Part {
+                part_number: 2,
+                etag: "abc9".into(),
+            },
+        ];
+        let document = String::from_utf8(multipart_body(parts).unwrap()).unwrap();
+        assert!(
+            document.starts_with("<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>")
+        );
+        assert!(document.contains("<PartNumber>2</PartNumber><ETag>abc9</ETag>"));
+        assert!(
+            multipart_body(vec![Part {
+                part_number: 2,
+                etag: "abc9".into()
+            }])
+            .is_err()
+        );
+        assert!(
+            multipart_body(vec![Part {
+                part_number: 1,
+                etag: "<bad>".into()
+            }])
+            .is_err()
         );
     }
 

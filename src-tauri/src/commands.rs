@@ -208,23 +208,30 @@ pub async fn r2_objects(
     client.list(&bucket, &prefix, cursor.as_deref()).await
 }
 
-#[tauri::command]
-pub async fn r2_put(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<()> {
-    use tauri::ipc::InvokeBody;
-    let header = |name| {
-        request
-            .headers()
-            .get(name)
-            .and_then(|value| value.to_str().ok())
-            .ok_or_else(|| AppError::new("validation", "The file metadata could not be read."))
-    };
-    let id = header("x-cfdeck-profile")?.to_owned();
-    let bucket = header("x-cfdeck-bucket")?.to_owned();
-    let key = percent_encoding::percent_decode_str(header("x-cfdeck-key")?)
+struct R2Input {
+    id: String,
+    bucket: String,
+    key: String,
+    body: Vec<u8>,
+}
+
+fn r2_header<'r>(request: &'r tauri::ipc::Request<'_>, name: &str) -> Result<&'r str> {
+    request
+        .headers()
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(|| AppError::new("validation", "The file metadata could not be read."))
+}
+
+fn r2_decode(value: &str) -> Result<String> {
+    percent_encoding::percent_decode_str(value)
         .decode_utf8()
-        .map_err(|_| AppError::new("validation", "The file metadata could not be read."))?
-        .into_owned();
-    let media = header("x-cfdeck-media")?.to_owned();
+        .map(|value| value.into_owned())
+        .map_err(|_| AppError::new("validation", "The file metadata could not be read."))
+}
+
+fn r2_input(request: &tauri::ipc::Request<'_>) -> Result<R2Input> {
+    use tauri::ipc::InvokeBody;
     let InvokeBody::Raw(body) = request.body() else {
         return Err(AppError::new(
             "validation",
@@ -234,13 +241,93 @@ pub async fn r2_put(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<
     if body.len() > crate::providers::r2::BLOCK_BYTES {
         return Err(AppError::new(
             "validation",
-            "Use multipart upload for files over 8 MiB.",
+            "An upload block cannot exceed 8 MiB.",
         ));
     }
-    let profile = app.state::<Vault>().profile(&id)?;
-    let body = body.clone();
+    Ok(R2Input {
+        id: r2_header(request, "x-cfdeck-profile")?.to_owned(),
+        bucket: r2_header(request, "x-cfdeck-bucket")?.to_owned(),
+        key: r2_decode(r2_header(request, "x-cfdeck-key")?)?,
+        body: body.clone(),
+    })
+}
+
+#[tauri::command]
+pub async fn r2_put(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<()> {
+    let input = r2_input(&request)?;
+    let media = r2_header(&request, "x-cfdeck-media")?.to_owned();
+    let profile = app.state::<Vault>().profile(&input.id)?;
     let client = crate::providers::r2::R2::from_profile(&profile)?;
-    client.put(&bucket, &key, &media, body).await
+    client
+        .put(&input.bucket, &input.key, &media, input.body)
+        .await
+}
+
+#[tauri::command]
+pub async fn r2_begin(
+    vault: State<'_, Vault>,
+    id: String,
+    bucket: String,
+    key: String,
+    media: String,
+) -> Result<crate::providers::r2::UploadTicket> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::r2::R2::from_profile(&profile)?;
+    client.begin(&bucket, &key, &media).await
+}
+
+#[tauri::command]
+pub async fn r2_part(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<String> {
+    let input = r2_input(&request)?;
+    let upload_id = r2_decode(r2_header(&request, "x-cfdeck-upload")?)?;
+    let number = r2_header(&request, "x-cfdeck-part")?
+        .parse::<u32>()
+        .map_err(|_| AppError::new("validation", "The multipart upload data is invalid."))?;
+    let profile = app.state::<Vault>().profile(&input.id)?;
+    let client = crate::providers::r2::R2::from_profile(&profile)?;
+    client
+        .part(&input.bucket, &input.key, &upload_id, number, input.body)
+        .await
+}
+
+#[tauri::command]
+pub async fn r2_complete(
+    vault: State<'_, Vault>,
+    id: String,
+    bucket: String,
+    key: String,
+    ticket: crate::providers::r2::UploadTicket,
+    parts: Vec<crate::providers::r2::Part>,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::r2::R2::from_profile(&profile)?;
+    client.complete(&bucket, &key, ticket, parts).await
+}
+
+#[tauri::command]
+pub async fn r2_verify(
+    vault: State<'_, Vault>,
+    id: String,
+    bucket: String,
+    key: String,
+    marker: String,
+) -> Result<bool> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::r2::R2::from_profile(&profile)?;
+    client.verify(&bucket, &key, &marker).await
+}
+
+#[tauri::command]
+pub async fn r2_abort(
+    vault: State<'_, Vault>,
+    id: String,
+    bucket: String,
+    key: String,
+    upload_id: String,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::r2::R2::from_profile(&profile)?;
+    client.abort(&bucket, &key, &upload_id).await
 }
 
 #[tauri::command]

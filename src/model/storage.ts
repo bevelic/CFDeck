@@ -1,8 +1,32 @@
 import { invoke } from '@tauri-apps/api/core'
 
 export const partBytes = 8 * 1024 * 1024
+export const maxUploadBytes = partBytes * 10_000
 export type ObjectEntry = { key: string; size: number; lastModified?: string | null; etag?: string | null }
 export type ObjectPage = { objects: ObjectEntry[]; prefixes: string[]; cursor: string | null }
+export type UploadTarget = { id: string; bucket: string; key: string }
+export type UploadTicket = { uploadId: string; marker: string }
+export type UploadPart = { number: number; etag: string }
+
+// 只有服务端确认 ETag 的分片才计入进度。重试时可重发同一分片号。
+export async function sendParts(file: Blob, confirmed: UploadPart[], sender: (number: number, block: Blob) => Promise<string>, paused: () => boolean, onProgress: () => void) {
+  const total = Math.ceil(file.size / partBytes)
+  while (confirmed.length < total && !paused()) {
+    const index = confirmed.length
+    const etag = await sender(index + 1, file.slice(index * partBytes, (index + 1) * partBytes))
+    confirmed.push({number: index + 1, etag})
+    onProgress()
+  }
+  return confirmed.length === total && !paused()
+}
+
+export function isUnknownUpload(error: unknown) {
+  return typeof error === 'object' && error !== null && 'kind' in error && error.kind === 'unknown_outcome'
+}
+
+function metadata({id, bucket, key}: UploadTarget) {
+  return {'x-cfdeck-profile': id, 'x-cfdeck-bucket': bucket, 'x-cfdeck-key': encodeURIComponent(key)}
+}
 
 export function publicObjectUrl(base: string, key: string) {
   const origin = new URL(base)
@@ -14,8 +38,15 @@ export function publicObjectUrl(base: string, key: string) {
 
 export const storageApi = {
   list: (id: string, bucket: string, prefix: string, cursor?: string) => invoke<ObjectPage>('r2_objects', {id, bucket, prefix, cursor}),
-  put: async (id: string, bucket: string, key: string, file: File) => invoke<void>('r2_put', await file.arrayBuffer(), {
-    headers: {'x-cfdeck-profile': id, 'x-cfdeck-bucket': bucket, 'x-cfdeck-key': encodeURIComponent(key), 'x-cfdeck-media': file.type},
+  put: async (target: UploadTarget, file: File) => invoke<void>('r2_put', await file.arrayBuffer(), {
+    headers: {...metadata(target), 'x-cfdeck-media': file.type},
   }),
+  begin: (target: UploadTarget, media: string) => invoke<UploadTicket>('r2_begin', {...target, media}),
+  part: async (target: UploadTarget, uploadId: string, number: number, block: Blob) => invoke<string>('r2_part', await block.arrayBuffer(), {
+    headers: {...metadata(target), 'x-cfdeck-upload': encodeURIComponent(uploadId), 'x-cfdeck-part': String(number)},
+  }),
+  complete: (target: UploadTarget, ticket: UploadTicket, parts: UploadPart[]) => invoke<void>('r2_complete', {...target, ticket, parts}),
+  verify: (target: UploadTarget, marker: string) => invoke<boolean>('r2_verify', {...target, marker}),
+  abort: (target: UploadTarget, uploadId: string) => invoke<void>('r2_abort', {...target, uploadId}),
   remove: (id: string, bucket: string, key: string) => invoke<void>('r2_delete', {id, bucket, key}),
 }

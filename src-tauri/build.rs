@@ -23,6 +23,11 @@ fn main() {
         "r2_objects",
         "r2_put",
         "r2_delete",
+        "r2_begin",
+        "r2_part",
+        "r2_complete",
+        "r2_verify",
+        "r2_abort",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()

@@ -15,4 +15,9 @@ commands.allow = [
   "native_locale",
   "r2_objects",
   "r2_put", "r2_delete",
+  "r2_begin",
+  "r2_part",
+  "r2_complete",
+  "r2_verify",
+  "r2_abort",
 ]

@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowDownToLine, Folder, RotateCcw } from 'lucide-react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { errorText, type Profile } from '../../model/live'
-import { partBytes, publicObjectUrl, storageApi, type ObjectEntry, type ObjectPage } from '../../model/storage'
+import { isUnknownUpload, maxUploadBytes, partBytes, publicObjectUrl, sendParts, storageApi, type ObjectEntry, type ObjectPage, type UploadPart, type UploadTarget, type UploadTicket } from '../../model/storage'
 
 type Result = { key: string; data: ObjectPage } | { key: string; error: string }
+type Multipart = { target: UploadTarget; ticket: UploadTicket; parts: UploadPart[] }
 
 export function R2Browser({profile, onSettings}: {profile: Profile; onSettings: () => void}) {
   const { t, language } = useLanguage()
@@ -18,13 +19,22 @@ export function R2Browser({profile, onSettings}: {profile: Profile; onSettings: 
   const [pendingFile, setPendingFile] = useState<File>()
   const [removal, setRemoval] = useState<ObjectEntry>()
   const [working, setWorking] = useState(false)
+  const [phase, setPhase] = useState<'sending' | 'pausing' | 'finishing' | 'unknown'>()
+  const [confirmed, setConfirmed] = useState(0)
+  const [hasSession, setHasSession] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const paused = useRef(false)
+  const multipart = useRef<Multipart>(undefined)
   const cursor = tokens[tokens.length - 1]
   const key = JSON.stringify([profile.id, bucket, prefix, retry, cursor])
   const result = state?.key === key ? state : undefined
   const data = result && 'data' in result ? result.data : undefined
   const canWrite = credential?.allowWrites === true
+  const busy = working || hasSession
+  const uncertain = phase === 'unknown'
+
+  useEffect(() => () => { paused.current = true }, [])
 
   useEffect(() => {
     if (!credential || !bucket) return
@@ -51,31 +61,81 @@ export function R2Browser({profile, onSettings}: {profile: Profile; onSettings: 
   }
 
   function choose(file?: File) {
-    if (!file || working || !bucket || !canWrite) return
+    if (!file || busy || !bucket || !canWrite) return
     setError(''); setNotice(''); setRemoval(undefined)
-    if (file.size > partBytes) {
-      setError('Use multipart upload for files over 8 MiB.')
+    if (file.size > maxUploadBytes) {
+      setError('This file exceeds the multipart upload limit.')
       setPendingFile(undefined)
     } else setPendingFile(file)
   }
 
+  async function uploaded(objectKey: string, file: File) {
+    multipart.current = undefined
+    setPhase(undefined); setConfirmed(0); setHasSession(false)
+    setPendingFile(undefined)
+    setTokens([]); setRetry(value => value + 1)
+    if (credential?.origin) await copy(objectKey, file.type.startsWith('image/'))
+    else setNotice('Upload completed.')
+  }
+
   async function upload() {
-    if (!pendingFile || !canWrite || working) return
+    if (!pendingFile || !canWrite || working || uncertain) return
     setWorking(true); setError(''); setNotice('')
-    const objectKey = prefix + pendingFile.name
+    paused.current = false
+    const target = {id: profile.id, bucket, key: prefix + pendingFile.name}
     try {
-      await storageApi.put(profile.id, bucket, objectKey, pendingFile)
-      setPendingFile(undefined)
-      setTokens([]); setRetry(value => value + 1)
-      if (credential?.origin) {
-        await copy(objectKey, pendingFile.type.startsWith('image/'))
-      } else setNotice('Upload completed.')
+      if (pendingFile.size <= partBytes) await storageApi.put(target, pendingFile)
+      else {
+        setPhase('sending')
+        if (!multipart.current) {
+          const ticket = await storageApi.begin(target, pendingFile.type)
+          multipart.current = {target, ticket, parts: []}
+          setHasSession(true)
+        }
+        const session = multipart.current
+        const done = await sendParts(pendingFile, session.parts,
+          (number, block) => storageApi.part(session.target, session.ticket.uploadId, number, block),
+          () => paused.current,
+          () => setConfirmed(session.parts.length))
+        if (!done) { setPhase(undefined); return }
+        setPhase('finishing')
+        await storageApi.complete(session.target, session.ticket, session.parts)
+      }
+      await uploaded(target.key, pendingFile)
+    } catch (problem) {
+      setPhase(isUnknownUpload(problem) ? 'unknown' : undefined)
+      setError(errorText(problem))
+    }
+    finally { setWorking(false) }
+  }
+
+  async function checkUpload() {
+    const session = multipart.current
+    if (!session || !pendingFile || working) return
+    setWorking(true); setError('')
+    try {
+      if (await storageApi.verify(session.target, session.ticket.marker)) await uploaded(session.target.key, pendingFile)
+      else setError('R2 has not confirmed this upload. Check again before replacing the file.')
     } catch (problem) { setError(errorText(problem)) }
     finally { setWorking(false) }
   }
 
+  async function cancelUpload() {
+    const session = multipart.current
+    if (working || uncertain) return
+    if (session) {
+      setWorking(true); setError('')
+      try { await storageApi.abort(session.target, session.ticket.uploadId) }
+      catch (problem) { setError(errorText(problem)); return }
+      finally { setWorking(false) }
+    }
+    multipart.current = undefined
+    setConfirmed(0); setHasSession(false); setPendingFile(undefined); setPhase(undefined)
+    if (session) setNotice('Upload cancelled.')
+  }
+
   async function remove() {
-    if (!removal || !canWrite || working) return
+    if (!removal || !canWrite || busy) return
     setWorking(true); setError(''); setNotice('')
     try {
       await storageApi.remove(profile.id, bucket, removal.key)
@@ -87,44 +147,52 @@ export function R2Browser({profile, onSettings}: {profile: Profile; onSettings: 
   if (!credential) return <section className="panel"><h2>{t('R2 objects')}</h2><p>{t('Connect an R2 S3 credential in settings.')}</p><Button onClick={onSettings}>{t('Profile settings')}</Button></section>
   return <section className="panel" onPaste={event => {
     const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
-    if (image && bucket && canWrite && !working) {
+    if (image && bucket && canWrite && !busy) {
       event.preventDefault()
       const extension = {'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/avif':'avif'}[image.type] ?? 'bin'
       choose(new File([image], `clipboard-${Date.now()}.${extension}`, {type:image.type}))
     }
   }}>
-    <div className="panel-head"><h2>{t('R2 objects')}</h2><Button disabled={working || !bucket} onClick={() => setRetry(value => value + 1)}><RotateCcw size={15}/>{t('Refresh')}</Button></div>
+    <div className="panel-head"><h2>{t('R2 objects')}</h2><Button disabled={busy || !bucket} onClick={() => setRetry(value => value + 1)}><RotateCcw size={15}/>{t('Refresh')}</Button></div>
     <form className="actions" onSubmit={event => {
       event.preventDefault()
+      if (busy) return
       const next = String(new FormData(event.currentTarget).get('bucket') ?? '').trim()
       setBucket(next); move(''); setRetry(value => value + 1)
     }}>
-      <label className="inline-label">{t('R2 bucket')}<input name="bucket" required maxLength={63} defaultValue={bucket} disabled={working}/></label>
-      <Button type="submit" disabled={working}>{t('Browse bucket')}</Button>
+      <label className="inline-label">{t('R2 bucket')}<input name="bucket" required maxLength={63} defaultValue={bucket} disabled={busy}/></label>
+      <Button type="submit" disabled={busy}>{t('Browse bucket')}</Button>
     </form>
     {bucket && <>
-      <div className="actions list-pages"><Button disabled={working || !prefix} onClick={() => move(prefix.replace(/[^/]+\/$/, ''))}>{t('Parent folder')}</Button><span className="tag">{bucket}/{prefix}</span></div>
+      <div className="actions list-pages"><Button disabled={busy || !prefix} onClick={() => move(prefix.replace(/[^/]+\/$/, ''))}>{t('Parent folder')}</Button><span className="tag">{bucket}/{prefix}</span></div>
       {credential.origin && <p className="muted">{t('Public links use the HTTPS origin configured in settings. Availability is not verified here.')}</p>}
       {canWrite && <label className="file-drop" onDragOver={event => event.preventDefault()} onDrop={event => {event.preventDefault(); choose(event.dataTransfer.files[0])}}>
-        <ArrowDownToLine size={18}/>{t('Drop a file, choose a file, or paste an image')}<input type="file" disabled={working} onChange={event => { choose(event.target.files?.[0]); event.target.value = '' }}/>
+        <ArrowDownToLine size={18}/>{t('Drop a file, choose a file, or paste an image')}<input type="file" disabled={busy} onChange={event => { choose(event.target.files?.[0]); event.target.value = '' }}/>
       </label>}
       {pendingFile && <div className="notice">
         <span>{t('Upload to {destination}?', {destination:bucket + '/' + prefix + pendingFile.name})}</span>
-        <Button variant="default" disabled={working} onClick={() => void upload()}>{t(working ? 'Uploading…' : 'Upload file')}</Button>
-        <Button disabled={working} onClick={() => setPendingFile(undefined)}>{t('Cancel')}</Button>
+        {pendingFile.size > partBytes && <div>
+          <p>{t('Keep this page open to pause and resume the upload.')}</p>
+          {hasSession && <label>{t('{done} of {total} parts confirmed', {done:confirmed, total:Math.ceil(pendingFile.size / partBytes)})} <progress value={confirmed} max={Math.ceil(pendingFile.size / partBytes)}/></label>}
+        </div>}
+        {uncertain ? <Button disabled={working} onClick={() => void checkUpload()}>{t('Check upload result')}</Button> : <>
+          <Button variant="default" disabled={working || !canWrite} onClick={() => void upload()}>{t(phase === 'finishing' ? 'Confirming upload…' : working ? 'Uploading…' : hasSession ? 'Resume upload' : 'Upload file')}</Button>
+          {(phase === 'sending' || phase === 'pausing') && <Button disabled={phase === 'pausing'} onClick={() => {paused.current = true; setPhase('pausing')}}>{t(phase === 'pausing' ? 'Pausing after this part…' : 'Pause upload')}</Button>}
+          <Button disabled={working} onClick={() => void cancelUpload()}>{t('Cancel')}</Button>
+        </>}
       </div>}
       {!result && <p className="muted" aria-busy="true">{t('Loading objects…')}</p>}
       {result && 'error' in result && <p className="notice" role="alert">{t(result.error)}</p>}
-      {data?.prefixes.map(folder => <div className="record" key={folder}><Folder size={16}/><strong className="record-name">{folder.slice(prefix.length)}</strong><Button disabled={working} onClick={() => move(folder)}>{t('Open folder')}</Button></div>)}
+      {data?.prefixes.map(folder => <div className="record" key={folder}><Folder size={16}/><strong className="record-name">{folder.slice(prefix.length)}</strong><Button disabled={busy} onClick={() => move(folder)}>{t('Open folder')}</Button></div>)}
       {data?.objects.map(object => <div className="record dns-row" key={object.key}>
         <span className="record-name"><strong>{object.key.slice(prefix.length) || object.key}</strong><small>{object.size.toLocaleString(language)} {t('bytes')}</small></span>
         {credential.origin && <><Button onClick={() => void copy(object.key,false)}>{t('Copy link')}</Button><Button onClick={() => void copy(object.key,true)}>{t('Copy Markdown')}</Button></>}
-        {canWrite && <Button variant="danger" disabled={working} onClick={() => {setRemoval(object); setPendingFile(undefined)}}>{t('Delete')}</Button>}
+        {canWrite && <Button variant="danger" disabled={busy} onClick={() => {setRemoval(object); setPendingFile(undefined)}}>{t('Delete')}</Button>}
       </div>)}
       {data && (tokens.length > 0 || data.cursor) && <div className="actions list-pages">
-        <Button disabled={working || !tokens.length} onClick={() => {setRemoval(undefined); setTokens(tokens.slice(0,-1))}}>{t('Previous')}</Button>
+        <Button disabled={busy || !tokens.length} onClick={() => {setRemoval(undefined); setTokens(tokens.slice(0,-1))}}>{t('Previous')}</Button>
         <span>{t('Page {page}', {page:tokens.length+1})}</span>
-        <Button disabled={working || !data.cursor || tokens.includes(data.cursor)} onClick={() => {if (data.cursor) {setRemoval(undefined); setTokens([...tokens,data.cursor])}}}>{t('Next')}</Button>
+        <Button disabled={busy || !data.cursor || tokens.includes(data.cursor)} onClick={() => {if (data.cursor) {setRemoval(undefined); setTokens([...tokens,data.cursor])}}}>{t('Next')}</Button>
       </div>}
       {data && !data.objects.length && !data.prefixes.length && <p className="muted">{t('No objects in this folder.')}</p>}
       {removal && <div className="notice"><span>{t('Confirm deletion of {name}.', {name:bucket + '/' + removal.key})}</span>
