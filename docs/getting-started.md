@@ -1,6 +1,6 @@
 # Getting started
 
-**Availability:** the desktop Demo is available from source using the [development guide](development.md). There is no public installer or hosted Demo. You do not need credentials to try the workspace.
+The Demo is built into CFDeck and needs no credentials. If a signed installer isn't on the project Releases page yet, use the [development guide](development.md) to build from source.
 
 On first launch CFDeck uses Simplified Chinese. To switch to English, open **设置 → 界面语言** and select **English**. You can switch in Demo or Live, and the choice is saved on this device. On macOS, press **⌘,** or choose **Settings** from the CFDeck application menu. On macOS and Windows, open **Settings → Desktop shortcuts** to enable the system-wide command palette shortcut (⌘K or Ctrl+K). The palette works inside the CFDeck window even when the system shortcut is off. The tray menu opens Overview, the palette, or Settings.
 
@@ -20,7 +20,7 @@ Compare hashes locally with `shasum -a 256 FILE` on macOS or `Get-FileHash FILE 
 
 1. Select **Demo**. Open a domain from Overview and filter to A records. Toggle the proxy for a fictional record, return to the overview, then reset the demo profile.
 2. Open Network. Compare a node's control connection with its route approval, and copy its example IP. On desktop use the command palette; on Android use the Network tab or the row's accessible action menu.
-3. In Tools, try a simulated upload and copy its Markdown link. Sending demo email or changing a demo route never calls a provider. Sample links are illustrative.
+3. In Tools, open the sample R2 folder, try a simulated upload, or disable the example custom domain and check that its copy-link buttons disappear. Sample links are illustrative. Demo actions never call a provider.
 4. To use live DNS, unlock or create the local vault, then add a Cloudflare credential with the account ID and read scopes from the [permissions guide](token-permissions.md). Check the account, resource scope, source and observation time before enabling writes.
 5. For R2, add a separate S3 credential and choose the bucket. Enter an optional HTTPS origin to generate copyable public links. CFDeck does not verify that a manually configured origin is bound to that bucket. A private bucket does not become public by uploading a file. On desktop, the palette’s **Upload clipboard image** action reads a copied image on demand. On macOS, the CFDeck menu bar icon accepts one regular file up to 16 MiB at a time, and opens the upload review in the app. You can also drop a file directly into R2 Tools. In Live, review the bucket and object name before starting the upload. Files over 8 MiB use multipart upload. Keep the Tools page open to pause and resume it. If the final response is lost, use **Check upload result** to reconcile before retrying.
 
