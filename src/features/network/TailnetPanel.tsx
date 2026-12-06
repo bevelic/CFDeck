@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Copy, RotateCcw } from 'lucide-react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
+import { SwipeRow } from '../../components/SwipeRow'
 import { errorText, providerLabels, type Profile } from '../../model/live'
 import { exitState, sampleDevices, sampleRoutes, tailnetApi, type Device, type Routes, type TailnetProvider } from '../../model/tailnet'
 
@@ -62,7 +63,7 @@ function DeviceList(workspace: Workspace & {provider: TailnetProvider}) {
       : <>
         <p className="muted">{t('Online means connected to the control plane. It does not test reachability from this device.')}</p>
         {data.map(device => <div key={device.id}>
-          <div className="record">
+          <SwipeRow className="record" onLeft={device.addresses[0] ? () => void copy(device.addresses[0]) : undefined}>
             <span className="record-name"><strong>{device.name}</strong>
               <small>{device.addresses.join(' · ') || t('No IP address reported')}</small>
               {device.online !== true && lastSeen(device.lastSeen) && <small>{lastSeen(device.lastSeen)}</small>}
@@ -70,7 +71,7 @@ function DeviceList(workspace: Workspace & {provider: TailnetProvider}) {
             <span className="tag">{t(device.online === true ? 'Online' : device.online === false ? 'Offline' : 'Unknown')}</span>
             {device.addresses.map(ip => <Button key={ip} aria-label={t('Copy IP {ip}',{ip})} onClick={() => void copy(ip)}><Copy size={14}/>{t(ip.includes(':') ? 'Copy IPv6' : 'Copy IPv4')}</Button>)}
             <Button aria-expanded={selected === device.id} onClick={() => setSelected(value => value === device.id ? '' : device.id)}>{t('Exit routes')}</Button>
-          </div>
+          </SwipeRow>
           {selected === device.id && <DeviceRoutes {...workspace} device={device}/>}
         </div>)}
         {!data.length && <p>{t('No network devices returned.')}</p>}

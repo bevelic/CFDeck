@@ -12,6 +12,16 @@ export function preferredLanguage(storage?: Pick<Storage, 'getItem'>): Language 
 }
 
 const zh: Record<string, string> = {
+  'Network views': '网络页面',
+  'Shared files': '分享的文件',
+  'Android keeps shared files here briefly. Choose a file to review before uploading.': 'Android 会在此暂存分享的文件。请选择文件并核对上传目标。',
+  '{count} shared file(s) unavailable. Send up to four files, no more than 16 MiB each.': '{count} 个分享文件不可用。一次最多分享四个文件，每个文件不超过 16 MiB。',
+  'Dismiss': '关闭提示',
+  'Discard': '丢弃',
+  'Review shared file': '核对分享文件',
+  'The shared file is no longer available.': '此分享文件已不可用。',
+  'Shared file ready for review.': '已读取分享文件，请核对上传目标。',
+  'Review upload destination': '核对上传目标',
   'Desktop shortcuts': '桌面快捷键',
   'Open the command palette from any app': '在任意应用中唤出命令面板',
   'Uses ⌘K on macOS and Ctrl+K on Windows. Enable it if you want CFDeck to receive that shortcut outside its window.': 'macOS 使用 ⌘K，Windows 使用 Ctrl+K。开启后，切到其他应用也可唤出 CFDeck。',

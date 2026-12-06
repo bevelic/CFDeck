@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# The Tauri plugin loader calls this class and its annotated methods through JNI.
+-keep class io.github.bevelic.cfdeck.ShareInboxPlugin { *; }

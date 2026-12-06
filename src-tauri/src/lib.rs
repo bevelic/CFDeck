@@ -3,6 +3,8 @@ mod core;
 mod native;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod native_desktop;
+#[cfg(target_os = "android")]
+mod native_share;
 mod providers;
 
 use tauri::Manager;
@@ -14,6 +16,8 @@ pub fn run() {
     let builder = builder
         .plugin(native_desktop::shortcut_plugin())
         .plugin(tauri_plugin_clipboard_manager::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(native_share::plugin());
     builder
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -86,6 +90,14 @@ pub fn run() {
             native::native_locale,
             native::native_global_shortcut,
             native::native_clipboard_png,
+            #[cfg(target_os = "android")]
+            native_share::native_share_list,
+            #[cfg(target_os = "android")]
+            native_share::native_share_read,
+            #[cfg(target_os = "android")]
+            native_share::native_share_discard,
+            #[cfg(target_os = "android")]
+            native_share::native_haptic,
             commands::r2_storage_snapshot,
             commands::r2_objects,
             commands::r2_put,

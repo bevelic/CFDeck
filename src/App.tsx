@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -11,6 +11,7 @@ import { Button } from './components/ui/button'
 import { LanguageSelector, useLanguage } from './components/Language'
 import { freshDemo, fuzzy, zones } from './demo/scenario'
 import { EmailRouting } from './features/tools/EmailRouting'
+import { ShareInbox, useAndroidShare } from './features/tools/ShareInbox'
 import { Resend } from './features/tools/Resend'
 import { TailnetPanel } from './features/network/TailnetPanel'
 import { ZeroTrust } from './features/network/ZeroTrust'
@@ -26,6 +27,8 @@ import { DomainSsl, RegistrarPanel } from './features/domains/DomainAssets'
 import { RedirectPanel } from './features/domains/RedirectPanel'
 import { freshRedirectDemo } from './model/redirects'
 import { demoChange } from './model/dns'
+import { androidNative } from './model/android'
+import type { IncomingFile } from './model/storage'
 import { desktopNative, readClipboardImage, setNativeShortcut } from './model/desktop'
 import { errorText } from './model/live'
 import type { Mode, Page } from './model/types'
@@ -65,8 +68,10 @@ function App() {
   const [shortcutEnabled, setShortcutEnabled] = useState(false)
   const [shortcutBusy, setShortcutBusy] = useState(false)
   const [shortcutError, setShortcutError] = useState('')
-  const [clipboardFile, setClipboardFile] = useState<File>()
+  const [incomingFile, setIncomingFile] = useState<IncomingFile>()
   const desktop = desktopNative()
+  const onShareReceived = useCallback(() => { setPage('tools'); setOpen(false) }, [])
+  const androidShare = useAndroidShare(onShareReceived)
   const [query, setQuery] = useState('')
   const [demoMail, setDemoMail] = useState<DemoMail>({})
   const [demoSent, setDemoSent] = useState<SentSummary[]>([])
@@ -157,7 +162,7 @@ function App() {
       setOpen(false)
       void readClipboardImage().then(file => {
         if (mode === 'demo') addDemoFiles([file])
-        else setClipboardFile(file)
+        else setIncomingFile({ file, source: 'clipboard' })
         navigate('tools')
       }, problem => notify(errorText(problem)))
       return
@@ -185,7 +190,7 @@ function App() {
     { name: 'Workers AI allowance', value: '8,120', unit: 'Neurons', note: 'Sample remaining today · UTC', icon: Sparkles, page: 'ai' },
   ] as const
 
-  return <div className="app-shell">
+  return <div className={androidNative() ? "app-shell android-shell" : "app-shell"}>
     <aside className="sidebar">
       <button className="branding" onClick={() => navigate('overview')}><img src="/cfdeck-logo.jpeg" alt="" /><span>CFDeck<small>{t('Control panel')}</small></span></button>
       <div className="section-caption">{t('Workspace')}</div>
@@ -216,7 +221,14 @@ function App() {
             {shortcutError && <p className="notice" role="alert">{t(shortcutError)}</p>}
           </Panel>}
         </div>}
-        {mode === 'live' ? <LiveWorkspace page={page} clipboardFile={clipboardFile} onClipboardConsumed={() => setClipboardFile(undefined)} onNavigate={navigate} onSettings={() => navigate('settings')} onDemo={() => { setClipboardFile(undefined); setMode('demo'); navigate('overview') }} /> : page === 'settings' ? <Panel title={t('Workspace mode')}>
+        {(page === 'domains' || page === 'network') && <nav className="actions mobile-network-views" aria-label={t('Network views')}>
+          <Button onClick={() => navigate('network')} aria-pressed={page === 'network'}>{t('Private network')}</Button>
+          <Button onClick={() => navigate('domains')} aria-pressed={page === 'domains'}>{t('Domains & DNS')}</Button>
+        </nav>}
+        {page === 'tools' && <ShareInbox snapshot={androidShare.snapshot} onRemove={androidShare.remove} onFile={file => {
+          if (mode === 'demo') addDemoFiles([file]); else setIncomingFile({ file, source: 'share' })
+        }}/>}
+        {mode === 'live' ? <LiveWorkspace page={page} incomingFile={incomingFile} onIncomingConsumed={() => setIncomingFile(undefined)} onNavigate={navigate} onSettings={() => navigate('settings')} onDemo={() => { setIncomingFile(undefined); setMode('demo'); navigate('overview') }} /> : page === 'settings' ? <Panel title={t('Workspace mode')}>
           <p className="muted">{t('Demo actions only modify synthetic data in this window.')}</p>
           <div className="actions">
             <Button variant="default" onClick={() => { setMode('demo'); navigate('overview') }}>{t('Open Demo')}</Button>
@@ -264,7 +276,7 @@ function App() {
       </main>
     </div>
     <nav className="bottom-nav" aria-label={t('Mobile workspace')}>{navigation.filter(item => item.page !== 'domains').map(({ page: key, name, icon: Icon }) =>
-      <button key={key} onClick={() => navigate(key)} aria-current={page === key ? 'page' : undefined}><Icon size={19}/>{t(name)}</button>)}</nav>
+      <button key={key} onClick={() => navigate(key)} aria-current={page === key || (page === 'domains' && key === 'network') ? 'page' : undefined}><Icon size={19}/>{t(name)}</button>)}</nav>
     {notice && <div className="toast" role="status">{t(notice.key, notice.values)}</div>}
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="palette">

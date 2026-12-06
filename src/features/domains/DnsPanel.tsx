@@ -3,6 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { Cloud, Plus, X } from 'lucide-react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
+import { SwipeRow } from '../../components/SwipeRow'
 import { fuzzy } from '../../demo/scenario'
 import { canProxy, isEditable, recordTypes, type DnsChange, type DnsInput, type DnsRow } from '../../model/dns'
 import { errorText } from '../../model/live'
@@ -57,17 +58,18 @@ export function DnsPanel({ zone, rows, demo, writes, change }: Props) {
     {visible.length === 0 && <p className="muted">{t('No matching DNS records.')}</p>}
     {visible.map(row => {
       const proxied = optimistic?.id === row.id ? optimistic.proxied : row.proxied
-      return <div key={row.id} className="record dns-row">
+      const toggle = () => void perform({ operation: 'proxy', id: row.id, revision: row.modifiedOn ?? '', enabled: !proxied })
+      return <SwipeRow key={row.id} className="record dns-row" onRight={row.proxiable && actionsFor(row) && !busy ? toggle : undefined}>
         <span className="tag">{row.type}</span>
         <span className="record-name"><strong>{row.name}</strong><small>{row.content ?? t('Structured record')} · TTL {row.ttl === 1 ? t('Auto') : row.ttl}</small></span>
         <div className="actions">
           {row.proxiable && actionsFor(row)
-            ? <Button variant={proxied ? 'default' : 'outline'} aria-pressed={Boolean(proxied)} disabled={busy} onClick={() => void perform({ operation: 'proxy', id: row.id, revision: row.modifiedOn ?? '', enabled: !proxied })}><Cloud size={15}/>{t(proxied ? 'Proxied' : 'DNS only')}</Button>
+            ? <Button variant={proxied ? 'default' : 'outline'} aria-pressed={Boolean(proxied)} disabled={busy} onClick={toggle}><Cloud size={15}/>{t(proxied ? 'Proxied' : 'DNS only')}</Button>
             : <span className="tag">{t(proxied ? 'Proxied' : 'DNS only')}</span>}
           {actionsFor(row) && isEditable(row.type) && row.content != null && <Button disabled={busy} onClick={() => edit({row})}>{t('Edit')}</Button>}
           {actionsFor(row) && <Button variant="danger" disabled={busy} onClick={() => edit({row, delete: true})}>{t('Delete')}</Button>}
         </div>
-      </div>
+      </SwipeRow>
     })}
     {!editor && error && <p role="alert" className="notice">{t(error)}</p>}
     {saved && <p role="status" className="muted">{t(demo ? 'Demo DNS updated' : 'DNS change confirmed by Cloudflare.')}</p>}

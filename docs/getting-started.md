@@ -42,6 +42,8 @@ AI Gateway shows today’s request count from sampled GraphQL analytics, and sep
 
 The **Workers AI** console can send one text input to BGE or one WAV file up to 2 MiB to Whisper. Review the input and confirm before it goes to Cloudflare. Demo returns fixed examples. The 10,000 free Neurons reset at 00:00 UTC. If you want a remaining-allowance estimate, record today’s usage from the Cloudflare dashboard; CFDeck labels the estimate as manual and clears it from view at the next UTC day.
 
+On Android, use the system **Share** menu and choose **CFDeck**. Pick a shared file under **Tools**, then review the destination before uploading it in Live. The app accepts up to four files of 16 MiB each and discards pending copies after 15 minutes. Use the Network tab to reach both private network devices and DNS. Swipe left on a Tailnet device to copy its first IP, or on an R2 object to copy its configured public link. Swipe right on an editable DNS record to toggle Cloudflare proxy; the visible buttons perform the same actions.
+
 ## When a panel has no data
 
 “No resources,” “permission denied,” “last observed,” and “unavailable” are distinct states. Check the profile, service URL, scope and date range before changing credentials. A disabled Pangolin API or unsupported metrics dataset should leave other providers usable. An account ID and email cannot authenticate a Cloudflare API Token request. Delete or rotate a compromised key at its provider; removing a local profile alone cannot revoke it.

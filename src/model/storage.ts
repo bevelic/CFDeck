@@ -4,6 +4,7 @@ export const partBytes = 8 * 1024 * 1024
 export const maxUploadBytes = partBytes * 10_000
 export type ObjectEntry = { key: string; size: number; lastModified?: string | null; etag?: string | null }
 export type ObjectPage = { objects: ObjectEntry[]; prefixes: string[]; cursor: string | null }
+export type IncomingFile = { file: File; source: "clipboard" | "share" }
 export type UploadTarget = { id: string; bucket: string; key: string }
 export type UploadTicket = { uploadId: string; marker: string }
 export type UploadPart = { number: number; etag: string }

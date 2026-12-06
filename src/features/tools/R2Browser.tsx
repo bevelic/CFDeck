@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowDownToLine, Folder, RotateCcw } from 'lucide-react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
+import { SwipeRow } from '../../components/SwipeRow'
 import { errorText, type Profile } from '../../model/live'
-import { isUnknownUpload, maxUploadBytes, partBytes, publicObjectUrl, sendParts, storageApi, type ObjectEntry, type ObjectPage, type UploadPart, type UploadTarget, type UploadTicket } from '../../model/storage'
+import { isUnknownUpload, maxUploadBytes, partBytes, publicObjectUrl, sendParts, storageApi, type IncomingFile, type ObjectEntry, type ObjectPage, type UploadPart, type UploadTarget, type UploadTicket } from '../../model/storage'
 
 type Result = { key: string; data: ObjectPage } | { key: string; error: string }
 type Multipart = { target: UploadTarget; ticket: UploadTicket; parts: UploadPart[] }
 
-export function R2Browser({profile, onSettings, clipboardFile, onClipboardConsumed}: {profile: Profile; onSettings: () => void; clipboardFile?: File; onClipboardConsumed: () => void}) {
+export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed}: {profile: Profile; onSettings: () => void; incomingFile?: IncomingFile; onIncomingConsumed: () => void}) {
   const { t, language } = useLanguage()
   const credential = profile.credentials.find(item => item.provider === 'r2')
   const [bucket, setBucket] = useState(credential?.bucket ?? '')
@@ -163,10 +164,10 @@ export function R2Browser({profile, onSettings, clipboardFile, onClipboardConsum
       <label className="inline-label">{t('R2 bucket')}<input name="bucket" required maxLength={63} defaultValue={bucket} disabled={busy}/></label>
       <Button type="submit" disabled={busy}>{t('Browse bucket')}</Button>
     </form>
-    {clipboardFile && <div className="notice">
-      <span>{t('Clipboard image ready for review.')}</span>
-      <Button disabled={!bucket || !canWrite || busy} onClick={() => { choose(clipboardFile); onClipboardConsumed() }}>{t('Review clipboard image')}</Button>
-      <Button onClick={onClipboardConsumed}>{t('Discard image')}</Button>
+    {incomingFile && <div className="notice">
+      <span>{t(incomingFile.source === 'clipboard' ? 'Clipboard image ready for review.' : 'Shared file ready for review.')}</span>
+      <Button disabled={!bucket || !canWrite || busy} onClick={() => { choose(incomingFile.file); onIncomingConsumed() }}>{t(incomingFile.source === 'clipboard' ? 'Review clipboard image' : 'Review upload destination')}</Button>
+      <Button onClick={onIncomingConsumed}>{t(incomingFile.source === 'clipboard' ? 'Discard image' : 'Discard')}</Button>
     </div>}
     {bucket && <>
       <div className="actions list-pages"><Button disabled={busy || !prefix} onClick={() => move(prefix.replace(/[^/]+\/$/, ''))}>{t('Parent folder')}</Button><span className="tag">{bucket}/{prefix}</span></div>
@@ -189,11 +190,11 @@ export function R2Browser({profile, onSettings, clipboardFile, onClipboardConsum
       {!result && <p className="muted" aria-busy="true">{t('Loading objects…')}</p>}
       {result && 'error' in result && <p className="notice" role="alert">{t(result.error)}</p>}
       {data?.prefixes.map(folder => <div className="record" key={folder}><Folder size={16}/><strong className="record-name">{folder.slice(prefix.length)}</strong><Button disabled={busy} onClick={() => move(folder)}>{t('Open folder')}</Button></div>)}
-      {data?.objects.map(object => <div className="record dns-row" key={object.key}>
+      {data?.objects.map(object => <SwipeRow className="record dns-row" key={object.key} onLeft={credential.origin ? () => void copy(object.key, false) : undefined}>
         <span className="record-name"><strong>{object.key.slice(prefix.length) || object.key}</strong><small>{object.size.toLocaleString(language)} {t('bytes')}</small></span>
         {credential.origin && <><Button onClick={() => void copy(object.key,false)}>{t('Copy link')}</Button><Button onClick={() => void copy(object.key,true)}>{t('Copy Markdown')}</Button></>}
         {canWrite && <Button variant="danger" disabled={busy} onClick={() => {setRemoval(object); setPendingFile(undefined)}}>{t('Delete')}</Button>}
-      </div>)}
+      </SwipeRow>)}
       {data && (tokens.length > 0 || data.cursor) && <div className="actions list-pages">
         <Button disabled={busy || !tokens.length} onClick={() => {setRemoval(undefined); setTokens(tokens.slice(0,-1))}}>{t('Previous')}</Button>
         <span>{t('Page {page}', {page:tokens.length+1})}</span>

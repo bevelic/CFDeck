@@ -4,6 +4,7 @@ import { Lock, RefreshCw, ShieldCheck, Unplug } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { useLanguage } from '../../components/Language'
 import { errorText, live, providerLabels, providers, type Probe, type Profile, type Provider, type Proxy } from '../../model/live'
+import type { IncomingFile } from '../../model/storage'
 import type { Page } from '../../model/types'
 import { LiveDomains } from '../domains/LiveDomains'
 import { LiveOverview } from '../overview/LiveOverview'
@@ -134,7 +135,7 @@ function ProfileSettings({ profile, onChange, onRemove }: {
   </div>
 }
 
-export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, clipboardFile, onClipboardConsumed }: { page: Page; onSettings: () => void; onDemo: () => void; onNavigate: (page: Page) => void; clipboardFile?: File; onClipboardConsumed: () => void }) {
+export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFile, onIncomingConsumed }: { page: Page; onSettings: () => void; onDemo: () => void; onNavigate: (page: Page) => void; incomingFile?: IncomingFile; onIncomingConsumed: () => void }) {
   const { t } = useLanguage()
   const [state, setState] = useState<'loading' | 'locked' | 'unlocked'>('loading')
   const [exists, setExists] = useState(false)
@@ -237,7 +238,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, clipboardF
       <Pangolin profile={profile} onSettings={onSettings}/>
     </div>}
     {state === 'unlocked' && page === 'tools' && profile && <div className="stack" key={profile.id}>
-      <R2Browser profile={profile} onSettings={onSettings} clipboardFile={clipboardFile} onClipboardConsumed={onClipboardConsumed}/>
+      <R2Browser profile={profile} onSettings={onSettings} incomingFile={incomingFile} onIncomingConsumed={onIncomingConsumed}/>
       <EmailRouting profile={profile} onSettings={onSettings}/>
       <Resend profile={profile} onSettings={onSettings}/>
     </div>}
