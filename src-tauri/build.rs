@@ -51,6 +51,8 @@ fn main() {
         "native_share_discard",
         "native_haptic",
         "native_clipboard_png",
+        "native_tray_drop_info",
+        "native_tray_drop_read",
         "native_locale",
         "r2_storage_snapshot",
         "r2_domains",

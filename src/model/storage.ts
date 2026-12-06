@@ -4,7 +4,7 @@ export const partBytes = 8 * 1024 * 1024
 export const maxUploadBytes = partBytes * 10_000
 export type ObjectEntry = { key: string; size: number; lastModified?: string | null; etag?: string | null }
 export type ObjectPage = { objects: ObjectEntry[]; prefixes: string[]; cursor: string | null }
-export type IncomingFile = { file: File; source: "clipboard" | "share" }
+export type IncomingFile = { file: File; source: "clipboard" | "share" | "menu-bar" }
 export type R2Domain = { domain: string; enabled: boolean; status: { ownership: string; ssl: string } }
 export type R2DomainChange =
   | { operation: 'attach'; zone: string; domain: string }

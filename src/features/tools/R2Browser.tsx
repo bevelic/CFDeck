@@ -181,7 +181,7 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
       <Button type="submit" disabled={busy}>{t('Browse bucket')}</Button>
     </form>
     {incomingFile && <div className="notice">
-      <span>{t(incomingFile.source === 'clipboard' ? 'Clipboard image ready for review.' : 'Shared file ready for review.')}</span>
+      <span>{t(incomingFile.source === 'clipboard' ? 'Clipboard image ready for review.' : incomingFile.source === 'menu-bar' ? 'Menu bar file ready for review.' : 'Shared file ready for review.')}</span>
       <Button disabled={!bucket || !canWrite || busy} onClick={() => { choose(incomingFile.file); onIncomingConsumed() }}>{t(incomingFile.source === 'clipboard' ? 'Review clipboard image' : 'Review upload destination')}</Button>
       <Button onClick={onIncomingConsumed}>{t(incomingFile.source === 'clipboard' ? 'Discard image' : 'Discard')}</Button>
     </div>}

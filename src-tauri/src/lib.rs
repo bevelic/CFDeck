@@ -5,6 +5,8 @@ mod native;
 mod native_desktop;
 #[cfg(target_os = "android")]
 mod native_share;
+#[cfg(target_os = "macos")]
+mod native_tray_drop;
 mod providers;
 
 use tauri::Manager;
@@ -33,6 +35,8 @@ pub fn run() {
                 let mut clock = tokio::time::interval(std::time::Duration::from_secs(15));
                 loop {
                     clock.tick().await;
+                    #[cfg(target_os = "macos")]
+                    native_tray_drop::expire(&app);
                     // status 淘汰过期会话而不续期；后台留有密钥的时间不超过一个检查周期。
                     let status = app.state::<core::vault::Vault>().status();
                     #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -92,6 +96,10 @@ pub fn run() {
             native::native_locale,
             native::native_global_shortcut,
             native::native_clipboard_png,
+            #[cfg(target_os = "macos")]
+            native_tray_drop::native_tray_drop_info,
+            #[cfg(target_os = "macos")]
+            native_tray_drop::native_tray_drop_read,
             #[cfg(target_os = "android")]
             native_share::native_share_list,
             #[cfg(target_os = "android")]

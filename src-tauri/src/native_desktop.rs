@@ -35,7 +35,7 @@ pub fn shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
-fn bring_forward(app: &AppHandle, event: &str) {
+pub(super) fn bring_forward(app: &AppHandle, event: &str) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -106,7 +106,9 @@ pub fn install_tray(app: &tauri::App) -> tauri::Result<()> {
     } else {
         builder
     };
-    builder.build(app)?;
+    let _tray = builder.build(app)?;
+    #[cfg(target_os = "macos")]
+    crate::native_tray_drop::install(app, &_tray);
     app.manage(TrayMenu {
         status,
         overview,

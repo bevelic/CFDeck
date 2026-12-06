@@ -29,8 +29,8 @@ import { freshRedirectDemo } from './model/redirects'
 import { demoChange, type DomainHit, type DomainTarget } from './model/dns'
 import { PaletteSearch } from './features/domains/PaletteSearch'
 import { androidNative } from './model/android'
-import type { IncomingFile } from './model/storage'
-import { desktopNative, readClipboardImage, setNativeShortcut } from './model/desktop'
+import { publicObjectUrl, type IncomingFile } from './model/storage'
+import { desktopNative, macMenuBar, readClipboardImage, readMenuBarFile, setNativeShortcut } from './model/desktop'
 import { errorText } from './model/live'
 import type { Mode, Page } from './model/types'
 
@@ -75,6 +75,7 @@ function App() {
   const [shortcutBusy, setShortcutBusy] = useState(false)
   const [shortcutError, setShortcutError] = useState('')
   const [incomingFile, setIncomingFile] = useState<IncomingFile>()
+  const [demoUpload, setDemoUpload] = useState<File[]>([])
   const desktop = desktopNative()
   const onShareReceived = useCallback(() => { setPage('tools'); setOpen(false) }, [])
   const androidShare = useAndroidShare(onShareReceived)
@@ -107,6 +108,29 @@ function App() {
         if (disposed) stop()
         else stops.push(stop)
       }).catch(() => { /* 窗口内操作仍可用。 */ })
+    }
+    if (macMenuBar()) {
+      let readingDrop = false
+      let repeatDrop = false
+      const receive = () => {
+        if (readingDrop) {repeatDrop = true; return}
+        readingDrop = true
+        void readMenuBarFile().then(file => {
+          if (!disposed && file) {
+            setIncomingFile({file, source:'menu-bar'}); setPage('tools'); setOpen(false)
+          }
+        }).catch(problem => {
+          if (!disposed) {setNotice({key:errorText(problem)}); setToastId(count => count+1)}
+        }).finally(() => {
+          readingDrop = false
+          if (!disposed && repeatDrop) {repeatDrop = false; receive()}
+        })
+      }
+      subscribe('cfdeck-tray-file', receive)
+      subscribe('cfdeck-tray-file-rejected', () => {
+        setNotice({key:'Drop a single regular file of 16 MiB or less.'}); setToastId(count => count+1)
+      })
+      receive()
     }
     if (isTauri()) {
       subscribe('cfdeck-open-settings', openSettings)
@@ -184,8 +208,7 @@ function App() {
     if ('action' in item && item.action === 'clipboard') {
       setOpen(false)
       void readClipboardImage().then(file => {
-        if (mode === 'demo') addDemoFiles([file])
-        else setIncomingFile({ file, source: 'clipboard' })
+        setIncomingFile({file, source:'clipboard'})
         navigate('tools')
       }, problem => notify(errorText(problem)))
       return
@@ -196,11 +219,18 @@ function App() {
     try { await navigator.clipboard.writeText(value); notify('Copied to clipboard') }
     catch { notify('Clipboard is unavailable in this window') }
   }
+  function chooseDemoFiles(files: ArrayLike<File> | null) {
+    if (files?.length) setDemoUpload(Array.from(files))
+  }
   function addDemoFiles(files: ArrayLike<File> | null) {
     if (!files?.length) return
     const entries = Array.from(files, file => ({ name: file.name, bytes: file.size }))
     setDemo(state => ({ ...state, objects: [...state.objects.filter(old => !entries.some(file => file.name === old.name)), ...entries] }))
     notify('Simulated upload · {count} file(s)', { count: entries.length })
+    if (files.length === 1 && files[0].type.startsWith('image/')) {
+      const url = publicObjectUrl('https://cdn.harbor.example', files[0].name)
+      if (url) void navigator.clipboard.writeText(`![R2 image](${url})`).catch(() => {/* 邀请用户用下面的按钮复制。 */})
+    }
   }
 
   const metrics = [
@@ -249,14 +279,14 @@ function App() {
           <Button onClick={() => navigate('domains')} aria-pressed={page === 'domains'}>{t('Domains & DNS')}</Button>
         </nav>}
         {page === 'tools' && <ShareInbox snapshot={androidShare.snapshot} onRemove={androidShare.remove} onFile={file => {
-          if (mode === 'demo') addDemoFiles([file]); else setIncomingFile({ file, source: 'share' })
+          setIncomingFile({file, source:'share'})
         }}/>}
         {mode === 'live' ? <LiveWorkspace page={page} domainTarget={domainTarget} clearDomainTarget={clearLiveTarget} aliasTarget={aliasTarget} incomingFile={incomingFile} onIncomingConsumed={() => setIncomingFile(undefined)} onNavigate={navigate} onSettings={() => navigate('settings')} onDemo={() => { setIncomingFile(undefined); setMode('demo'); navigate('overview') }} /> : page === 'settings' ? <Panel title={t('Workspace mode')}>
           <p className="muted">{t('Demo actions only modify synthetic data in this window.')}</p>
           <div className="actions">
             <Button variant="default" onClick={() => { setMode('demo'); navigate('overview') }}>{t('Open Demo')}</Button>
             <Button onClick={() => { setMode('live'); navigate('settings') }}>{t('Open Live')}</Button>
-            <Button onClick={() => { setDemo(freshDemo()); setRedirectDemo(freshRedirectDemo()); setDemoMail({}); setDemoSent([]); setDemoDeployments([]); notify('Demo workspace reset') }}><RotateCcw size={15}/>{t('Reset Demo')}</Button>
+            <Button onClick={() => { setDemo(freshDemo()); setDemoUpload([]); setIncomingFile(undefined); setRedirectDemo(freshRedirectDemo()); setDemoMail({}); setDemoSent([]); setDemoDeployments([]); notify('Demo workspace reset') }}><RotateCcw size={15}/>{t('Reset Demo')}</Button>
           </div>
         </Panel> : page === 'overview' ? <>
           <div className="metrics">{metrics.map(({ name, value, unit, note, icon: Icon, page }) => <button className="metric" key={name} onClick={() => navigate(page)}>
@@ -286,8 +316,24 @@ function App() {
           <Pangolin/>
         </div> : page === 'tools' ? <div className="stack">
           <Panel title={t('R2 objects')} label={t('SYNTHETIC')}>
-            <label className="file-drop" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); addDemoFiles(event.dataTransfer.files) }}><ArrowDownToLine size={18}/> {t('Drop files or select files')}<input type="file" multiple onChange={event => { addDemoFiles(event.target.files); event.target.value = '' }}/></label>
-            {demo.objects.map(object => <div className="record" key={object.name}><span className="record-name"><strong>{object.name}</strong><small>{object.bytes.toLocaleString(language)} {t('bytes')}</small></span><Button onClick={() => void copy(`https://cdn.harbor.example/${encodeURIComponent(object.name)}`)}>{t('Copy sample link')}</Button><Button variant="danger" onClick={() => setDemo(state => ({...state, objects: state.objects.filter(item => item.name !== object.name)}))}>{t('Remove')}</Button></div>)}
+            <label className="file-drop" onDragOver={event => event.preventDefault()} onDrop={event => {event.preventDefault();chooseDemoFiles(event.dataTransfer.files)}}><ArrowDownToLine size={18}/> {t('Drop files or select files')}<input type="file" multiple onChange={event => {chooseDemoFiles(event.target.files);event.target.value = ''}}/></label>
+            {incomingFile && <div className="notice">
+              <span>{t('File ready for review.')}</span>
+              <Button onClick={() => {chooseDemoFiles([incomingFile.file]);setIncomingFile(undefined)}}>{t('Review upload destination')}</Button>
+              <Button onClick={() => setIncomingFile(undefined)}>{t('Discard')}</Button>
+            </div>}
+            {!!demoUpload.length && <div className="notice">
+              <span>{t('Simulate upload of {count} file(s) to {bucket}?', {count:demoUpload.length,bucket:'demo-assets'})}</span>
+              <Button variant="default" onClick={() => { addDemoFiles(demoUpload); setDemoUpload([]) }}>{t('Upload file')}</Button>
+              <Button onClick={() => setDemoUpload([])}>{t('Cancel')}</Button>
+            </div>}
+            {demo.objects.map(object => {
+              const url = publicObjectUrl('https://cdn.harbor.example', object.name)
+              return <div className="record" key={object.name}><span className="record-name"><strong>{object.name}</strong><small>{object.bytes.toLocaleString(language)} {t('bytes')}</small></span>
+                {url && <><Button onClick={() => void copy(url)}>{t('Copy sample link')}</Button><Button onClick={() => void copy(`![R2 image](${url})`)}>{t('Copy Markdown')}</Button></>}
+                <Button variant="danger" onClick={() => setDemo(state => ({...state, objects:state.objects.filter(item => item.name !== object.name)}))}>{t('Remove')}</Button>
+              </div>
+            })}
           </Panel>
           <EmailRouting aliasTarget={aliasTarget} demo={demoMail} onDemoChange={setDemoMail}/>
           <Resend demo={demoSent} onDemoSend={sent => setDemoSent(items => [sent, ...items])}/>
