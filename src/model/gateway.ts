@@ -36,6 +36,7 @@ export const sampleGateways: ListPage<Gateway> = { items: [
   { id: 'harbor-ai', collectLogs: true, rateLimitingLimit: 80, rateLimitingInterval: 60 },
   { id: 'private-tests', collectLogs: false, rateLimitingLimit: null, rateLimitingInterval: null },
 ], totalPages: 1 }
+export const sampleGatewayAnalytics = { requests: 3181, hitRate: .724, tokens: 84200 }
 
 const example = { createdAt: new Date().toISOString(), tokensOut: 835, cached: false, duration: 864, step: null, statusCode: 200 }
 export const sampleGatewayLogs: Logs = { items: [

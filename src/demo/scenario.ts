@@ -37,3 +37,15 @@ export function fuzzy(input: string, value: string): boolean {
   }
   return true
 }
+
+// 单词和前缀优先于子序列，避免搜索 AI 时先选中 Domains。
+export function commandRank(input: string, title: string): number {
+  const query = input.trim().toLowerCase()
+  const label = title.toLowerCase()
+  if (!query || label === query) return 0
+  const words = label.split(/[^\p{L}\p{N}]+/u)
+  if (words.includes(query)) return 1
+  if (label.startsWith(query)) return 2
+  if (label.includes(query)) return 3
+  return fuzzy(query, label) ? 4 : 5
+}

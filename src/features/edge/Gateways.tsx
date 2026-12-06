@@ -4,7 +4,7 @@ import { useLanguage } from '../../components/Language'
 import { Pagination } from '../../components/Pagination'
 import { Button } from '../../components/ui/button'
 import { useProviderQuery } from '../../model/useProviderQuery'
-import { gatewayApi, sampleGatewayLogs, sampleGatewayRoutes, sampleGateways, summarizeGatewayLogs, type Gateway } from '../../model/gateway'
+import { gatewayApi, sampleGatewayAnalytics, sampleGatewayLogs, sampleGatewayRoutes, sampleGateways, summarizeGatewayLogs, type Gateway } from '../../model/gateway'
 import type { Profile } from '../../model/live'
 
 export function Gateways({ profile, onSettings }: { profile?: Profile; onSettings?: () => void }) {
@@ -53,7 +53,7 @@ function GatewayDetail({ gateway, profileId }: { gateway: Gateway; profileId?: s
   const analytics = useProviderQuery(profileId ? loadAnalytics : undefined)
   const logs = useProviderQuery(profileId ? loadLogs : undefined)
   const routes = useProviderQuery(profileId ? loadRoutes : undefined)
-  const totals = profileId ? analytics.data : gatewayId === 'harbor-ai' ? { requests: 3181, hitRate: .459, tokens: 472801 } : null
+  const totals = profileId ? analytics.data : gatewayId === 'harbor-ai' ? sampleGatewayAnalytics : null
   const logData = profileId ? logs.data : gatewayId === 'harbor-ai' ? sampleGatewayLogs : { items: [], totalPages: 1, truncated: false }
   const routeData = profileId ? routes.data : gatewayId === 'harbor-ai' ? sampleGatewayRoutes : { items: [], totalPages: 1 }
   const number = new Intl.NumberFormat(language)

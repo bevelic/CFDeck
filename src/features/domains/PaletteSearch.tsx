@@ -33,7 +33,7 @@ export function PaletteSearch({query, jump}: {query: string; jump: (hit: DomainH
         {' '}{data.partial || data.failed ? t('Results may be incomplete.') : ''}</p>
       {data.failed > 0 && <p className="muted">{t('{count} requests failed.', {count:data.failed})}</p>}
       {data.hits.length === 0 && <p className="muted">{t('No matching domains or records were returned.')}</p>}
-      {data.hits.map(hit => <button key={`${hit.profileId}:${hit.zone.id}:${hit.recordId ?? ''}`} onClick={() => jump(hit)}>
+      {data.hits.map(hit => <button type="button" data-command-result key={`${hit.profileId}:${hit.zone.id}:${hit.recordId ?? ''}`} onClick={() => jump(hit)}>
         <span>{hit.name}</span><small>{hit.recordType ? hit.recordType + ' · ' : ''}{hit.profileName}</small></button>)}
     </>}
   </div>

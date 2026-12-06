@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { demoChange } from '../model/dns'
 import { changeDemoMail, demoMailData, newAlias } from '../model/emailRouting'
-import { freshDemo, fuzzy, zones } from './scenario'
+import { commandRank, freshDemo, fuzzy, zones } from './scenario'
 
 describe('demo isolation', () => {
   it('resets a mutated record and does not proxy TXT records', () => {
@@ -36,5 +36,10 @@ describe('demo isolation', () => {
   it('matches a compact query without treating regex punctuation as syntax', () => {
     expect(fuzzy('hrbr', 'harbor.example')).toBe(true)
     expect(fuzzy('[', 'harbor.example')).toBe(false)
+  })
+  it('gives a real command word priority over a fuzzy domain match', () => {
+    expect(commandRank('AI', 'Edge & AI')).toBeLessThan(commandRank('AI', 'Domains'))
+    expect(commandRank('AI', '边缘与 AI')).toBeLessThan(commandRank('AI', 'pinhole.example'))
+    expect(commandRank('harbor.example', 'harbor.example')).toBeLessThan(commandRank('harbor.example', 'www.harbor.example'))
   })
 })

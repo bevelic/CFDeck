@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -9,7 +9,7 @@ import {
 import { LiveWorkspace } from './features/settings/LiveWorkspace'
 import { Button } from './components/ui/button'
 import { LanguageSelector, useLanguage } from './components/Language'
-import { freshDemo, fuzzy, zones } from './demo/scenario'
+import { commandRank, freshDemo, fuzzy, zones } from './demo/scenario'
 import { EmailRouting } from './features/tools/EmailRouting'
 import { ShareInbox, useAndroidShare } from './features/tools/ShareInbox'
 import { Resend } from './features/tools/Resend'
@@ -33,8 +33,23 @@ import { publicObjectUrl, type IncomingFile } from './model/storage'
 import { desktopNative, macMenuBar, readClipboardImage, readMenuBarFile, setNativeShortcut } from './model/desktop'
 import { errorText } from './model/live'
 import type { Mode, Page } from './model/types'
+import { sampleGatewayAnalytics } from './model/gateway'
 
 const shortcutPreference = 'cfdeck.desktop.globalShortcut'
+
+function movePaletteFocus(event: ReactKeyboardEvent, search: HTMLInputElement | null) {
+  if (!search || event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+  const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-command-result]'))
+  const start = options.indexOf(event.target as HTMLButtonElement)
+  const fromSearch = event.target === search
+  if (!options.length || (!fromSearch && start < 0)) return
+  let target: HTMLElement | undefined
+  if (event.key === 'ArrowDown') target = options[start + 1] ?? search
+  if (event.key === 'ArrowUp') target = fromSearch ? options[options.length - 1] : options[start - 1] ?? search
+  if (!fromSearch && event.key === 'Home') target = options[0]
+  if (!fromSearch && event.key === 'End') target = options[options.length - 1]
+  if (target) { event.preventDefault(); target.focus() }
+}
 
 const navigation = [
   { page: 'overview', name: 'Overview', icon: LayoutGrid },
@@ -66,6 +81,11 @@ function App() {
   const [zone, setZone] = useState(zones[0].id)
   const [domainView, setDomainView] = useState<'dns' | 'ssl' | 'registrar' | 'redirects'>('dns')
   const [open, setOpen] = useState(false)
+  const paletteInput = useRef<HTMLInputElement>(null)
+  const paletteTrigger = useRef<HTMLButtonElement>(null)
+  const previousFocus = useRef<HTMLElement | null>(null)
+  const content = useRef<HTMLElement>(null)
+  const focusContent = useRef(false)
   const [domainTarget, setDomainTarget] = useState<DomainTarget>()
   const [demoRecord, setDemoRecord] = useState<string>()
   const [aliasTarget, setAliasTarget] = useState(0)
@@ -190,7 +210,10 @@ function App() {
           return parent ? [{title:row.name, group:row.type, page:'domains' as const, zone:parent.id, record:row.id, id:row.id}] : []
         }) : [])]
       : []),
-  ].filter(command => ('record' in command && !!command.record) || fuzzy(query, command.title) || fuzzy(query, t(command.title)))
+  ].map(command => ({command, rank:Math.min(commandRank(query, command.title), commandRank(query, t(command.title)))}))
+    .filter(({command,rank}) => rank < 5 || ('record' in command && !!command.record))
+    .sort((a,b) => a.rank - b.rank)
+    .map(({command}) => command)
   function navigate(next: Page) {setDomainTarget(undefined); setDemoRecord(undefined); setAliasTarget(0); setPage(next); setOpen(false)}
   function jump(hit: DomainHit) {
     setDomainTarget(previous => ({...hit, sequence:(previous?.sequence ?? 0) + 1}))
@@ -198,6 +221,7 @@ function App() {
   }
   function runCommand(item: typeof commands[number]) {
     if (item.zone) {
+      focusContent.current = !item.record
       setZone(item.zone); setDemoRecord(item.record); setDomainView('dns'); setPage('domains'); setOpen(false)
       return
     }
@@ -213,6 +237,7 @@ function App() {
       }, problem => notify(errorText(problem)))
       return
     }
+    focusContent.current = true
     navigate(item.page)
   }
   async function copy(value: string) {
@@ -237,8 +262,8 @@ function App() {
     { name: 'Next domain expiry', value: '32', unit: 'days', note: 'harbor.example', icon: Globe2, page: 'domains' },
     { name: 'Tailnet devices', value: '3', unit: '/ 4 online', note: 'Control connection', icon: Cable, page: 'network' },
     { name: 'Tunnel connections', value: '2', unit: 'active', note: '1 disconnected connector', icon: Cloud, page: 'network' },
-    { name: 'Gateway cache hit', value: '72.4', unit: '%', note: 'Today · UTC', icon: Activity, page: 'ai' },
-    { name: 'Tokens today', value: '84.2', unit: 'k', note: 'Input + output · UTC', icon: Sparkles, page: 'ai' },
+    { name: 'Gateway cache hit', value: new Intl.NumberFormat(language).format(sampleGatewayAnalytics.hitRate * 100), unit: '%', note: 'Today · UTC', icon: Activity, page: 'ai' },
+    { name: 'Tokens today', value: new Intl.NumberFormat(language).format(sampleGatewayAnalytics.tokens / 1000), unit: 'k', note: 'Input + output · UTC', icon: Sparkles, page: 'ai' },
     { name: 'R2 storage', value: '2.38', unit: 'GB', note: 'Standard storage snapshot', icon: Box, page: 'tools' },
     { name: 'Workers AI allowance', value: '8,120', unit: 'Neurons', note: 'Sample remaining today · UTC', icon: Sparkles, page: 'ai' },
   ] as const
@@ -258,10 +283,10 @@ function App() {
     <div className="workspace">
       <header className="topbar">
         <span className="breadcrumb">{t('Workspace')} <ChevronRight size={14}/> <strong>{t(headings[page].title)}</strong></span>
-        <button className="search-trigger" onClick={() => { setQuery(''); setOpen(true) }} aria-label={t('Open command palette')}><Search size={15}/><span>{t('Find anything')}</span><kbd><Command size={10}/> K</kbd></button>
+        <button ref={paletteTrigger} className="search-trigger" onClick={() => { setQuery(''); setOpen(true) }} aria-haspopup="dialog" aria-label={t('Open command palette')}><Search size={15}/><span>{t('Find anything')}</span><kbd><Command size={10}/> K</kbd></button>
         <button className="mode-chip" onClick={() => navigate('settings')}><span className="status-dot"/>{t(mode === 'demo' ? 'Demo' : 'Live')}</button>
       </header>
-      <main id="content" className="content">
+      <main id="content" ref={content} className="content" tabIndex={-1}>
         <div className="hero">
           <span className="eyebrow"><span className="accent-line"/>{t(mode === 'demo' ? 'Sample workspace' : 'Personal workspace')}</span>
           <h1>{t(headings[page].title)}</h1><p>{t(headings[page].detail)}</p>
@@ -348,13 +373,29 @@ function App() {
       <button key={key} onClick={() => navigate(key)} aria-current={page === key || (page === 'domains' && key === 'network') ? 'page' : undefined}><Icon size={19}/>{t(name)}</button>)}</nav>
     {notice && <div className="toast" role="status">{t(notice.key, notice.values)}</div>}
     <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="palette">
+      <Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="palette"
+        onKeyDown={event => movePaletteFocus(event, paletteInput.current)}
+        onOpenAutoFocus={event => {
+          event.preventDefault()
+          previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+          focusContent.current = false
+          paletteInput.current?.focus()
+        }}
+        onCloseAutoFocus={event => {
+          event.preventDefault()
+          if (focusContent.current) content.current?.focus({preventScroll:true})
+          else if (document.activeElement === document.body || !document.activeElement?.isConnected) {
+            const prior = previousFocus.current
+            if (prior && prior !== document.body && prior.isConnected) prior.focus({preventScroll:true})
+            else paletteTrigger.current?.focus({preventScroll:true})
+          }
+        }}>
         <Dialog.Title className="sr-only">{t('Command palette')}</Dialog.Title>
         <Dialog.Description className="sr-only">{t('Find a page or domain')}</Dialog.Description>
-        <div className="palette-field"><Search size={18}/><input form={mode === 'live' ? 'palette-network-search' : undefined} aria-label={t('Search commands')} placeholder={t('Search pages or domains…')} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
+        <div className="palette-field"><Search size={18}/><input ref={paletteInput} form={mode === 'live' ? 'palette-network-search' : undefined} aria-label={t('Search commands')} placeholder={t('Search pages or domains…')} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing && commands[0]) {event.preventDefault();runCommand(commands[0])}
         }}/><Dialog.Close asChild><Button variant="ghost" aria-label={t('Close palette')}><X size={16}/></Button></Dialog.Close></div>
-        <div className="palette-list">{commands.length ? commands.map(item => <button key={item.id ?? item.title} onClick={() => runCommand(item)}><span>{t(item.title)}</span><small>{t(item.group)}</small></button>) : <p className="muted">{t('No matching commands.')}</p>}{mode === 'live' && open && isTauri() && <PaletteSearch query={query} jump={jump}/>}</div>
+        <div className="palette-list">{commands.length ? commands.map(item => <button type="button" data-command-result key={item.id ?? item.title} onClick={() => runCommand(item)}><span>{t(item.title)}</span><small>{t(item.group)}</small></button>) : <p className="muted">{t('No matching commands.')}</p>}{mode === 'live' && open && isTauri() && <PaletteSearch query={query} jump={jump}/>}</div>
       </Dialog.Content></Dialog.Portal>
     </Dialog.Root>
   </div>
