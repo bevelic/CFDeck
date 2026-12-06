@@ -1,0 +1,56 @@
+{
+  "language": "English",
+  "title": "CFDeck · A local console for DNS, R2 and private networks",
+  "description": "Edit Cloudflare DNS, upload to R2, find Tailscale devices, and check deployment and AI usage in one local app. Open source, with a built-in demo.",
+  "navigation": { "skip": "Skip to content", "showcase": "Product tour", "workflows": "Features", "start": "Get CFDeck", "repo": "Source", "motionPause": "Pause motion", "motionPlay": "Resume motion" },
+  "hero": {
+    "eyebrow": "OPEN SOURCE · RUNS LOCALLY",
+    "lineOne": "Your cloud.",
+    "lineTwo": "One console.",
+    "description": "Edit Cloudflare DNS, upload a screenshot to R2, and look up the IP of your NAS. Do the little jobs that usually send you across three dashboards.",
+    "primary": "Explore the app",
+    "primaryPublished": "Download CFDeck",
+    "secondary": "View on GitHub",
+    "preview": "Release candidate",
+    "published": "Stable release"
+  },
+  "showcase": {
+    "eyebrow": "01 / PRODUCT TOUR",
+    "label": "Choose a demo screen",
+    "demo": "Demo data",
+    "caption": "Actual CFDeck app · demo workspace shown in Chinese",
+    "expand": "Enlarge screenshot",
+    "close": "Close screenshot",
+    "screens": {
+      "overview": { "label": "Overview", "note": "See upcoming domain renewals, connected devices, and usage at a glance.", "alt": "CFDeck overview showing demo domain renewals, device status, and AI usage." },
+      "domains": { "label": "Domains", "note": "Find DNS targets, TTL, and proxy status on the same row.", "alt": "CFDeck domain view showing demo DNS records, TTL, and Cloudflare proxy status." },
+      "network": { "label": "Network", "note": "Find the device by name, then copy its private IP in one click.", "alt": "CFDeck network view showing demo devices, connectivity, and copy IP actions." }
+    }
+  },
+  "workflows": {
+    "eyebrow": "02 / EVERYDAY WORK",
+    "title": "Close a few tabs.",
+    "description": "Connect the services you use. CFDeck works just as well as a DNS editor or a home for your R2 uploads.",
+    "cards": {
+      "dns": { "title": "Edit DNS and check renewals", "tag": "Cloudflare DNS", "text": "Moving a blog? Update its A record and check the TTL and proxy status on the same row. See expiry dates for domains you registered with Cloudflare.", "visual": "Example record · harbor.example" },
+      "storage": { "title": "Paste a screenshot. Copy Markdown.", "tag": "R2 object storage", "text": "Drop in a file or paste an image, then confirm the upload. With a working public hostname, you can paste the image link back into your article.", "visual": "r2 / blog / screenshot.webp" },
+      "network": { "title": "Remember the device name", "tag": "Private networks", "text": "Find devices and IP addresses across Tailscale or Headscale. You can check Cloudflare Tunnel and Pangolin status here, too.", "visual": "NAS · 100.64.12.7" },
+      "mail": { "title": "Give sites their own address", "tag": "Email", "text": "Make a forwarding alias with Cloudflare Email Routing or use Resend to send yourself a test message.", "visual": "shop.x8a@harbor.example" },
+      "ai": { "title": "Check deployments and AI usage", "tag": "Edge & AI", "text": "Review Workers and Pages deployments, see AI Gateway requests and usage, or try embedding and transcription with Workers AI.", "visual": "AI Gateway · sample request trend" }
+    }
+  },
+  "start": {
+    "eyebrow": "03 / GET STARTED",
+    "title": "Try the demo first.",
+    "description": "CFDeck starts in Chinese. Switch to English in Settings. Demo mode needs no account and keeps changes on your device. When you connect a service, the app stores your credentials in a local encrypted vault.",
+    "previewNote": "The three platform builds have passed. Signed installers are not published yet. You can build CFDeck from source in the meantime.",
+    "publishedNote": "Download the installer for your device from GitHub Releases.",
+    "guide": "Build from source",
+    "releases": "View Releases",
+    "checksums": "Checksums",
+    "pending": "Awaiting release",
+    "downloads": "Installers",
+    "downloadLabel": "Download"
+  },
+  "footer": { "description": "A local console for personal sites and self-hosted services.", "license": "MIT license", "guide": "Development guide" }
+}

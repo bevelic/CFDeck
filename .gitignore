@@ -17,6 +17,7 @@ local.properties
 node_modules/
 target/
 /dist/
+/site/.output/
 .DS_Store
 
 # TypeScript build cache.

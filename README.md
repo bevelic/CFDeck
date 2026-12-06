@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-555)](LICENSE) [![CI](https://github.com/bevelic/CFDeck/actions/workflows/ci.yml/badge.svg)](https://github.com/bevelic/CFDeck/actions/workflows/ci.yml)
 
-[简体中文](README.zh-CN.md) · [Getting started](docs/getting-started.md) · [Token permissions](docs/token-permissions.md) · [Development](docs/development.md)
+[Website](https://cfdeck.bevelic.dev/en/) · [简体中文](README.zh-CN.md) · [Getting started](docs/getting-started.md) · [Token permissions](docs/token-permissions.md) · [Development](docs/development.md)
 
 CFDeck is a desktop and Android control panel for personal infrastructure. Check the next domain expiry or a disconnected tunnel, then search for a DNS record, upload a file to R2, or create an email forwarding alias.
 

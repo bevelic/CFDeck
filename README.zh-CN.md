@@ -4,7 +4,7 @@
 
 [![许可证：MIT](https://img.shields.io/badge/license-MIT-555)](LICENSE) [![CI](https://github.com/bevelic/CFDeck/actions/workflows/ci.yml/badge.svg)](https://github.com/bevelic/CFDeck/actions/workflows/ci.yml)
 
-[English](README.md) · [安装与上手](docs/getting-started.md) · [Token 权限](docs/token-permissions.md) · [开发指南](docs/development.md)
+[官网](https://cfdeck.bevelic.dev/) · [English](README.md) · [安装与上手](docs/getting-started.md) · [Token 权限](docs/token-permissions.md) · [开发指南](docs/development.md)
 
 CFDeck 是用于管理个人域名、云资源和自建服务的桌面及 Android 应用。打开总览查看哪个域名快到期、哪个隧道断开，再进入 DNS、R2 或邮件路由处理。
 
