@@ -1,5 +1,6 @@
 pub mod certificates;
 pub mod cloudflare;
+pub mod deployments;
 pub mod email_routing;
 pub mod pangolin;
 mod probes;

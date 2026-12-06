@@ -4,7 +4,8 @@ import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import type { Profile } from '../../model/live'
 import { sampleApps, samplePolicies, sampleTunnel, sampleTunnels, trustApi, type Tunnel } from '../../model/zeroTrust'
-import { useNetworkQuery } from './useNetworkQuery'
+import { useProviderQuery } from '../../model/useProviderQuery'
+import { Pagination } from '../../components/Pagination'
 
 export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()=>void}) {
   const {t} = useLanguage()
@@ -20,23 +21,12 @@ export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()
   </div>
 }
 
-export function NetworkPageButtons({page,total,count,onPage}: {page:number;total:number|null;count:number;onPage:(page:number)=>void}) {
-  const {t} = useLanguage()
-  const more = total == null ? count >= 50 : page < total
-  if (page===1 && !more) return null
-  return <div className="actions list-pages">
-    <Button disabled={page===1} onClick={() => onPage(page-1)}>{t('Previous')}</Button>
-    <span>{t('Page {page}',{page})}</span>
-    <Button disabled={!more} onClick={() => onPage(page+1)}>{t('Next')}</Button>
-  </div>
-}
-
 function Tunnels({id}: {id?:string}) {
   const {t} = useLanguage()
   const [page,setPage] = useState(1)
   const [selected,setSelected] = useState('')
   const load = useCallback(() => trustApi.tunnels(id!,page),[id,page])
-  const query = useNetworkQuery(id ? load : undefined)
+  const query = useProviderQuery(id ? load : undefined)
   const list = id ? query.data : sampleTunnels
   return <section className="panel stack">
     <div className="panel-head"><h2>Cloudflare Tunnel</h2>{!id && <span className="eyebrow">{t('SYNTHETIC')}</span>}
@@ -53,7 +43,7 @@ function Tunnels({id}: {id?:string}) {
           {selected===tunnel.id && <TunnelDetails id={id} tunnel={tunnel}/>}
         </div>)}
         {!list.items.length && <p>{t('No tunnels returned.')}</p>}
-        <NetworkPageButtons page={page} total={list.totalPages} count={list.items.length} onPage={next=>{setSelected('');setPage(next)}}/>
+        <Pagination page={page} total={list.totalPages} count={list.items.length} onPage={next=>{setSelected('');setPage(next)}}/>
       </>}
   </section>
 }
@@ -61,7 +51,7 @@ function Tunnels({id}: {id?:string}) {
 function TunnelDetails({id,tunnel}: {id?:string;tunnel:Tunnel}) {
   const {t} = useLanguage()
   const load = useCallback(() => trustApi.tunnel(id!,tunnel.id),[id,tunnel.id])
-  const query = useNetworkQuery(id ? load : undefined)
+  const query = useProviderQuery(id ? load : undefined)
   const detail = id ? query.data : sampleTunnel(tunnel.id)
   return <div className="stack">
     {!detail ? <p aria-busy="true">{t('Loading tunnel details…')}</p>
@@ -97,7 +87,7 @@ function Access({id}: {id?:string}) {
   const [page,setPage] = useState(1)
   const [selected,setSelected] = useState('')
   const load = useCallback(() => trustApi.apps(id!,page),[id,page])
-  const query = useNetworkQuery(id ? load : undefined)
+  const query = useProviderQuery(id ? load : undefined)
   const list = id ? query.data : sampleApps
   return <section className="panel stack">
     <div className="panel-head"><h2>Cloudflare Access</h2>{!id && <span className="eyebrow">{t('SYNTHETIC')}</span>}
@@ -113,7 +103,7 @@ function Access({id}: {id?:string}) {
           {selected===app.id && <AccessPolicies id={id} app={app.id}/>}
         </div>)}
         {!list.items.length && <p>{t('No Access apps returned.')}</p>}
-        <NetworkPageButtons page={page} total={list.totalPages} count={list.items.length} onPage={next=>{setSelected('');setPage(next)}}/>
+        <Pagination page={page} total={list.totalPages} count={list.items.length} onPage={next=>{setSelected('');setPage(next)}}/>
       </>}
   </section>
 }
@@ -122,7 +112,7 @@ function AccessPolicies({id,app}: {id?:string;app:string}) {
   const {t} = useLanguage()
   const [page,setPage] = useState(1)
   const load = useCallback(() => trustApi.policies(id!,app,page),[id,app,page])
-  const query = useNetworkQuery(id ? load : undefined)
+  const query = useProviderQuery(id ? load : undefined)
   const list = id ? query.data : samplePolicies
   if (!list) return <p aria-busy="true">{t('Loading Access policies…')}</p>
   if (typeof list === 'string') return <div className="notice" role="alert">{t(list)} <Button onClick={query.refresh}>{t('Retry')}</Button></div>
@@ -133,6 +123,6 @@ function AccessPolicies({id,app}: {id?:string;app:string}) {
       <span className="tag">{t(policy.decision ?? 'Unknown')}</span>
     </div>)}
     {!list.items.length && <p>{t('No Access policies returned.')}</p>}
-    <NetworkPageButtons page={page} total={list.totalPages} count={list.items.length} onPage={setPage}/>
+    <Pagination page={page} total={list.totalPages} count={list.items.length} onPage={setPage}/>
   </>
 }

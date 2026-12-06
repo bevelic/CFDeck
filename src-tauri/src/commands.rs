@@ -191,6 +191,68 @@ pub async fn pangolin_resources(
 }
 
 #[tauri::command]
+pub async fn cf_workers(
+    vault: State<'_, Vault>,
+    id: String,
+) -> Result<Vec<crate::providers::deployments::Worker>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .workers()
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_worker_detail(
+    vault: State<'_, Vault>,
+    id: String,
+    script: String,
+) -> Result<crate::providers::deployments::WorkerDetail> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .worker_detail(&script)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_pages_projects(
+    vault: State<'_, Vault>,
+    id: String,
+    page: u32,
+) -> Result<crate::core::transport::Page<crate::providers::deployments::Project>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .pages_projects(page)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_pages_detail(
+    vault: State<'_, Vault>,
+    id: String,
+    project: String,
+    deployment_page: u32,
+    domain_page: u32,
+) -> Result<crate::providers::deployments::PagesDetail> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .pages_detail(&project, deployment_page, domain_page)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_pages_retry(
+    vault: State<'_, Vault>,
+    id: String,
+    project: String,
+    deployment: String,
+) -> Result<crate::providers::deployments::PagesDeployment> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .pages_retry(&project, &deployment)
+        .await
+}
+
+#[tauri::command]
 pub async fn resend_observe(
     vault: State<'_, Vault>,
     id: String,

@@ -4,8 +4,8 @@ import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import type { Profile } from '../../model/live'
 import { pangolinApi,sampleResources,sampleSites } from '../../model/pangolin'
-import { useNetworkQuery } from './useNetworkQuery'
-import { NetworkPageButtons } from './ZeroTrust'
+import { useProviderQuery } from '../../model/useProviderQuery'
+import { Pagination } from '../../components/Pagination'
 
 const authLabels: Record<string,string> = {
   protected:'Authentication configured',not_protected:'No authentication configured',
@@ -33,7 +33,7 @@ function Sites({id}: {id?:string}) {
   const {t} = useLanguage()
   const [page,setPage] = useState(1)
   const load = useCallback(() => pangolinApi.sites(id!,page),[id,page])
-  const query = useNetworkQuery(id?load:undefined)
+  const query = useProviderQuery(id?load:undefined)
   const list = id ? query.data : sampleSites
   return <div className="stack">
     <div className="panel-head"><h3>{t('Pangolin sites')}</h3>
@@ -45,7 +45,7 @@ function Sites({id}: {id?:string}) {
           <strong>{site.name}</strong><small>{site.type==='local' ? t('Local site') : site.type ?? t('Unknown')}</small>
         </span><span className="tag">{t(site.type==='local' ? 'No tunnel required' : site.online===true ? 'Online' : site.online===false ? 'Offline' : 'Unknown')}</span></div>)}
         {!list.items.length && <p>{t('No sites returned.')}</p>}
-        <NetworkPageButtons page={page} total={list.totalPages} count={list.items.length} onPage={setPage}/>
+        <Pagination page={page} total={list.totalPages} count={list.items.length} onPage={setPage}/>
       </>}
   </div>
 }
@@ -55,7 +55,7 @@ function Resources({id}: {id?:string}) {
   const [page,setPage] = useState(1)
   const [selected,setSelected] = useState<number>()
   const load = useCallback(() => pangolinApi.resources(id!,page),[id,page])
-  const query = useNetworkQuery(id?load:undefined)
+  const query = useProviderQuery(id?load:undefined)
   const list = id ? query.data : sampleResources
   return <div className="stack">
     <div className="panel-head"><h3>{t('Public reverse proxy resources')}</h3>
@@ -78,7 +78,7 @@ function Resources({id}: {id?:string}) {
           </div>}
         </div>)}
         {!list.items.length && <p>{t('No public resources returned.')}</p>}
-        <NetworkPageButtons page={page} total={list.totalPages} count={list.items.length} onPage={next=>{setSelected(undefined);setPage(next)}}/>
+        <Pagination page={page} total={list.totalPages} count={list.items.length} onPage={next=>{setSelected(undefined);setPage(next)}}/>
       </>}
   </div>
 }

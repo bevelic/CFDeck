@@ -247,6 +247,20 @@ const zh: Record<string, string> = {
   'Show targets': '查看目标', 'Unknown site': '未知站点', 'Target port: {port}': '目标端口：{port}',
   'Health check disabled': '健康检查已关闭', 'unhealthy': '不健康', 'offline': '离线', 'unknown': '未知',
   'No targets returned.': '未返回目标。', 'This version did not report target details.': '此版本未返回目标详情。',
+  'Loading Workers…': '正在加载 Workers…', 'Worker details': 'Worker 详情', 'No Workers returned.': '未返回 Worker。',
+  'Loading Worker details…': '正在加载 Worker 详情…', 'Custom domains': '自定义域名', 'No custom domains returned.': '未返回自定义域名。',
+  'Recent deployments': '最近部署', 'No deployments returned.': '未返回部署记录。', 'Serving traffic': '正在处理流量',
+  'Loading Pages projects…': '正在加载 Pages 项目…', 'Project details': '项目详情', 'No Pages projects returned.': '未返回 Pages 项目。',
+  'Loading Pages details…': '正在加载 Pages 详情…', 'Stage completed': '当前阶段已完成',
+  'production': '生产', 'preview': '预览', 'initialize': '初始化', 'clone_repo': '拉取仓库', 'build': '构建', 'deploy': '部署',
+  'success': '成功', 'idle': '等待中', 'failure': '失败', 'canceled': '已取消', 'skipped': '已跳过',
+  'initializing': '正在初始化', 'deactivated': '已停用', 'blocked': '受阻', 'error': '错误',
+  'Retry build': '重试构建', 'Retry deployment {id} for {project} ({environment})?': '重试 {project}（{environment}）的部署 {id}？',
+  'Retry accepted for {id}. Check the build status below.': '已接受部署 {id} 的重试请求，请在下方查看构建状态。',
+  'Cloudflare did not confirm the retry. Check deployment history before starting again.': 'Cloudflare 未确认重试，开始前请核对部署记录。',
+  'Only a confirmed failed Pages deployment can be retried.': '只能重试已确认失败的 Pages 部署。',
+  'Invalid Worker or Pages project name.': 'Worker 或 Pages 项目名称无效。',
+  'Invalid Pages deployment identifier.': 'Pages 部署标识无效。',
 }
 
 export function translate(language: Language, key: string, values?: Record<string, string | number>) {

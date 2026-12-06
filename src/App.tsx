@@ -15,8 +15,10 @@ import { Resend } from './features/tools/Resend'
 import { TailnetPanel } from './features/network/TailnetPanel'
 import { ZeroTrust } from './features/network/ZeroTrust'
 import { Pangolin } from './features/network/Pangolin'
+import { Deployments } from './features/edge/Deployments'
 import type { DemoMail } from './model/emailRouting'
 import type { SentSummary } from './model/resend'
+import type { PagesDeployment } from './model/deployments'
 import { DnsPanel } from './features/domains/DnsPanel'
 import { DomainSsl, RegistrarPanel } from './features/domains/DomainAssets'
 import { RedirectPanel } from './features/domains/RedirectPanel'
@@ -57,6 +59,7 @@ function App() {
   const [query, setQuery] = useState('')
   const [demoMail, setDemoMail] = useState<DemoMail>({})
   const [demoSent, setDemoSent] = useState<SentSummary[]>([])
+  const [demoDeployments,setDemoDeployments] = useState<PagesDeployment[]>([])
   const [notice, setNotice] = useState<{ key: string; values?: Record<string, number> }>()
   const [toastId, setToastId] = useState(0)
   function notify(key: string, values?: Record<string, number>) { setNotice({ key, values }); setToastId(count => count + 1) }
@@ -153,7 +156,7 @@ function App() {
           <div className="actions">
             <Button variant="default" onClick={() => { setMode('demo'); navigate('overview') }}>{t('Open Demo')}</Button>
             <Button onClick={() => { setMode('live'); navigate('settings') }}>{t('Open Live')}</Button>
-            <Button onClick={() => { setDemo(freshDemo()); setRedirectDemo(freshRedirectDemo()); setDemoMail({}); setDemoSent([]); notify('Demo workspace reset') }}><RotateCcw size={15}/>{t('Reset Demo')}</Button>
+            <Button onClick={() => { setDemo(freshDemo()); setRedirectDemo(freshRedirectDemo()); setDemoMail({}); setDemoSent([]); setDemoDeployments([]); notify('Demo workspace reset') }}><RotateCcw size={15}/>{t('Reset Demo')}</Button>
           </div>
         </Panel> : page === 'overview' ? <>
           <div className="metrics">{metrics.map(({ name, value, unit, note, icon: Icon, page }) => <button className="metric" key={name} onClick={() => navigate(page)}>
@@ -189,7 +192,7 @@ function App() {
           <EmailRouting demo={demoMail} onDemoChange={setDemoMail}/>
           <Resend demo={demoSent} onDemoSend={sent => setDemoSent(items => [sent, ...items])}/>
         </div> : <div className="stack">
-          <Panel title={t('Deployments')} label={t('SYNTHETIC')}><div className="record"><span className="status-dot"/><span className="record-name"><strong>harbor-web</strong><small>{t('Pages · production · deployed')}</small></span><span className="tag">{t('Success')}</span></div></Panel>
+          <Deployments demo={demoDeployments} onDemoRetry={deployment=>setDemoDeployments(items=>[deployment,...items])}/>
           <Panel title={t('Gateway requests')} label={t('TODAY / UTC')}><div className="record"><Sparkles size={17}/><span className="record-name"><strong>example-gateway</strong><small>{t('84,200 tokens · 72.4% cached · sample aggregates')}</small></span></div></Panel>
         </div>}
       </main>

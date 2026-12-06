@@ -12,6 +12,7 @@ import { Resend } from '../tools/Resend'
 import { TailnetPanel } from '../network/TailnetPanel'
 import { ZeroTrust } from '../network/ZeroTrust'
 import { Pangolin } from '../network/Pangolin'
+import { Deployments } from '../edge/Deployments'
 
 const resourceLabel: Record<Provider, string> = {
   cloudflare: 'Cloudflare account ID', r2: 'Cloudflare account ID',
@@ -216,6 +217,7 @@ export function LiveWorkspace({ page, onSettings, onDemo }: { page: Page; onSett
       onChange={next => setProfiles(items => items.map(item => item.id === next.id ? next : item))}
       onRemove={async () => { await live.remove(profile.id); setProfiles(items => items.filter(item => item.id !== profile.id)); setSelected('') }}/>}
     {state === 'unlocked' && page === 'domains' && profile && <LiveDomains key={profile.id} profile={profile} onSettings={onSettings}/>}
+    {state === 'unlocked' && page === 'ai' && profile && <Deployments key={profile.id} profile={profile} onSettings={onSettings}/>}
     {state === 'unlocked' && page === 'network' && profile && <div className="stack" key={profile.id}>
       <TailnetPanel profile={profile} onSettings={onSettings}/>
       <ZeroTrust profile={profile} onSettings={onSettings}/>
@@ -226,7 +228,7 @@ export function LiveWorkspace({ page, onSettings, onDemo }: { page: Page; onSett
       <EmailRouting profile={profile} onSettings={onSettings}/>
       <Resend profile={profile} onSettings={onSettings}/>
     </div>}
-    {state === 'unlocked' && page !== 'settings' && !((page === 'domains' || page === 'tools' || page === 'network') && profile) && <section className="panel">
+    {state === 'unlocked' && page !== 'settings' && !((page === 'domains' || page === 'tools' || page === 'network' || page === 'ai') && profile) && <section className="panel">
       <div className="panel-head"><h2>{profile ? profile.name : t('Create a profile')}</h2></div>
       <p className="muted">{t(profile ? 'Manage and verify credentials in settings. This panel has no connected data feed yet.' : 'Add provider credentials to an encrypted local profile.')}</p>
       <Button onClick={onSettings}>{t('Profile settings')}</Button>
