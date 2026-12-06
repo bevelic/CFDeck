@@ -21,3 +21,5 @@ See the official [Tauri macOS signing](https://v2.tauri.app/distribute/sign/maco
 1. On the candidate commit, verify installation, app launch, upgrade with the same signer, and uninstall on supported devices. Review account isolation, read-only mode, accessibility, native shortcuts, Android sharing and permission failures. Confirm the installer binaries come from that commit.
 2. Set the same version in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`. Move the release entries in `CHANGELOG.md` under the matching version heading. Check the version with `node scripts/release-version.mjs`.
 3. Push the verified commit and its annotated version tag. Use a new version for a correction to packages that are already published.
+
+Maintainers can push an approved release candidate to the exact branch `codex/release-candidate` to exercise unsigned packaging before changing the default branch. Candidates are CI artifacts only.
