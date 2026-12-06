@@ -503,6 +503,15 @@ pub async fn cf_redirect_status(
 }
 
 #[tauri::command]
+pub async fn r2_storage_snapshot(
+    vault: State<'_, Vault>,
+    id: String,
+) -> Result<Option<crate::providers::r2_analytics::Snapshot>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::r2_analytics::storage_snapshot(&profile).await
+}
+
+#[tauri::command]
 pub async fn r2_objects(
     vault: State<'_, Vault>,
     id: String,

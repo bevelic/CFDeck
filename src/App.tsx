@@ -153,7 +153,7 @@ function App() {
           <h1>{t(headings[page].title)}</h1><p>{t(headings[page].detail)}</p>
         </div>
         {page === 'settings' && <div className="language-settings"><LanguageSelector/></div>}
-        {mode === 'live' ? <LiveWorkspace page={page} onSettings={() => navigate('settings')} onDemo={() => { setMode('demo'); navigate('overview') }} /> : page === 'settings' ? <Panel title={t('Workspace mode')}>
+        {mode === 'live' ? <LiveWorkspace page={page} onNavigate={navigate} onSettings={() => navigate('settings')} onDemo={() => { setMode('demo'); navigate('overview') }} /> : page === 'settings' ? <Panel title={t('Workspace mode')}>
           <p className="muted">{t('Demo actions only modify synthetic data in this window.')}</p>
           <div className="actions">
             <Button variant="default" onClick={() => { setMode('demo'); navigate('overview') }}>{t('Open Demo')}</Button>

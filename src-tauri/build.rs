@@ -44,6 +44,7 @@ fn main() {
         "cf_pages_detail",
         "cf_pages_retry",
         "native_locale",
+        "r2_storage_snapshot",
         "r2_objects",
         "r2_put",
         "r2_delete",

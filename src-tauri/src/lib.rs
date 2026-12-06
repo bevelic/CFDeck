@@ -69,6 +69,7 @@ pub fn run() {
             commands::cf_pages_detail,
             commands::cf_pages_retry,
             native::native_locale,
+            commands::r2_storage_snapshot,
             commands::r2_objects,
             commands::r2_put,
             commands::r2_delete,

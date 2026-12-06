@@ -6,6 +6,7 @@ pub mod gateway;
 pub mod pangolin;
 mod probes;
 pub mod r2;
+pub mod r2_analytics;
 pub mod redirects;
 pub mod resend;
 pub mod tailnet;

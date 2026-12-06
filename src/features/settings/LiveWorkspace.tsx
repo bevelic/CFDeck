@@ -6,6 +6,7 @@ import { useLanguage } from '../../components/Language'
 import { errorText, live, providerLabels, providers, type Probe, type Profile, type Provider, type Proxy } from '../../model/live'
 import type { Page } from '../../model/types'
 import { LiveDomains } from '../domains/LiveDomains'
+import { LiveOverview } from '../overview/LiveOverview'
 import { R2Browser } from '../tools/R2Browser'
 import { EmailRouting } from '../tools/EmailRouting'
 import { Resend } from '../tools/Resend'
@@ -133,7 +134,7 @@ function ProfileSettings({ profile, onChange, onRemove }: {
   </div>
 }
 
-export function LiveWorkspace({ page, onSettings, onDemo }: { page: Page; onSettings: () => void; onDemo: () => void }) {
+export function LiveWorkspace({ page, onSettings, onDemo, onNavigate }: { page: Page; onSettings: () => void; onDemo: () => void; onNavigate: (page: Page) => void }) {
   const { t } = useLanguage()
   const [state, setState] = useState<'loading' | 'locked' | 'unlocked'>('loading')
   const [exists, setExists] = useState(false)
@@ -223,6 +224,7 @@ export function LiveWorkspace({ page, onSettings, onDemo }: { page: Page; onSett
     {state === 'unlocked' && page === 'settings' && profile && <ProfileSettings key={profile.id} profile={profile}
       onChange={next => setProfiles(items => items.map(item => item.id === next.id ? next : item))}
       onRemove={async () => { await live.remove(profile.id); clearNeuronSnapshot(profile.id); setProfiles(items => items.filter(item => item.id !== profile.id)); setSelected('') }}/>}
+    {state === 'unlocked' && page === 'overview' && profile && <LiveOverview key={profile.id} profile={profile} onNavigate={onNavigate}/>}
     {state === 'unlocked' && page === 'domains' && profile && <LiveDomains key={profile.id} profile={profile} onSettings={onSettings}/>}
     {state === 'unlocked' && page === 'ai' && profile && <div className="stack" key={profile.id}>
       <Deployments profile={profile} onSettings={onSettings}/>
@@ -239,9 +241,9 @@ export function LiveWorkspace({ page, onSettings, onDemo }: { page: Page; onSett
       <EmailRouting profile={profile} onSettings={onSettings}/>
       <Resend profile={profile} onSettings={onSettings}/>
     </div>}
-    {state === 'unlocked' && page !== 'settings' && !((page === 'domains' || page === 'tools' || page === 'network' || page === 'ai') && profile) && <section className="panel">
-      <div className="panel-head"><h2>{profile ? profile.name : t('Create a profile')}</h2></div>
-      <p className="muted">{t(profile ? 'Manage and verify credentials in settings. This panel has no connected data feed yet.' : 'Add provider credentials to an encrypted local profile.')}</p>
+    {state === 'unlocked' && page !== 'settings' && !profile && <section className="panel">
+      <div className="panel-head"><h2>{t('Create a profile')}</h2></div>
+      <p className="muted">{t('Add provider credentials to an encrypted local profile.')}</p>
       <Button onClick={onSettings}>{t('Profile settings')}</Button>
     </section>}
   </div>

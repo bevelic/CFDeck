@@ -146,3 +146,8 @@ textarea { resize: vertical; }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.overview-toolbar { justify-content: space-between; align-items: center; }
+.metric-loading { display: block; width: 48%; border-radius: 4px; color: transparent; background: var(--raised); }
+.metric-detail { font-size: 12px; overflow-wrap: anywhere; text-align: left; }
+.metric-error { color: #fda4af; }
