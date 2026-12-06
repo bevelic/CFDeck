@@ -11,4 +11,3 @@ export function Pagination({page,total,count,onPage,pageSize=50}: {page:number;t
     <Button disabled={!more} onClick={() => onPage(page+1)}>{t('Next')}</Button>
   </div>
 }
-
