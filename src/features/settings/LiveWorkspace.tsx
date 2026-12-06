@@ -14,6 +14,8 @@ import { ZeroTrust } from '../network/ZeroTrust'
 import { Pangolin } from '../network/Pangolin'
 import { Deployments } from '../edge/Deployments'
 import { Gateways } from '../edge/Gateways'
+import { WorkersAi } from '../edge/WorkersAi'
+import { clearNeuronSnapshot } from '../../model/workersAi'
 
 const resourceLabel: Record<Provider, string> = {
   cloudflare: 'Cloudflare account ID', r2: 'Cloudflare account ID',
@@ -60,7 +62,9 @@ function ProfileSettings({ profile, onChange, onRemove }: {
         }
         const input = form.elements.namedItem('secret')
         if (input instanceof HTMLInputElement) input.value = ''
-        void run(async () => { onChange(await live.credential(profile.id, selected, credential)); setProbes([]) })
+        void run(async () => { const updated = await live.credential(profile.id, selected, credential)
+          if (selected === 'cloudflare' && profile.credentials.find(item => item.provider === 'cloudflare')?.resource !== credential.resource) clearNeuronSnapshot(profile.id)
+          onChange(updated); setProbes([]) })
       }}>
         <label>{t('Provider')}<select value={provider} onChange={event => setProvider(event.target.value as Provider)}>
           {providers.map(item => <option key={item} value={item}>{t(providerLabels[item])}</option>)}</select></label>
@@ -84,7 +88,9 @@ function ProfileSettings({ profile, onChange, onRemove }: {
         <ShieldCheck size={16}/>
         <span className="record-name"><strong>{t(providerLabels[item.provider])}</strong><small>{item.resource || item.origin || t('Configured')} · {t(item.allowWrites ? 'Writes enabled' : 'Read only in CFDeck')}</small></span>
         <Button disabled={busy} onClick={() => void run(async () => {
-          onChange(await live.credential(profile.id, item.provider, null)); setProbes([])
+          const updated = await live.credential(profile.id, item.provider, null)
+          if (item.provider === 'cloudflare') clearNeuronSnapshot(profile.id)
+          onChange(updated); setProbes([])
         })}><Unplug size={14}/>{t('Disconnect')}</Button>
       </div>)}
     </section>
@@ -216,11 +222,12 @@ export function LiveWorkspace({ page, onSettings, onDemo }: { page: Page; onSett
     </section>
     {state === 'unlocked' && page === 'settings' && profile && <ProfileSettings key={profile.id} profile={profile}
       onChange={next => setProfiles(items => items.map(item => item.id === next.id ? next : item))}
-      onRemove={async () => { await live.remove(profile.id); setProfiles(items => items.filter(item => item.id !== profile.id)); setSelected('') }}/>}
+      onRemove={async () => { await live.remove(profile.id); clearNeuronSnapshot(profile.id); setProfiles(items => items.filter(item => item.id !== profile.id)); setSelected('') }}/>}
     {state === 'unlocked' && page === 'domains' && profile && <LiveDomains key={profile.id} profile={profile} onSettings={onSettings}/>}
     {state === 'unlocked' && page === 'ai' && profile && <div className="stack" key={profile.id}>
       <Deployments profile={profile} onSettings={onSettings}/>
       <Gateways profile={profile} onSettings={onSettings}/>
+      <WorkersAi profile={profile} onSettings={onSettings}/>
     </div>}
     {state === 'unlocked' && page === 'network' && profile && <div className="stack" key={profile.id}>
       <TailnetPanel profile={profile} onSettings={onSettings}/>

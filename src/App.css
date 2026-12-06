@@ -141,3 +141,8 @@ textarea { resize: vertical; }
 .asset-section { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
 .asset-section h3 { font-weight: 600; margin-bottom: 8px; }
 .domain-views [aria-pressed='true'] { color: var(--fg); border-color: var(--accent); }
+
+.ai-transcript {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

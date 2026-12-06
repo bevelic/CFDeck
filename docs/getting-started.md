@@ -34,6 +34,12 @@ In **Network**, connect Tailscale or Headscale to view device status and IP addr
 
 For Cloudflare Zero Trust, review connector status and remote public hostname mappings in **Network**. Locally managed tunnels keep their mapping in the cloudflared YAML file. For Pangolin, enter the Integration API HTTPS origin without `/v1` and use an organization key. CFDeck reports sites, target health and configured authentication separately; use Pangolin itself to edit them.
 
+In **Edge & AI**, review Workers version traffic and Pages deployment stages. Retry a failed Pages deployment only after reading the confirmation. The provider can accept a retry before the deployment starts.
+
+AI Gateway shows today’s request count from sampled GraphQL analytics, and separate cache and token statistics for the current Legacy Logs page. CFDeck does not fetch prompts or response bodies. Newer Gateway accounts may use [Workers Logs](https://developers.cloudflare.com/ai-gateway/observability/logging/); check the Cloudflare dashboard when the legacy panel has no data. A route with a fallback branch does not indicate whether the provider is currently reachable.
+
+The **Workers AI** console can send one text input to BGE or one WAV file up to 2 MiB to Whisper. Review the input and confirm before it goes to Cloudflare. Demo returns fixed examples. The 10,000 free Neurons reset at 00:00 UTC. If you want a remaining-allowance estimate, record today’s usage from the Cloudflare dashboard; CFDeck labels the estimate as manual and clears it from view at the next UTC day.
+
 ## When a panel has no data
 
 “No resources,” “permission denied,” “last observed,” and “unavailable” are distinct states. Check the profile, service URL, scope and date range before changing credentials. A disabled Pangolin API or unsupported metrics dataset should leave other providers usable. An account ID and email cannot authenticate a Cloudflare API Token request. Delete or rotate a compromised key at its provider; removing a local profile alone cannot revoke it.

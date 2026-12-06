@@ -32,6 +32,8 @@ fn main() {
         "cf_access_policies",
         "pangolin_sites",
         "pangolin_resources",
+        "cf_ai_embed",
+        "cf_ai_transcribe",
         "cf_gateways",
         "cf_gateway_requests",
         "cf_gateway_logs",

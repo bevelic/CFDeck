@@ -191,6 +191,39 @@ pub async fn pangolin_resources(
 }
 
 #[tauri::command]
+pub async fn cf_ai_embed(
+    vault: State<'_, Vault>,
+    id: String,
+    text: String,
+) -> Result<crate::providers::workers_ai::EmbeddingResult> {
+    let text = zeroize::Zeroizing::new(text);
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .embed_text(&text)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_ai_transcribe(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<crate::providers::workers_ai::Transcript> {
+    let tauri::ipc::InvokeBody::Raw(audio) = request.body() else {
+        return Err(AppError::new(
+            "validation",
+            "The file could not be transferred to the app.",
+        ));
+    };
+    let profile = app
+        .state::<Vault>()
+        .profile(r2_header(&request, "x-cfdeck-profile")?)?;
+    let audio = crate::providers::workers_ai::private_audio(audio)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .transcribe(&audio)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_gateways(
     vault: State<'_, Vault>,
     id: String,

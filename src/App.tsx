@@ -17,6 +17,7 @@ import { ZeroTrust } from './features/network/ZeroTrust'
 import { Pangolin } from './features/network/Pangolin'
 import { Deployments } from './features/edge/Deployments'
 import { Gateways } from './features/edge/Gateways'
+import { WorkersAi } from './features/edge/WorkersAi'
 import type { DemoMail } from './model/emailRouting'
 import type { SentSummary } from './model/resend'
 import type { PagesDeployment } from './model/deployments'
@@ -195,6 +196,7 @@ function App() {
         </div> : <div className="stack">
           <Deployments demo={demoDeployments} onDemoRetry={deployment=>setDemoDeployments(items=>[deployment,...items])}/>
           <Gateways/>
+          <WorkersAi/>
         </div>}
       </main>
     </div>

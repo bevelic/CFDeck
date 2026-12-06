@@ -57,6 +57,8 @@ pub fn run() {
             commands::cf_access_policies,
             commands::pangolin_sites,
             commands::pangolin_resources,
+            commands::cf_ai_embed,
+            commands::cf_ai_transcribe,
             commands::cf_gateways,
             commands::cf_gateway_requests,
             commands::cf_gateway_logs,
