@@ -191,6 +191,17 @@ pub async fn pangolin_resources(
 }
 
 #[tauri::command]
+pub async fn cf_ai_neurons(
+    vault: State<'_, Vault>,
+    id: String,
+) -> Result<crate::providers::workers_ai::DailyNeurons> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .neurons_today()
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_ai_embed(
     vault: State<'_, Vault>,
     id: String,
@@ -236,14 +247,14 @@ pub async fn cf_gateways(
 }
 
 #[tauri::command]
-pub async fn cf_gateway_requests(
+pub async fn cf_gateway_analytics(
     vault: State<'_, Vault>,
     id: String,
     gateway: String,
-) -> Result<Option<u64>> {
+) -> Result<Option<crate::providers::gateway::Analytics>> {
     let profile = vault.profile(&id)?;
     crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
-        .gateway_requests(&gateway)
+        .gateway_analytics(&gateway)
         .await
 }
 

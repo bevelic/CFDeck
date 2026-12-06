@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Activity, ArrowRight, Box, Cable, Cloud, Globe2, RefreshCw, Sparkles, type LucideIcon } from 'lucide-react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { certificateApi } from '../../model/certificates'
 import { gatewayApi, summarizeGatewayLogs } from '../../model/gateway'
-import type { Profile } from '../../model/live'
+import { errorText, type Profile } from '../../model/live'
 import { boundedPages, nextRegistration, onlineCounts, overviewApi } from '../../model/overview'
 import { pangolinApi } from '../../model/pangolin'
 import { tailnetApi, type TailnetProvider } from '../../model/tailnet'
 import type { Page } from '../../model/types'
 import { useProviderQuery } from '../../model/useProviderQuery'
-import { freeDailyNeurons, localNeuronStore, neuronSnapshot, utcDay } from '../../model/workersAi'
+import { useDailyNeurons } from '../../model/useDailyNeurons'
+import { freeDailyNeurons } from '../../model/workersAi'
 import { trustApi } from '../../model/zeroTrust'
 
 type Open = (page: Page) => void
@@ -69,12 +70,7 @@ function OverviewCards({ profile, onNavigate }: { profile: Profile; onNavigate: 
   const tunnels = useProviderQuery(cloudflare ? runCloudflare : undefined).data
   const sites = useProviderQuery(pangolin ? runPangolin : undefined).data
   const storage = useProviderQuery(r2Enabled ? runStorage : undefined).data
-  const [day, setDay] = useState(utcDay)
-  useEffect(() => {
-    const interval = window.setInterval(() => setDay(utcDay()), 30000)
-    return () => window.clearInterval(interval)
-  }, [])
-  const neurons = cloudflare ? neuronSnapshot(localNeuronStore(), id, day) : undefined
+  const neurons = useDailyNeurons(cloudflare ? id : undefined)
   const open = (page: Page) => () => onNavigate(page)
   const domainLabel = t('Cloudflare Registrar')
   const domainError = typeof domain === 'string' ? domain : undefined
@@ -112,8 +108,10 @@ function OverviewCards({ profile, onNavigate }: { profile: Profile; onNavigate: 
       note={!r2Enabled ? (r2?.bucket && cloudflare ? 'The configured R2 bucket uses a different Cloudflare account.' : 'Set a default R2 bucket and Cloudflare analytics access.')
         : r2Error ?? (storage === null ? 'No R2 snapshot was returned for the past seven days.' : 'Latest payload bytes · Cloudflare R2 analytics')}
       loading={r2Enabled && storage === undefined} failed={!!r2Error} navigate={open(r2Enabled ? 'tools' : 'settings')}/>
-    <Metric title="Workers AI allowance" icon={Sparkles} value={neurons === undefined ? '—' : number.format(Math.max(0, freeDailyNeurons - neurons))}
-      note={neurons === undefined ? '10,000 free Neurons per day · resets at 00:00 UTC' : 'Manually recorded from the Cloudflare dashboard'}
+    <Metric title="Workers AI allowance" icon={Sparkles} value={neurons.used === undefined ? '—' : number.format(Math.max(0, freeDailyNeurons - neurons.used))}
+      loading={neurons.loading} failed={!!neurons.error && neurons.used === undefined}
+      note={neurons.automatic !== undefined ? 'Today UTC · Cloudflare analytics may lag' : neurons.used !== undefined
+        ? 'Manually recorded from the Cloudflare dashboard' : neurons.error ?? '10,000 free Neurons per day · resets at 00:00 UTC'}
       navigate={open(cloudflare ? 'ai' : 'settings')}/>
   </div>
 }
@@ -137,22 +135,37 @@ function GatewayMetrics({ id, enabled, navigate }: { id: string; enabled: boolea
   const load = useCallback(async () => {
     const first = (await gatewayApi.list(id, 1)).items[0]
     if (!first) return null
-    return { id: first.id, data: summarizeGatewayLogs((await gatewayApi.logs(id, first.id, 1)).items) }
+    const analytics = await gatewayApi.analytics(id, first.id).catch(() => null)
+    if (analytics?.hitRate != null && analytics.tokens != null) return { id: first.id, analytics }
+    try {
+      const sample = summarizeGatewayLogs((await gatewayApi.logs(id, first.id, 1)).items)
+      return { id: first.id, analytics, sample }
+    } catch (error) {
+      return { id: first.id, analytics, problem: errorText(error) }
+    }
   }, [id])
   const result = useProviderQuery(enabled ? load : undefined).data
   const data = typeof result === 'object' ? result : undefined
-  const note = !enabled ? 'Connect a Cloudflare credential in settings.' : typeof result === 'string' ? result
-    : result === null ? 'No gateways on this page.' : 'First gateway · newest Legacy Logs page today UTC'
-  const tokens = data?.data.tokens
-  const rate = data?.data.hitRate
+  const fallback = !enabled ? 'Connect a Cloudflare credential in settings.' : typeof result === 'string' ? result
+    : data?.problem ?? (result === null ? 'No gateways on this page.' : data?.sample
+      ? 'First gateway · newest Legacy Logs page today UTC' : 'No automatic usage returned for today.')
+  const liveNote = 'First gateway · today UTC · Cloudflare analytics may lag'
+  const liveTokens = data?.analytics?.tokens
+  const liveRate = data?.analytics?.hitRate
+  const tokens = liveTokens ?? data?.sample?.tokens
+  const rate = liveRate ?? data?.sample?.hitRate
+  const labels = (live: number | null | undefined, coverage?: number) => data
+    ? live != null || coverage === undefined ? data.id : t('{gateway} · {count} reporting rows', { gateway: data.id, count: coverage })
+    : undefined
   const percent = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 1 })
   return <>
-    <Metric title="Gateway cache hit" icon={Cloud} value={rate == null ? '—' : percent.format(rate)} note={note}
-      details={data && t('{gateway} · {count} reporting rows', { gateway: data.id, count: data.data.cacheCoverage }) || undefined}
-      loading={enabled && result === undefined} failed={typeof result === 'string'} navigate={navigate}/>
-    <Metric title="Sample tokens" icon={Sparkles} value={tokens == null ? '—' : new Intl.NumberFormat(language).format(tokens)} note={note}
-      details={data && t('{gateway} · {count} reporting rows', { gateway: data.id, count: data.data.tokenCoverage }) || undefined}
-      loading={enabled && result === undefined} failed={typeof result === 'string'} navigate={navigate}/>
+    <Metric title="Gateway cache hit" icon={Cloud} value={rate == null ? '—' : percent.format(rate)} note={liveRate == null ? fallback : liveNote}
+      details={labels(liveRate, data?.sample?.cacheCoverage)}
+      loading={enabled && result === undefined} failed={rate == null && (typeof result === 'string' || !!data?.problem)} navigate={navigate}/>
+    <Metric title={liveTokens == null && data?.sample ? 'Sample tokens' : 'Tokens today · UTC'} icon={Sparkles}
+      value={tokens == null ? '—' : new Intl.NumberFormat(language).format(tokens)} note={liveTokens == null ? fallback : liveNote}
+      details={labels(liveTokens, data?.sample?.tokenCoverage)}
+      loading={enabled && result === undefined} failed={tokens == null && (typeof result === 'string' || !!data?.problem)} navigate={navigate}/>
   </>
 }
 

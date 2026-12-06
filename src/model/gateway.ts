@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import type { ListPage } from './dns'
 
 export type Gateway = { id: string; collectLogs: boolean | null; rateLimitingLimit: number | null; rateLimitingInterval: number | null }
+export type GatewayAnalytics = { requests: number; hitRate: number | null; tokens: number | null }
 export type GatewayLog = {
   id: string; createdAt: string; provider: string | null; model: string | null; statusCode: number | null
   cached: boolean | null; tokensIn: number | null; tokensOut: number | null; duration: number | null; step: number | null
@@ -13,7 +14,7 @@ type Route = { id: string; name: string; deployment: { versionId: string } | nul
 
 export const gatewayApi = {
   list: (id: string, page: number) => invoke<ListPage<Gateway>>('cf_gateways', { id, page }),
-  requests: (id: string, gateway: string) => invoke<number | null>('cf_gateway_requests', { id, gateway }),
+  analytics: (id: string, gateway: string) => invoke<GatewayAnalytics | null>('cf_gateway_analytics', { id, gateway }),
   logs: (id: string, gateway: string, page: number) => invoke<Logs>('cf_gateway_logs', { id, gateway, page }),
   routes: (id: string, gateway: string, page: number) => invoke<ListPage<Route>>('cf_gateway_routes', { id, gateway, page }),
 }

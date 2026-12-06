@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Button } from '../../components/ui/button'
 import { useLanguage } from '../../components/Language'
 import { errorText, type Profile } from '../../model/live'
-import { audioLimit, freeDailyNeurons, localNeuronStore, neuronSnapshot, recordNeurons, utcDay, workerAiApi, type Embedding, type Transcript } from '../../model/workersAi'
+import { audioLimit, freeDailyNeurons, localNeuronStore, recordNeurons, utcDay, workerAiApi, type Embedding, type Transcript } from '../../model/workersAi'
+import { useDailyNeurons } from '../../model/useDailyNeurons'
 
 type Run = { kind: 'embed'; text: string } | { kind: 'whisper'; audio?: File }
 type Result = { kind: 'embed'; data: Embedding } | { kind: 'whisper'; data: Transcript }
@@ -102,23 +103,23 @@ export function WorkersAi({ profile, onSettings }: { profile?: Profile; onSettin
 
 function Allowance({ profile, demo }: { profile?: Profile; demo: boolean }) {
   const { t, language } = useLanguage()
-  const [day, setDay] = useState(utcDay)
   const [nonce, setNonce] = useState(0)
   const [message, setMessage] = useState('')
-  const number = new Intl.NumberFormat(language)
-  useEffect(() => {
-    const interval = window.setInterval(() => setDay(utcDay()), 30000)
-    return () => window.clearInterval(interval)
-  }, [])
-  const used = demo ? 1880 : profile && neuronSnapshot(localNeuronStore(), profile.id, day)
+  const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1 })
+  const usage = useDailyNeurons(profile?.id)
+  const used = demo ? 1880 : usage.used
   return <div className="stack">
     <div className="record">
       <span className="record-name"><strong>{t('Workers AI allowance')}</strong>
         <small>{t('10,000 free Neurons per day · resets at 00:00 UTC')}</small>
-        <small>{demo ? t('SYNTHETIC') : t(used === undefined ? 'Today’s usage is not available from a verified API.' : 'Manually recorded from the Cloudflare dashboard')}</small></span>
-      <span className="mono">{used === undefined ? '—' : t('{count} free Neurons remaining', { count: number.format(Math.max(0, freeDailyNeurons - used)) })}</span>
+        <small>{demo ? t('SYNTHETIC') : t(usage.automatic !== undefined ? 'Today UTC · Cloudflare analytics may lag'
+          : used !== undefined ? 'Manually recorded from the Cloudflare dashboard'
+          : usage.loading ? 'Loading usage…' : 'No automatic usage returned for today.')}</small></span>
+      <span className="mono" aria-busy={usage.loading || undefined}>{used === undefined ? '—' : t('{count} free Neurons remaining', { count: number.format(Math.max(0, freeDailyNeurons - used)) })}</span>
+      {profile && <Button onClick={usage.refresh}>{t('Refresh usage')}</Button>}
     </div>
-    {profile && <form key={day} className="actions" onSubmit={event => {
+    {usage.error && <p className="muted" role="status">{t(usage.error)}</p>}
+    {profile && usage.automatic === undefined && !usage.loading && <form key={usage.day} className="actions" onSubmit={event => {
       event.preventDefault()
       const form = event.currentTarget
       const value = new FormData(form).get('neurons')
@@ -126,7 +127,7 @@ function Allowance({ profile, demo }: { profile?: Profile; demo: boolean }) {
         setMessage('Unable to save usage on this device.'); return
       }
       setMessage('Today’s dashboard usage was recorded.')
-      setDay(utcDay())
+      usage.setDay(utcDay())
       setNonce(current => current + 1)
     }}>
       <div className="field"><label htmlFor="ai-neurons">{t('Neurons used today · UTC')}</label>

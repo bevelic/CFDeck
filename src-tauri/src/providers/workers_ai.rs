@@ -8,9 +8,49 @@ use crate::core::{
     transport,
 };
 
-use super::cloudflare::Cloudflare;
+use super::{cloudflare::Cloudflare, graphql::utc_window};
 
 pub const AUDIO_LIMIT: usize = 2 * 1024 * 1024;
+
+// totalNeurons 是推理分析中的实际计量字段。不能用 Token 或请求次数替代。
+const NEURONS_QUERY: &str = "query ($account: string!, $from: Time!, $to: Time!) { viewer { accounts(filter: { accountTag: $account }) { usage: aiInferenceAdaptiveGroups(limit: 1, filter: { datetime_geq: $from, datetime_leq: $to }) { sum { totalNeurons } } } } }";
+
+#[derive(Deserialize)]
+struct AnalyticsAccount {
+    usage: Vec<InferenceGroup>,
+}
+
+#[derive(Deserialize)]
+struct InferenceGroup {
+    sum: Option<NeuronSum>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NeuronSum {
+    total_neurons: Option<f64>,
+}
+
+#[derive(Serialize)]
+pub struct DailyNeurons {
+    day: String,
+    count: Option<f64>,
+}
+
+fn parse_neurons(account: AnalyticsAccount) -> Result<Option<f64>> {
+    match account.usage.as_slice() {
+        [] => Ok(None),
+        [group] => Ok(group
+            .sum
+            .as_ref()
+            .and_then(|sum| sum.total_neurons)
+            .filter(|n| n.is_finite() && *n >= 0.0)),
+        _ => Err(AppError::new(
+            "response",
+            "The provider returned an unexpected response.",
+        )),
+    }
+}
 
 #[derive(Deserialize)]
 struct Embedding {
@@ -76,6 +116,21 @@ impl TryFrom<Embedding> for EmbeddingResult {
 }
 
 impl Cloudflare<'_> {
+    pub async fn neurons_today(&self) -> Result<DailyNeurons> {
+        let (from, to) = utc_window();
+        let count = parse_neurons(
+            self.account_graph(
+                NEURONS_QUERY,
+                json!({ "account": self.account_id(), "from": from, "to": to }),
+            )
+            .await?,
+        )?;
+        Ok(DailyNeurons {
+            day: from[..10].to_owned(),
+            count,
+        })
+    }
+
     pub async fn embed_text(&self, text: &str) -> Result<EmbeddingResult> {
         self.require_write()?;
         let request = self
@@ -130,6 +185,18 @@ pub fn private_audio(audio: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn neuron_analytics_supports_fractional_usage_and_preserves_missing_data() {
+        let read = |usage| {
+            parse_neurons(serde_json::from_value(json!({ "usage": usage })).unwrap()).unwrap()
+        };
+        assert_eq!(read(json!([])), None);
+        assert_eq!(read(json!([{"sum":{"totalNeurons":0}}])), Some(0.0));
+        assert_eq!(read(json!([{"sum":{"totalNeurons":27.125}}])), Some(27.125));
+        assert_eq!(read(json!([{"sum":{"totalNeurons":-1}}])), None);
+        assert_eq!(read(json!([{"sum":null}])), None);
+    }
 
     #[test]
     fn validates_embedding_shapes_and_utf8_bytes() {

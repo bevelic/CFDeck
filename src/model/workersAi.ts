@@ -7,6 +7,7 @@ export type Embedding = { dimensions: number; vector: number[] }
 export type Transcript = { text: string }
 
 export const workerAiApi = {
+  neurons: (id: string) => invoke<{ day: string; count: number | null }>('cf_ai_neurons', { id }),
   embed: (id: string, text: string) => invoke<Embedding>('cf_ai_embed', { id, text }),
   transcribe: async (id: string, audio: File) => invoke<Transcript>('cf_ai_transcribe', await audio.arrayBuffer(), {
     headers: { 'x-cfdeck-profile': id },

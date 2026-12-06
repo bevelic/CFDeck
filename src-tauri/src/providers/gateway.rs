@@ -1,4 +1,3 @@
-use chrono::{SecondsFormat, Utc};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -8,7 +7,7 @@ use crate::core::{
     transport::{self, Page},
 };
 
-use super::cloudflare::Cloudflare;
+use super::{cloudflare::Cloudflare, graphql::utc_window};
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all(serialize = "camelCase"))]
@@ -108,23 +107,8 @@ struct ElementProperties {
 
 const PAGE_SIZE: u32 = 25;
 const LOG_PAGE_SIZE: u32 = 20;
-const TODAY_QUERY: &str = "query ($account: string!, $gateway: string!, $from: Time!, $to: Time!) { viewer { accounts(filter: { accountTag: $account }) { requests: aiGatewayRequestsAdaptiveGroups(limit: 1, filter: { gateway: $gateway, datetime_geq: $from, datetime_leq: $to }) { count } } } }";
-
-#[derive(Deserialize)]
-struct AnalyticsEnvelope {
-    data: Option<AnalyticsData>,
-    errors: Option<Vec<serde::de::IgnoredAny>>,
-}
-
-#[derive(Deserialize)]
-struct AnalyticsData {
-    viewer: AnalyticsViewer,
-}
-
-#[derive(Deserialize)]
-struct AnalyticsViewer {
-    accounts: Vec<AnalyticsAccount>,
-}
+// 只读当日总量，不读取提示词、响应或用户维度。cachedRequests 是网关响应缓存。
+const TODAY_QUERY: &str = "query ($account: string!, $gateway: string!, $from: Time!, $to: Time!) { viewer { accounts(filter: { accountTag: $account }) { requests: aiGatewayRequestsAdaptiveGroups(limit: 1, filter: { gateway: $gateway, datetime_geq: $from, datetime_leq: $to }) { count sum { cachedRequests totalTokens } } } } }";
 
 #[derive(Deserialize)]
 struct AnalyticsAccount {
@@ -134,22 +118,41 @@ struct AnalyticsAccount {
 #[derive(Deserialize)]
 struct RequestCount {
     count: u64,
+    sum: Option<RequestSum>,
 }
 
-fn parse_analytics(response: AnalyticsEnvelope) -> Result<Option<u64>> {
-    if response.errors.is_some_and(|errors| !errors.is_empty()) {
-        return Err(AppError::new(
-            "analytics",
-            "Gateway analytics are unavailable. Check Account Analytics Read access.",
-        ));
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RequestSum {
+    cached_requests: Option<u64>,
+    total_tokens: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Analytics {
+    requests: u64,
+    hit_rate: Option<f64>,
+    tokens: Option<u64>,
+}
+
+fn parse_analytics(account: AnalyticsAccount) -> Result<Option<Analytics>> {
+    match account.requests.as_slice() {
+        [] => Ok(None),
+        [group] => {
+            let sum = group.sum.as_ref();
+            let hit_rate = sum
+                .and_then(|sum| sum.cached_requests)
+                .filter(|cached| group.count > 0 && *cached <= group.count)
+                .map(|cached| cached as f64 / group.count as f64);
+            Ok(Some(Analytics {
+                requests: group.count,
+                hit_rate,
+                tokens: sum.and_then(|sum| sum.total_tokens),
+            }))
+        }
+        _ => Err(unexpected()),
     }
-    let Some(account) = response
-        .data
-        .and_then(|data| data.viewer.accounts.into_iter().next())
-    else {
-        return Err(unexpected());
-    };
-    Ok(account.requests.first().map(|group| group.count))
 }
 
 fn unexpected() -> AppError {
@@ -174,14 +177,6 @@ fn gateway_name(value: &str) -> Result<()> {
     }
 }
 
-fn utc_window() -> (String, String) {
-    let now = Utc::now();
-    (
-        format!("{}T00:00:00Z", now.format("%Y-%m-%d")),
-        now.to_rfc3339_opts(SecondsFormat::Millis, true),
-    )
-}
-
 impl Cloudflare<'_> {
     pub async fn gateways(&self, page: u32) -> Result<Page<Gateway>> {
         let request = self.request(
@@ -192,16 +187,16 @@ impl Cloudflare<'_> {
             .await
     }
 
-    pub async fn gateway_requests(&self, gateway: &str) -> Result<Option<u64>> {
+    pub async fn gateway_analytics(&self, gateway: &str) -> Result<Option<Analytics>> {
         gateway_name(gateway)?;
         let (from, to) = utc_window();
-        let response: AnalyticsEnvelope = transport::json(
-            self.request(Method::POST, &["graphql"])?.json(&json!({
-                "query": TODAY_QUERY, "variables": { "account": self.account_id(), "gateway": gateway, "from": from, "to": to }
-            })),
+        parse_analytics(
+            self.account_graph(
+                TODAY_QUERY,
+                json!({ "account": self.account_id(), "gateway": gateway, "from": from, "to": to }),
+            )
+            .await?,
         )
-        .await?;
-        parse_analytics(response)
     }
 
     pub async fn gateway_logs(&self, gateway: &str, page: u32) -> Result<Logs> {
@@ -309,17 +304,23 @@ mod tests {
     }
 
     #[test]
-    fn graph_analytics_does_not_treat_missing_or_partial_data_as_zero() {
-        let payload = |requests| json!({"data":{"viewer":{"accounts":[{"requests":requests}]}}});
-        let decode = |body| serde_json::from_value(body).unwrap();
-        assert_eq!(parse_analytics(decode(payload(json!([])))).unwrap(), None);
-        assert_eq!(
-            parse_analytics(decode(payload(json!([{"count":0}])))).unwrap(),
-            Some(0)
-        );
-        assert!(
-            parse_analytics(decode(json!({"errors":[{"message":"credential text"}]}))).is_err()
-        );
+    fn graph_analytics_requires_actual_measurements() {
+        let totals = |requests| {
+            parse_analytics(serde_json::from_value(json!({"requests": requests})).unwrap()).unwrap()
+        };
+        assert!(totals(json!([])).is_none());
+        let empty =
+            totals(json!([{"count":0,"sum":{"cachedRequests":0,"totalTokens":0}}])).unwrap();
+        assert_eq!(empty.requests, 0);
+        assert_eq!(empty.hit_rate, None);
+        assert_eq!(empty.tokens, Some(0));
+        let partial = totals(json!([{"count":2,"sum":{"cachedRequests":3}}])).unwrap();
+        assert_eq!(partial.hit_rate, None);
+        assert_eq!(partial.tokens, None);
+        let included =
+            totals(json!([{"count":4,"sum":{"cachedRequests":3,"totalTokens":41}}])).unwrap();
+        assert_eq!(included.hit_rate, Some(0.75));
+        assert_eq!(included.tokens, Some(41));
         assert!(gateway_name("edge_ai-v2").is_ok());
         assert!(gateway_name("other/../../graphql").is_err());
     }

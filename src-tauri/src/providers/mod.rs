@@ -4,6 +4,7 @@ pub mod deployments;
 pub mod domain_search;
 pub mod email_routing;
 pub mod gateway;
+mod graphql;
 pub mod pangolin;
 mod probes;
 pub mod r2;

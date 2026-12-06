@@ -47,13 +47,13 @@ function GatewayDetail({ gateway, profileId }: { gateway: Gateway; profileId?: s
   const [logPage, setLogPage] = useState(1)
   const [routePage, setRoutePage] = useState(1)
   const gatewayId = gateway.id
-  const loadRequests = useCallback(() => gatewayApi.requests(profileId ?? '', gatewayId), [profileId, gatewayId])
+  const loadAnalytics = useCallback(() => gatewayApi.analytics(profileId ?? '', gatewayId), [profileId, gatewayId])
   const loadLogs = useCallback(() => gatewayApi.logs(profileId ?? '', gatewayId, logPage), [profileId, gatewayId, logPage])
   const loadRoutes = useCallback(() => gatewayApi.routes(profileId ?? '', gatewayId, routePage), [profileId, gatewayId, routePage])
-  const requests = useProviderQuery(profileId ? loadRequests : undefined)
+  const analytics = useProviderQuery(profileId ? loadAnalytics : undefined)
   const logs = useProviderQuery(profileId ? loadLogs : undefined)
   const routes = useProviderQuery(profileId ? loadRoutes : undefined)
-  const requestCount = profileId ? requests.data : gatewayId === 'harbor-ai' ? 3181 : null
+  const totals = profileId ? analytics.data : gatewayId === 'harbor-ai' ? { requests: 3181, hitRate: .459, tokens: 472801 } : null
   const logData = profileId ? logs.data : gatewayId === 'harbor-ai' ? sampleGatewayLogs : { items: [], totalPages: 1, truncated: false }
   const routeData = profileId ? routes.data : gatewayId === 'harbor-ai' ? sampleGatewayRoutes : { items: [], totalPages: 1 }
   const number = new Intl.NumberFormat(language)
@@ -63,11 +63,17 @@ function GatewayDetail({ gateway, profileId }: { gateway: Gateway; profileId?: s
   return <>
     <div className="record">
       <span className="record-name"><strong>{t('Requests today · UTC')}</strong><small>{t('Cloudflare GraphQL · sampled analytics')}</small></span>
-      {requestCount === undefined ? <span className="muted" aria-busy="true">…</span>
-        : typeof requestCount === 'string' ? <small role="status">{t(requestCount)}</small>
-        : <strong className="mono">{requestCount === null ? '—' : number.format(requestCount)}</strong>}
-      {profileId && <Button onClick={requests.refresh} aria-label={t('Refresh request count')}><RefreshCw size={14}/></Button>}
+      {totals === undefined ? <span className="muted" aria-busy="true">…</span>
+        : typeof totals === 'string' ? <small role="status">{t(totals)}</small>
+        : <strong className="mono">{totals === null ? '—' : number.format(totals.requests)}</strong>}
+      {profileId && <Button onClick={analytics.refresh} aria-label={t('Refresh gateway analytics')}><RefreshCw size={14}/></Button>}
     </div>
+    {totals && typeof totals === 'object' && <div className="record">
+      <span className="record-name"><strong>{t('Gateway cache hit')} · {totals.hitRate === null ? '—' : percent.format(totals.hitRate)}</strong>
+        <small>{t('Today UTC · Cloudflare analytics may lag')}</small>
+      </span>
+      <span className="record-name"><strong>{t('Tokens today · UTC')} · {totals.tokens === null ? '—' : number.format(totals.tokens)}</strong></span>
+    </div>}
     <div className="record">
       <span className="record-name"><strong>{t('Gateway rate limit')}</strong><small>{t(gateway.collectLogs === true ? 'Default log collection enabled' : gateway.collectLogs === false ? 'Default log collection disabled' : 'Log collection not reported')}</small></span>
       <span className="mono">{gateway.rateLimitingLimit && gateway.rateLimitingInterval
@@ -113,7 +119,7 @@ function GatewayDetail({ gateway, profileId }: { gateway: Gateway; profileId?: s
   function LogSummary({ logs }: { logs: Parameters<typeof summarizeGatewayLogs>[0] }) {
     const sample = summarizeGatewayLogs(logs)
     return <div className="record">
-      <span className="record-name"><strong>{t('Gateway cache hit')} · {sample.hitRate === null ? '—' : percent.format(sample.hitRate)}</strong>
+      <span className="record-name"><strong>{t('Sample cache hit')} · {sample.hitRate === null ? '—' : percent.format(sample.hitRate)}</strong>
         <small>{t('{included} of {total} rows report cache state', { included: sample.cacheCoverage, total: logs.length })}</small></span>
       <span className="record-name"><strong>{t('Sample tokens')} · {sample.tokens === null ? '—' : number.format(sample.tokens)}</strong>
         <small>{t('{included} of {total} rows report both token counts', { included: sample.tokenCoverage, total: logs.length })}</small></span>
