@@ -29,3 +29,5 @@ In Live mode, the Domains view uses the selected profile and pages through zones
 ## When a panel has no data
 
 “No resources,” “permission denied,” “last observed,” and “unavailable” are distinct states. Check the profile, service URL, scope and date range before changing credentials. A disabled Pangolin API or unsupported metrics dataset should leave other providers usable. An account ID and email cannot authenticate a Cloudflare API Token request. Delete or rotate a compromised key at its provider; removing a local profile alone cannot revoke it.
+
+Use **Tools → Email Routing** to select a zone and a verified forwarding address. Review the generated alias before saving. Catch-all can drop or forward unmatched mail; Worker-managed rules stay visible and must be changed in Cloudflare. CFDeck does not enable Email Routing or change MX records.

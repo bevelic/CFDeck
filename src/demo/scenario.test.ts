@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { demoChange } from '../model/dns'
-import { freshDemo, fuzzy, localAlias, zones } from './scenario'
+import { changeDemoMail, demoMailData, newAlias } from '../model/emailRouting'
+import { freshDemo, fuzzy, zones } from './scenario'
 
 describe('demo isolation', () => {
   it('resets a mutated record and does not proxy TXT records', () => {
@@ -23,8 +24,14 @@ describe('demo isolation', () => {
     expect(() => demoChange(demo.records, zones[0], { operation: 'create', record: {...mx, name: 'elsewhere.test'} })).toThrow()
   })
 
-  it('normalizes a user label for a local demo alias', () => {
-    expect(localAlias('harbor.example', ' Shop! ', () => 0)).toBe('shop.00000@harbor.example')
+  it('adds a generated alias only to the selected zone and preserves demo Worker routing', () => {
+    const alias = newAlias('harbor.example', ' Shop! ')
+    expect(alias).toMatch(/^shop\.[a-f0-9]{10}@harbor\.example$/)
+    const demo = changeDemoMail({}, 'harbor', {operation:'createAlias',alias,destinationId:'demo-recipient'})
+    expect(demo.harbor.rules).toHaveLength(2)
+    expect(demo.harbor.rules[0].matchers[0].value).toBe(alias)
+    expect(demo.harbor.rules[1].actions[0].type).toBe('worker')
+    expect(demoMailData(demo,'static').rules).toEqual({Ok:{items:[],totalPages:1}})
   })
   it('matches a compact query without treating regex punctuation as syntax', () => {
     expect(fuzzy('hrbr', 'harbor.example')).toBe(true)

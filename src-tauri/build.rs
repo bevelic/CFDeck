@@ -19,6 +19,8 @@ fn main() {
         "cf_redirect_rules",
         "cf_redirect_change",
         "cf_redirect_status",
+        "cf_email_routing",
+        "cf_email_change",
         "native_locale",
         "r2_objects",
         "r2_put",

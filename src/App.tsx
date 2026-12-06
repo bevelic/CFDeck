@@ -4,12 +4,14 @@ import { isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import {
   Activity, ArrowDownToLine, ArrowRight, Box, Cable, ChevronRight, CircleHelp, Cloud, Command,
-  Globe2, LayoutGrid, Mail, Plus, RotateCcw, Search, Settings2, Sparkles, X,
+  Globe2, LayoutGrid, RotateCcw, Search, Settings2, Sparkles, X,
 } from 'lucide-react'
 import { LiveWorkspace } from './features/settings/LiveWorkspace'
 import { Button } from './components/ui/button'
 import { LanguageSelector, useLanguage } from './components/Language'
-import { freshDemo, fuzzy, localAlias, zones } from './demo/scenario'
+import { freshDemo, fuzzy, zones } from './demo/scenario'
+import { EmailRouting } from './features/tools/EmailRouting'
+import type { DemoMail } from './model/emailRouting'
 import { DnsPanel } from './features/domains/DnsPanel'
 import { DomainSsl, RegistrarPanel } from './features/domains/DomainAssets'
 import { RedirectPanel } from './features/domains/RedirectPanel'
@@ -48,7 +50,7 @@ function App() {
   const [domainView, setDomainView] = useState<'dns' | 'ssl' | 'registrar' | 'redirects'>('dns')
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [aliasPrefix, setAliasPrefix] = useState('shop')
+  const [demoMail, setDemoMail] = useState<DemoMail>({})
   const [notice, setNotice] = useState<{ key: string; values?: Record<string, number> }>()
   const [toastId, setToastId] = useState(0)
   function notify(key: string, values?: Record<string, number>) { setNotice({ key, values }); setToastId(count => count + 1) }
@@ -145,7 +147,7 @@ function App() {
           <div className="actions">
             <Button variant="default" onClick={() => { setMode('demo'); navigate('overview') }}>{t('Open Demo')}</Button>
             <Button onClick={() => { setMode('live'); navigate('settings') }}>{t('Open Live')}</Button>
-            <Button onClick={() => { setDemo(freshDemo()); setRedirectDemo(freshRedirectDemo()); notify('Demo workspace reset') }}><RotateCcw size={15}/>{t('Reset Demo')}</Button>
+            <Button onClick={() => { setDemo(freshDemo()); setRedirectDemo(freshRedirectDemo()); setDemoMail({}); notify('Demo workspace reset') }}><RotateCcw size={15}/>{t('Reset Demo')}</Button>
           </div>
         </Panel> : page === 'overview' ? <>
           <div className="metrics">{metrics.map(({ name, value, unit, note, icon: Icon, page }) => <button className="metric" key={name} onClick={() => navigate(page)}>
@@ -180,9 +182,7 @@ function App() {
             <label className="file-drop" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); addDemoFiles(event.dataTransfer.files) }}><ArrowDownToLine size={18}/> {t('Drop files or select files')}<input type="file" multiple onChange={event => { addDemoFiles(event.target.files); event.target.value = '' }}/></label>
             {demo.objects.map(object => <div className="record" key={object.name}><span className="record-name"><strong>{object.name}</strong><small>{object.bytes.toLocaleString(language)} {t('bytes')}</small></span><Button onClick={() => void copy(`https://cdn.harbor.example/${encodeURIComponent(object.name)}`)}>{t('Copy sample link')}</Button><Button variant="danger" onClick={() => setDemo(state => ({...state, objects: state.objects.filter(item => item.name !== object.name)}))}>{t('Remove')}</Button></div>)}
           </Panel>
-          <Panel title={t('Forwarding aliases')}><form className="actions" onSubmit={event => { event.preventDefault(); const value = localAlias('harbor.example', aliasPrefix); setDemo(state => ({ ...state, aliases: [...state.aliases, value] })); notify('Demo alias created') }}><label className="sr-only" htmlFor="alias-prefix">{t('Alias prefix')}</label><input id="alias-prefix" value={aliasPrefix} maxLength={24} onChange={event => setAliasPrefix(event.target.value)}/><Button type="submit" variant="default"><Plus size={16}/>{t('Generate alias')}</Button></form>
-            {demo.aliases.map(alias => <div className="record" key={alias}><Mail size={16}/><strong className="record-name">{alias}</strong><Button onClick={() => void copy(alias)}>{t('Copy')}</Button></div>)}
-          </Panel>
+          <EmailRouting demo={demoMail} onDemoChange={setDemoMail}/>
         </div> : <div className="stack">
           <Panel title={t('Deployments')} label={t('SYNTHETIC')}><div className="record"><span className="status-dot"/><span className="record-name"><strong>harbor-web</strong><small>{t('Pages · production · deployed')}</small></span><span className="tag">{t('Success')}</span></div></Panel>
           <Panel title={t('Gateway requests')} label={t('TODAY / UTC')}><div className="record"><Sparkles size={17}/><span className="record-name"><strong>example-gateway</strong><small>{t('84,200 tokens · 72.4% cached · sample aggregates')}</small></span></div></Panel>

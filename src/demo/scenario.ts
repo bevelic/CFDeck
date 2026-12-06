@@ -14,15 +14,8 @@ export const exampleRecords: DnsRecord[] = [
   { id: 'dns-5', type: 'MX', name: 'pinhole.example', content: 'mail.pinhole.example', ttl: 3600, proxied: false, proxiable: false, priority: 10 },
 ]
 
-export function localAlias(domain: string, prefix: string, random = Math.random): string {
-  const cleaned = prefix.toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 24) || 'alias'
-  const suffix = Math.floor(random() * 36 ** 5).toString(36).padStart(5, '0')
-  return `${cleaned}.${suffix}@${domain}`
-}
-
 export type DemoState = {
   records: DnsRow[]
-  aliases: string[]
   objects: { name: string; bytes: number }[]
   approved: boolean
 }
@@ -30,7 +23,6 @@ export type DemoState = {
 export function freshDemo(): DemoState {
   return {
     records: exampleRecords.map(record => ({ ...record })),
-    aliases: [],
     objects: [{ name: 'wallpaper.webp', bytes: 842122 }, { name: 'release-notes.txt', bytes: 4341 }],
     approved: false,
   }

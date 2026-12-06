@@ -162,6 +162,21 @@ const zh: Record<string, string> = {
   'Loading objects…': '正在加载对象…', 'Open folder': '打开文件夹', 'Copy link': '复制链接', 'Copy Markdown': '复制 Markdown',
   'No objects in this folder.': '此目录没有对象。', 'Upload completed.': '上传已完成。', 'Object deleted.': '对象已删除。',
   'R2 requires a bucket-level S3 check.': 'R2 需要针对存储桶验证 S3 访问。',
+  'Email Routing': '邮件路由', 'Loading email rules…': '正在加载邮件规则…', 'No zones returned.': '未返回域名。',
+  'Catch-all': '全收规则', 'Edit catch-all': '编辑全收规则', 'Enable catch-all': '启用全收规则',
+  'Verified forwarding address': '已验证的转发地址', 'Choose a verified forwarding address.': '请选择已验证的转发地址。',
+  'Verify a destination in Cloudflare to forward mail.': '请先在 Cloudflare 验证转发目的地址。',
+  'Generate an alias in the selected zone.': '请在当前域名下生成别名。',
+  'Enable Email Routing in Cloudflare before editing rules.': '请先在 Cloudflare 启用邮件路由，再编辑规则。',
+  'Manage this catch-all rule in Cloudflare.': '请在 Cloudflare 管理这条全收规则。',
+  'Cloudflare did not confirm the change. Check the rules before trying again.': 'Cloudflare 未确认变更，请先核对规则再重试。',
+  'Forward {alias} to {destination}?': '将发往 {alias} 的邮件转发到 {destination}？',
+  'Change catch-all to {action} ({state})?': '将全收规则改为 {action}（{state}）？',
+  'Action': '动作', 'Drop': '丢弃', 'Forward': '转发', 'Confirm': '确认', 'Review change': '核对变更', 'Catch-all updated.': '全收规则已更新。',
+  'Email Worker': 'Email Worker', 'Unknown action': '未知动作', 'Forwarding and Worker rules': '转发与 Worker 规则',
+  'An Email Worker rule shows routing configuration only.': 'Email Worker 规则仅表示路由配置，不代表 Worker 运行状态。',
+  'No email rules returned.': '未返回邮件规则。',
+  'ready': '就绪', 'unconfigured': '未配置', 'misconfigured': '配置异常', 'misconfigured/locked': '配置异常且已锁定',
 }
 
 export function translate(language: Language, key: string, values?: Record<string, string | number>) {

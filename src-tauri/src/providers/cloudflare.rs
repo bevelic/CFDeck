@@ -19,7 +19,7 @@ pub struct Zone {
 
 #[derive(Deserialize)]
 pub(super) struct OwnedZone {
-    name: String,
+    pub(super) name: String,
     account: Account,
 }
 

@@ -80,6 +80,33 @@ pub async fn profile_probe(vault: State<'_, Vault>, id: String) -> Result<Vec<Pr
 }
 
 #[tauri::command]
+pub async fn cf_email_routing(
+    vault: State<'_, Vault>,
+    id: String,
+    zone: String,
+    rules_page: u32,
+    addresses_page: u32,
+) -> Result<crate::providers::email_routing::View> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .email_routing(&zone, rules_page, addresses_page)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_email_change(
+    vault: State<'_, Vault>,
+    id: String,
+    zone: String,
+    change: crate::providers::email_routing::Change,
+) -> Result<crate::providers::email_routing::Rule> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .email_change(&zone, change)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_zones(
     vault: State<'_, Vault>,
     id: String,
