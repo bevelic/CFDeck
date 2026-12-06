@@ -14,6 +14,11 @@ fn main() {
         "cf_dns_change",
         "cf_ssl",
         "cf_registrations",
+        "cf_redirect_lists",
+        "cf_redirect_items",
+        "cf_redirect_rules",
+        "cf_redirect_change",
+        "cf_redirect_status",
         "native_locale",
     ];
     tauri_build::try_build(

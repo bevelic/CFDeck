@@ -140,3 +140,57 @@ pub async fn cf_registrations(
     let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
     crate::providers::certificates::registrations(&client, cursor.as_deref()).await
 }
+
+#[tauri::command]
+pub async fn cf_redirect_lists(
+    vault: State<'_, Vault>,
+    id: String,
+) -> Result<Vec<crate::providers::redirects::RedirectList>> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    crate::providers::redirects::lists(&client).await
+}
+
+#[tauri::command]
+pub async fn cf_redirect_items(
+    vault: State<'_, Vault>,
+    id: String,
+    list: String,
+    cursor: Option<String>,
+) -> Result<crate::core::transport::CursorPage<crate::providers::redirects::RedirectItem>> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    crate::providers::redirects::items(&client, &list, cursor.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn cf_redirect_rules(
+    vault: State<'_, Vault>,
+    id: String,
+) -> Result<crate::providers::redirects::RedirectRuleset> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    crate::providers::redirects::rules(&client).await
+}
+
+#[tauri::command]
+pub async fn cf_redirect_change(
+    vault: State<'_, Vault>,
+    id: String,
+    change: crate::providers::redirects::Change,
+) -> Result<crate::providers::redirects::ChangeResult> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    crate::providers::redirects::change(&client, change).await
+}
+
+#[tauri::command]
+pub async fn cf_redirect_status(
+    vault: State<'_, Vault>,
+    id: String,
+    operation: String,
+) -> Result<crate::providers::redirects::Operation> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    crate::providers::redirects::operation(&client, &operation).await
+}

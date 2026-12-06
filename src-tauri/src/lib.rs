@@ -39,6 +39,11 @@ pub fn run() {
             commands::cf_dns_change,
             commands::cf_ssl,
             commands::cf_registrations,
+            commands::cf_redirect_lists,
+            commands::cf_redirect_items,
+            commands::cf_redirect_rules,
+            commands::cf_redirect_change,
+            commands::cf_redirect_status,
             native::native_locale,
         ])
         .run(tauri::generate_context!())

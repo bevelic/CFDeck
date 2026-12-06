@@ -12,6 +12,8 @@ import { LanguageSelector, useLanguage } from './components/Language'
 import { freshDemo, fuzzy, localAlias, zones } from './demo/scenario'
 import { DnsPanel } from './features/domains/DnsPanel'
 import { DomainSsl, RegistrarPanel } from './features/domains/DomainAssets'
+import { RedirectPanel } from './features/domains/RedirectPanel'
+import { freshRedirectDemo } from './model/redirects'
 import { demoChange } from './model/dns'
 import type { Mode, Page } from './model/types'
 
@@ -41,8 +43,9 @@ function App() {
   const [page, setPage] = useState<Page>('overview')
   const [mode, setMode] = useState<Mode>('demo')
   const [demo, setDemo] = useState(freshDemo)
+  const [redirectDemo, setRedirectDemo] = useState(freshRedirectDemo)
   const [zone, setZone] = useState(zones[0].id)
-  const [domainView, setDomainView] = useState<'dns' | 'ssl' | 'registrar'>('dns')
+  const [domainView, setDomainView] = useState<'dns' | 'ssl' | 'registrar' | 'redirects'>('dns')
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [aliasPrefix, setAliasPrefix] = useState('shop')
@@ -142,7 +145,7 @@ function App() {
           <div className="actions">
             <Button variant="default" onClick={() => { setMode('demo'); navigate('overview') }}>{t('Open Demo')}</Button>
             <Button onClick={() => { setMode('live'); navigate('settings') }}>{t('Open Live')}</Button>
-            <Button onClick={() => { setDemo(freshDemo()); notify('Demo workspace reset') }}><RotateCcw size={15}/>{t('Reset Demo')}</Button>
+            <Button onClick={() => { setDemo(freshDemo()); setRedirectDemo(freshRedirectDemo()); notify('Demo workspace reset') }}><RotateCcw size={15}/>{t('Reset Demo')}</Button>
           </div>
         </Panel> : page === 'overview' ? <>
           <div className="metrics">{metrics.map(({ name, value, unit, note, icon: Icon, page }) => <button className="metric" key={name} onClick={() => navigate(page)}>
@@ -156,14 +159,16 @@ function App() {
             <Button onClick={() => setDomainView('dns')} aria-pressed={domainView === 'dns'}>{t('DNS records')}</Button>
             <Button onClick={() => setDomainView('ssl')} aria-pressed={domainView === 'ssl'}>{t('SSL certificates')}</Button>
             <Button onClick={() => setDomainView('registrar')} aria-pressed={domainView === 'registrar'}>Registrar</Button>
+            <Button onClick={() => setDomainView('redirects')} aria-pressed={domainView === 'redirects'}>{t('Bulk Redirects')}</Button>
           </nav>
-          {domainView !== 'registrar' && <Panel title={t('Zone')} label={t('SYNTHETIC')}><div className="field"><label className="sr-only" htmlFor="zone">{t('Zone')}</label><select id="zone" value={zone} onChange={event => setZone(event.target.value)}>{zones.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div></Panel>}
+          {(domainView === 'dns' || domainView === 'ssl') && <Panel title={t('Zone')} label={t('SYNTHETIC')}><div className="field"><label className="sr-only" htmlFor="zone">{t('Zone')}</label><select id="zone" value={zone} onChange={event => setZone(event.target.value)}>{zones.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div></Panel>}
           {domainView === 'dns' && <DnsPanel key={currentZone.id} zone={currentZone} rows={records} demo change={async change => {
             const updated = demoChange(demo.records, currentZone, change)
             setDemo(state => ({...state, records:updated}))
           }}/> }
           {domainView === 'ssl' && <DomainSsl key={currentZone.id} zone={currentZone}/>}
           {domainView === 'registrar' && <RegistrarPanel/>}
+          {domainView === 'redirects' && <RedirectPanel demo={redirectDemo} onDemoChange={setRedirectDemo}/>}
         </div> : page === 'network' ? <div className="stack">
           <Panel title={t('Tailnet devices')} label={t('SYNTHETIC')}>
             <div className="record"><span className="status-dot"/><span className="record-name"><strong>workstation</strong><small>192.0.2.17 · {t('control connected')}</small></span><Button onClick={() => void copy('192.0.2.17')}>{t('Copy IP')}</Button></div>

@@ -24,7 +24,7 @@ Compare hashes locally with `shasum -a 256 FILE` on macOS or `Get-FileHash FILE 
 4. To use live DNS, unlock or create the local vault, then add a Cloudflare credential with the account ID and read scopes from the [permissions guide](token-permissions.md). Check the account, resource scope, source and observation time before enabling writes.
 5. Once real uploads are available, select the intended bucket and domain. A private bucket does not acquire a public URL by uploading a file. Preview the destination before sending mail or modifying a catch-all.
 
-In Live mode, the Domains view uses the selected profile and pages through zones and records. The filters search the loaded page. Enable writes for that credential to add or edit A, AAAA, CNAME, TXT, and MX records. Review the record name and target before applying a change.
+In Live mode, the Domains view uses the selected profile and pages through zones and records. The filters search the loaded page. Enable writes for that credential to add or edit A, AAAA, CNAME, TXT, and MX records. Review the record name and target before applying a change. For Bulk Redirects, creating a list does not route traffic. CFDeck shows existing rule bindings, and reports item edits as complete only when Cloudflare confirms the queued operation. Create or change the rule binding in the Cloudflare dashboard.
 
 ## When a panel has no data
 

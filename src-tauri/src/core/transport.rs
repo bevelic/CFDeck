@@ -152,6 +152,12 @@ struct CloudflareEnvelope {
 struct ResultInfo {
     total_pages: Option<u32>,
     cursor: Option<String>,
+    cursors: Option<Cursors>,
+}
+
+#[derive(Deserialize)]
+struct Cursors {
+    after: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -203,7 +209,10 @@ pub async fn cloudflare_cursor<T: DeserializeOwned>(
         items: envelope.parse()?,
         cursor: envelope
             .result_info
-            .and_then(|info| info.cursor)
+            .and_then(|info| {
+                info.cursor
+                    .or_else(|| info.cursors.and_then(|cursors| cursors.after))
+            })
             .filter(|item| !item.is_empty()),
     })
 }
