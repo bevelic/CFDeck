@@ -118,6 +118,55 @@ pub async fn tailnet_exit(
 }
 
 #[tauri::command]
+pub async fn cf_tunnels(
+    vault: State<'_, Vault>,
+    id: String,
+    page: u32,
+) -> Result<crate::core::transport::Page<Vec<crate::providers::zero_trust::Tunnel>>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnels(page)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_tunnel_detail(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+) -> Result<crate::providers::zero_trust::TunnelDetail> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_detail(&tunnel)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_access_apps(
+    vault: State<'_, Vault>,
+    id: String,
+    page: u32,
+) -> Result<crate::core::transport::Page<Vec<crate::providers::zero_trust::AccessApp>>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .access_apps(page)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_access_policies(
+    vault: State<'_, Vault>,
+    id: String,
+    app: String,
+    page: u32,
+) -> Result<crate::core::transport::Page<Vec<crate::providers::zero_trust::Policy>>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .access_policies(&app, page)
+        .await
+}
+
+#[tauri::command]
 pub async fn resend_observe(
     vault: State<'_, Vault>,
     id: String,

@@ -220,6 +220,20 @@ const zh: Record<string, string> = {
   'The provider returned a different device.': '服务商返回了另一台设备。',
   'This device is not advertising an exit route.': '该设备未通告出口路由。',
   'The provider did not confirm the exit route change. Refresh the device before retrying.': '服务商未确认出口路由变更，请刷新设备后再重试。',
+  'Tunnel health comes from Cloudflare. A healthy tunnel does not guarantee that its upstream service is reachable.': '隧道状态来自 Cloudflare。隧道健康不代表上游服务可达。',
+  'Tunnel details': '隧道详情', 'Loading Cloudflare tunnels…': '正在加载 Cloudflare 隧道…', 'No tunnels returned.': '未返回隧道。',
+  'Local configuration': '本地配置', 'Managed by Cloudflare': '由 Cloudflare 管理', 'Unknown source': '配置来源未知',
+  'healthy': '健康', 'degraded': '降级', 'down': '已断开', 'inactive': '未运行', 'Connectors': '连接器',
+  'Loading tunnel details…': '正在加载隧道详情…', 'Refresh details': '刷新详情',
+  'Reconnecting': '正在重连', 'Connected': '已连接', 'No edge connections': '没有边缘连接', 'No connectors returned.': '未返回连接器。',
+  'Public hostname mappings': '公开主机名映射', 'No public hostname mappings returned.': '未返回公开主机名映射。',
+  'This tunnel manages ingress locally. Check the cloudflared YAML on the origin.': '此隧道在本地管理入口。请查看源站的 cloudflared YAML。',
+  'Cloudflare did not report the tunnel ingress configuration.': 'Cloudflare 未返回隧道入口配置。',
+  'Invalid Zero Trust resource identifier.': 'Zero Trust 资源标识无效。',
+  'Policy decisions show configuration. CFDeck does not test sign-in or effective access.': '策略显示当前配置。CFDeck 不测试登录或实际访问权限。',
+  'Loading Access apps…': '正在加载 Access 应用…', 'No Access apps returned.': '未返回 Access 应用。',
+  'View policies': '查看策略', 'Loading Access policies…': '正在加载 Access 策略…', 'No Access policies returned.': '未返回 Access 策略。',
+  'Precedence: {order}': '优先级：{order}', 'allow': '允许', 'deny': '拒绝', 'non_identity': '服务认证', 'bypass': '绕过',
 }
 
 export function translate(language: Language, key: string, values?: Record<string, string | number>) {

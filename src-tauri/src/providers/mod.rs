@@ -6,5 +6,6 @@ pub mod r2;
 pub mod redirects;
 pub mod resend;
 pub mod tailnet;
+pub mod zero_trust;
 
 pub use probes::{ProbeResult, probe_all};

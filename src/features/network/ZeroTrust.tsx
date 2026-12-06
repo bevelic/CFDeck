@@ -1,0 +1,138 @@
+import { useCallback, useState } from 'react'
+import { Cable, RotateCcw, ShieldCheck } from 'lucide-react'
+import { useLanguage } from '../../components/Language'
+import { Button } from '../../components/ui/button'
+import type { Profile } from '../../model/live'
+import { sampleApps, samplePolicies, sampleTunnel, sampleTunnels, trustApi, type Tunnel } from '../../model/zeroTrust'
+import { useNetworkQuery } from './useNetworkQuery'
+
+export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()=>void}) {
+  const {t} = useLanguage()
+  const id = profile?.id
+  if (profile && !profile.credentials.some(item => item.provider === 'cloudflare')) {
+    return <section className="panel stack"><h2>Cloudflare Zero Trust</h2>
+      <p>{t('Connect a Cloudflare credential in settings.')}</p><Button onClick={onSettings}>{t('Profile settings')}</Button>
+    </section>
+  }
+  return <div className="stack">
+    <Tunnels id={id}/>
+    <Access id={id}/>
+  </div>
+}
+
+export function NetworkPageButtons({page,total,count,onPage}: {page:number;total:number|null;count:number;onPage:(page:number)=>void}) {
+  const {t} = useLanguage()
+  const more = total == null ? count >= 50 : page < total
+  if (page===1 && !more) return null
+  return <div className="actions list-pages">
+    <Button disabled={page===1} onClick={() => onPage(page-1)}>{t('Previous')}</Button>
+    <span>{t('Page {page}',{page})}</span>
+    <Button disabled={!more} onClick={() => onPage(page+1)}>{t('Next')}</Button>
+  </div>
+}
+
+function Tunnels({id}: {id?:string}) {
+  const {t} = useLanguage()
+  const [page,setPage] = useState(1)
+  const [selected,setSelected] = useState('')
+  const load = useCallback(() => trustApi.tunnels(id!,page),[id,page])
+  const query = useNetworkQuery(id ? load : undefined)
+  const list = id ? query.data : sampleTunnels
+  return <section className="panel stack">
+    <div className="panel-head"><h2>Cloudflare Tunnel</h2>{!id && <span className="eyebrow">{t('SYNTHETIC')}</span>}
+      <Button onClick={query.refresh}><RotateCcw size={15}/>{t('Refresh')}</Button></div>
+    <p className="muted">{t('Tunnel health comes from Cloudflare. A healthy tunnel does not guarantee that its upstream service is reachable.')}</p>
+    {typeof list === 'string' ? <p className="notice" role="alert">{t(list)}</p>
+      : !list ? <p aria-busy="true">{t('Loading Cloudflare tunnels…')}</p>
+      : <>
+        {list.items.map(tunnel => <div key={tunnel.id}>
+          <div className="record"><Cable size={16}/><span className="record-name"><strong>{tunnel.name}</strong>
+            <small>{t(tunnel.configSrc === 'local' ? 'Local configuration' : tunnel.configSrc === 'cloudflare' ? 'Managed by Cloudflare' : 'Unknown source')}</small>
+          </span><span className="tag">{t(tunnel.status ?? 'Unknown')}</span>
+          <Button aria-expanded={selected===tunnel.id} onClick={() => setSelected(value => value===tunnel.id ? '' : tunnel.id)}>{t('Tunnel details')}</Button></div>
+          {selected===tunnel.id && <TunnelDetails id={id} tunnel={tunnel}/>}
+        </div>)}
+        {!list.items.length && <p>{t('No tunnels returned.')}</p>}
+        <NetworkPageButtons page={page} total={list.totalPages} count={list.items.length} onPage={next=>{setSelected('');setPage(next)}}/>
+      </>}
+  </section>
+}
+
+function TunnelDetails({id,tunnel}: {id?:string;tunnel:Tunnel}) {
+  const {t} = useLanguage()
+  const load = useCallback(() => trustApi.tunnel(id!,tunnel.id),[id,tunnel.id])
+  const query = useNetworkQuery(id ? load : undefined)
+  const detail = id ? query.data : sampleTunnel(tunnel.id)
+  return <div className="stack">
+    {!detail ? <p aria-busy="true">{t('Loading tunnel details…')}</p>
+      : typeof detail === 'string' ? <p role="alert">{t(detail)}</p>
+      : <>
+        <h3>{t('Connectors')}</h3>
+        {'Ok' in detail.connectors ? <>
+          {detail.connectors.Ok.map((connector,index) => <div className="record" key={connector.id ?? index}>
+            <span className="record-name"><strong>{connector.id ?? t('Unknown')}</strong>
+              <small>{connector.version ?? t('Unknown')}{connector.runAt && ` · ${connector.runAt}`}</small>
+            </span>
+            {connector.connections?.map((connection,i) => <span className="tag" key={connection.id ?? i}>
+              {connection.coloName ?? t('Unknown')} · {t(connection.isPendingReconnect === true ? 'Reconnecting' : connection.isPendingReconnect === false ? 'Connected' : 'Unknown')}
+            </span>)}
+            {!connector.connections?.length && <span className="tag">{t(connector.connections ? 'No edge connections' : 'Unknown')}</span>}
+          </div>)}
+          {!detail.connectors.Ok.length && <p>{t('No connectors returned.')}</p>}
+        </> : <p role="alert">{t(detail.connectors.Err.message)}</p>}
+        <h3>{t('Public hostname mappings')}</h3>
+        {'Ok' in detail.ingress ? <>
+          {detail.ingress.Ok.map((mapping,i) => <div className="record" key={i}><span className="record-name">
+            <strong>{mapping.hostname}</strong><small>{mapping.path || '/'} · {mapping.service ?? t('Unknown')}</small>
+          </span></div>)}
+          {!detail.ingress.Ok.length && <p>{t('No public hostname mappings returned.')}</p>}
+        </> : <p className="muted">{t(detail.ingress.Err.message)}</p>}
+      </>}
+    {id && <div className="actions"><Button disabled={!detail} onClick={query.refresh}>{t('Refresh details')}</Button></div>}
+  </div>
+}
+
+function Access({id}: {id?:string}) {
+  const {t} = useLanguage()
+  const [page,setPage] = useState(1)
+  const [selected,setSelected] = useState('')
+  const load = useCallback(() => trustApi.apps(id!,page),[id,page])
+  const query = useNetworkQuery(id ? load : undefined)
+  const list = id ? query.data : sampleApps
+  return <section className="panel stack">
+    <div className="panel-head"><h2>Cloudflare Access</h2>{!id && <span className="eyebrow">{t('SYNTHETIC')}</span>}
+      <Button onClick={query.refresh}><RotateCcw size={15}/>{t('Refresh')}</Button></div>
+    <p className="muted">{t('Policy decisions show configuration. CFDeck does not test sign-in or effective access.')}</p>
+    {typeof list === 'string' ? <p className="notice" role="alert">{t(list)}</p>
+      : !list ? <p aria-busy="true">{t('Loading Access apps…')}</p>
+      : <>
+        {list.items.map(app => <div key={app.id}>
+          <div className="record"><ShieldCheck size={16}/><span className="record-name"><strong>{app.name || app.id}</strong>
+            <small>{Array.from(new Set([...(app.selfHostedDomains ?? []),app.domain].filter(Boolean))).join(' · ') || t(app.type ?? 'Unknown')}</small>
+          </span><Button aria-expanded={selected===app.id} onClick={() => setSelected(value=>value===app.id ? '' : app.id)}>{t('View policies')}</Button></div>
+          {selected===app.id && <AccessPolicies id={id} app={app.id}/>}
+        </div>)}
+        {!list.items.length && <p>{t('No Access apps returned.')}</p>}
+        <NetworkPageButtons page={page} total={list.totalPages} count={list.items.length} onPage={next=>{setSelected('');setPage(next)}}/>
+      </>}
+  </section>
+}
+
+function AccessPolicies({id,app}: {id?:string;app:string}) {
+  const {t} = useLanguage()
+  const [page,setPage] = useState(1)
+  const load = useCallback(() => trustApi.policies(id!,app,page),[id,app,page])
+  const query = useNetworkQuery(id ? load : undefined)
+  const list = id ? query.data : samplePolicies
+  if (!list) return <p aria-busy="true">{t('Loading Access policies…')}</p>
+  if (typeof list === 'string') return <div className="notice" role="alert">{t(list)} <Button onClick={query.refresh}>{t('Retry')}</Button></div>
+  return <>
+    {list.items.map((policy,i) => <div className="record" key={policy.id ?? i}>
+      <span className="record-name"><strong>{policy.name ?? policy.id ?? t('Unknown')}</strong>
+        <small>{t('Precedence: {order}',{order:policy.precedence ?? t('Unknown')})}</small></span>
+      <span className="tag">{t(policy.decision ?? 'Unknown')}</span>
+    </div>)}
+    {!list.items.length && <p>{t('No Access policies returned.')}</p>}
+    <NetworkPageButtons page={page} total={list.totalPages} count={list.items.length} onPage={setPage}/>
+  </>
+}

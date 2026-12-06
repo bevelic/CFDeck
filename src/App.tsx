@@ -13,6 +13,7 @@ import { freshDemo, fuzzy, zones } from './demo/scenario'
 import { EmailRouting } from './features/tools/EmailRouting'
 import { Resend } from './features/tools/Resend'
 import { TailnetPanel } from './features/network/TailnetPanel'
+import { ZeroTrust } from './features/network/ZeroTrust'
 import type { DemoMail } from './model/emailRouting'
 import type { SentSummary } from './model/resend'
 import { DnsPanel } from './features/domains/DnsPanel'
@@ -177,7 +178,7 @@ function App() {
           {domainView === 'redirects' && <RedirectPanel demo={redirectDemo} onDemoChange={setRedirectDemo}/>}
         </div> : page === 'network' ? <div className="stack">
           <TailnetPanel demoApproved={demo.approved} onDemoChange={approved => setDemo(state => ({...state,approved}))}/>
-          <Panel title="Cloudflare Tunnel"><div className="record"><span className="status-dot"/><span className="record-name"><strong>harbor-origin</strong><small>{t('2 connected · 1 disconnected')}</small></span><span className="tag">{t('Degraded')}</span></div></Panel>
+          <ZeroTrust/>
         </div> : page === 'tools' ? <div className="stack">
           <Panel title={t('R2 objects')} label={t('SYNTHETIC')}>
             <label className="file-drop" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); addDemoFiles(event.dataTransfer.files) }}><ArrowDownToLine size={18}/> {t('Drop files or select files')}<input type="file" multiple onChange={event => { addDemoFiles(event.target.files); event.target.value = '' }}/></label>
