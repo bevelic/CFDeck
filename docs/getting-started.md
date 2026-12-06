@@ -1,19 +1,19 @@
 # Getting started
 
-The Demo is built into CFDeck and needs no credentials. If a signed installer isn't on the project Releases page yet, use the [development guide](development.md) to build from source. If you tried a pre-release Stronghold build, CFDeck keeps that local vault file intact. Create a new encrypted vault and re-enter the provider credentials.
+The Demo is built into CFDeck and needs no credentials. To build from source, use the [development guide](development.md). If you tried a pre-release Stronghold build, CFDeck keeps that local vault file intact. Create a new encrypted vault and re-enter the provider credentials.
 
 On first launch CFDeck uses Simplified Chinese. To switch to English, open **设置 → 界面语言** and select **English**. You can switch in Demo or Live, and the choice is saved on this device. On macOS, press **⌘,** or choose **Settings** from the CFDeck application menu. On macOS and Windows, open **Settings → Desktop shortcuts** to enable the system-wide command palette shortcut (⌘K or Ctrl+K). The palette works inside the CFDeck window even when the system shortcut is off. The tray menu opens Overview, the palette, or Settings.
 
 On Android 17 and later, use **Settings → Android local network** if a private Headscale or Pangolin server, or your proxy, is on the local network. Public provider endpoints do not require this permission. You can revoke it in Android's system settings.
 
-## Choose an installer when v1.0.0 is published
+## Choose an installer
 
 Use the [project Releases page](https://github.com/bevelic/CFDeck/releases). Select the release tagged v1.0.0, check its supported OS versions and compare the file hash with SHA256SUMS. A source archive is not an installer.
 
 | Device | Expected file | Installation and first check |
 |---|---|---|
-| Mac with Apple Silicon (arm64) | Apple Silicon DMG | Open the disk image, move CFDeck to Applications, launch it and verify the macOS publisher prompt. |
-| Windows 11 x64 | MSI, or the EXE installer | Check publisher details, run one installer, then launch CFDeck from Start. Release notes will specify the WebView2 requirement. |
+| Mac with Apple Silicon (arm64) | Apple Silicon DMG | Compare the checksum, open the disk image, and move CFDeck to Applications. macOS may warn because the app is not notarized. |
+| Windows 11 x64 | MSI, or the EXE installer | Compare the checksum, then run one installer and launch CFDeck from Start. Windows may warn because the installer is unsigned. |
 | Android arm64-v8a (Android 7.0 / API 24 or newer) | Signed arm64-v8a APK | Verify the release and signer, allow installation from the selected source if required, install, then remove that source permission if desired. Keep the same signer for updates. |
 
 Compare hashes locally with `shasum -a 256 FILE` on macOS or `Get-FileHash FILE -Algorithm SHA256` in PowerShell. A checksum detects file corruption; it does not replace checking publisher identity. If a signature, hash or platform does not match, stop rather than bypassing OS protections.

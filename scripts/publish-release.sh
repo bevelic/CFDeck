@@ -32,7 +32,7 @@ grep -q '[[:alnum:]]' "$work/changes.md" || { echo "::error::Missing CHANGELOG.m
 release_marker="<!-- cfdeck-release:$GITHUB_SHA -->"
 printf '%s\n\n' "$release_marker" > "$work/notes.md"
 cat "$work/changes.md" >> "$work/notes.md"
-printf '\n\n%s\n' 'Installers: macOS Apple Silicon, Windows 11 x64, and Android arm64-v8a. Verify SHA256SUMS and each publisher signature before installing.' >> "$work/notes.md"
+printf '\n\n%s\n' 'Installers: macOS Apple Silicon (ad-hoc signed, not notarized), Windows 11 x64 (unsigned), and Android arm64-v8a (signed with the CFDeck project key). You may see an OS warning on first install. Compare SHA256SUMS after downloading.' >> "$work/notes.md"
 
 if [[ "${1:-}" == '--prepare' ]]; then
   cat "$work/notes.md"

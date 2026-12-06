@@ -28,6 +28,8 @@ The app defaults to Simplified Chinese. Choose **设置 → 界面语言 → Eng
 
 See the [installation guide](docs/getting-started.md) for official release assets and the [development guide](docs/development.md) to build from source.
 
+The macOS build uses ad hoc signing without notarization, Windows installers are unsigned, and the Android APK is signed with the CFDeck project key. Desktop installers may show a system warning.
+
 Live credentials stay in an encrypted vault on the device. Writes require permission in CFDeck and the applicable provider scope. See [Token permissions](docs/token-permissions.md) for the scope of each connector and [Getting started](docs/getting-started.md) for limits such as Workers Logs and R2 multipart recovery. CFDeck manages resources through APIs; VPN connections and Workers editing stay in their existing tools.
 
 [Contributing](CONTRIBUTING.md) · [Release process](docs/releasing.md) · [Security reports](SECURITY.md) · [MIT license](LICENSE)

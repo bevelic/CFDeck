@@ -28,6 +28,8 @@ CFDeck 是用于管理个人域名、云资源和自建服务的桌面及 Androi
 
 从 [安装指南](docs/getting-started.md) 选择正式发布的安装包，或按 [开发指南](docs/development.md) 从源码构建。
 
+macOS 版使用 ad hoc 签名且未公证，Windows 安装包未签名，Android APK 使用项目密钥签名；桌面端首次安装可能出现系统提示。
+
 真实凭证保存在本机加密库。写操作同时受 CFDeck 设置和服务商权限约束。各项权限及限制见 [Token 权限指南](docs/token-permissions.md) 和 [安装与上手](docs/getting-started.md)。VPN 连接和 Workers 源码编辑继续使用原有工具。
 
 [参与贡献](CONTRIBUTING.md) · [发布流程](docs/releasing.md) · [安全问题报告](SECURITY.md) · [MIT 许可证](LICENSE)

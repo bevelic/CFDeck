@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-signed="${CFDECK_SIGNED:-false}"
+release="${CFDECK_RELEASE:-false}"
 tools="${ANDROID_HOME:?}/build-tools/36.0.0"
-if [[ "$signed" == true ]]; then
+if [[ "$release" == true ]]; then
   for name in ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_SIGNER_SHA256; do
     [[ -n "${!name}" ]] || { echo "::error::Missing $name for signed Android release."; exit 1; }
   done
@@ -18,7 +18,7 @@ packages=(src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk)
 [[ "${#packages[@]}" == 1 ]]
 mkdir dist-release
 target="dist-release/CFDeck-${tag#v}-android-arm64-v8a.apk"
-if [[ "$signed" == true ]]; then
+if [[ "$release" == true ]]; then
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' EXIT
   umask 077

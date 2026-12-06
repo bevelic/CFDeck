@@ -65,4 +65,4 @@ jobs:
     needs: [frontend, rust]
     uses: ./.github/workflows/package.yml
     with:
-      signed: false
+      release: false

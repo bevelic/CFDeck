@@ -3,8 +3,8 @@ name: Build installers
 on:
   workflow_call:
     inputs:
-      signed:
-        description: Require trusted signatures for publishable packages.
+      release:
+        description: Check the release tag and sign the Android APK with the project key.
         required: true
         type: boolean
 
@@ -13,7 +13,7 @@ permissions:
 
 env:
   RUSTUP_TOOLCHAIN: 1.100.1
-  CFDECK_SIGNED: ${{ inputs.signed }}
+  CFDECK_RELEASE: ${{ inputs.release }}
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -35,22 +35,13 @@ jobs:
       - name: Build and verify macOS disk image
         shell: bash
         env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGNING_IDENTITY: '-'
         run: |
           set -euo pipefail
-          if [[ "$CFDECK_SIGNED" == true ]]; then
-            for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
-              [[ -n "${!name}" ]] || { echo "::error::Missing $name for notarized release."; exit 1; }
-            done
+          if [[ "$CFDECK_RELEASE" == true ]]; then
             tag="$(node scripts/release-version.mjs --tag)"
           else
             tag="$(node scripts/release-version.mjs)"
-            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
           fi
           pnpm tauri build --target aarch64-apple-darwin --bundles app,dmg --ci -- --locked
           shopt -s nullglob
@@ -60,17 +51,8 @@ jobs:
           [[ "${#disks[@]}" == 1 ]]
           [[ "$(lipo -archs "$app/Contents/MacOS/cfdeck")" == arm64 ]]
           hdiutil verify "${disks[0]}"
-          if [[ "$CFDECK_SIGNED" == true ]]; then
-            codesign --verify --deep --strict "$app"
-            codesign --verify --strict "${disks[0]}"
-            [[ "$(codesign --display --verbose=4 "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')" == "$APPLE_TEAM_ID" ]]
-            if ! xcrun stapler validate "${disks[0]}"; then
-              xcrun notarytool submit "${disks[0]}" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_PASSWORD" --wait --output-format json > "$RUNNER_TEMP/notarization.json"
-              jq -e '.status == "Accepted"' "$RUNNER_TEMP/notarization.json"
-              xcrun stapler staple "${disks[0]}"
-              xcrun stapler validate "${disks[0]}"
-            fi
-          fi
+          codesign --verify --deep --strict "$app"
+          codesign --display --verbose=2 "$app" 2>&1 | grep -Fx 'Signature=adhoc'
           mkdir dist-release
           cp "${disks[0]}" "dist-release/CFDeck-${tag#v}-macos-arm64.dmg"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -96,9 +78,6 @@ jobs:
       - run: rustup target add x86_64-pc-windows-msvc
       - name: Build and verify Windows installers
         shell: pwsh
-        env:
-          WINDOWS_CERTIFICATE_B64: ${{ secrets.WINDOWS_CERTIFICATE_B64 }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: ./scripts/package-windows.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
