@@ -144,6 +144,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
   const { t } = useLanguage()
   const [state, setState] = useState<'loading' | 'locked' | 'unlocked'>('loading')
   const [exists, setExists] = useState(false)
+  const [legacy, setLegacy] = useState(false)
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [selected, setSelected] = useState('')
   const [error, setError] = useState('')
@@ -160,6 +161,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
     void live.status().then(async status => {
       if (cancelled) return
       setExists(status.exists)
+      setLegacy(status.legacy)
       if (!status.unlocked) { setState('locked'); return }
       const available = await live.profiles()
       if (cancelled) return
@@ -209,6 +211,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
           })
         }}>
           <p className="muted">{t(exists ? 'Unlock your encrypted credentials.' : 'Create a passphrase of at least 12 characters. It cannot be recovered.')}</p>
+          {legacy && !exists && <p className="notice">{t('A preview vault was found. CFDeck will keep it intact. Create a separate vault and enter your credentials again.')}</p>}
           <label>{t('Vault passphrase')}<input name="passphrase" type="password" required autoComplete={exists ? 'current-password' : 'new-password'} maxLength={512}/></label>
           <div className="actions"><Button type="submit" variant="default" disabled={busy}>{t(exists ? 'Unlock vault' : 'Create vault')}</Button>{leave}</div>
         </form> : <>

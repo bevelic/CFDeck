@@ -2,6 +2,8 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 
 export type SharedFile = { id: string; name: string; mime: string; size: number }
 export type ShareSnapshot = { files: SharedFile[]; rejected: number }
+export type LocalAccess = 'notRequired' | 'denied' | 'granted'
+export const androidNetworkAccess = (request: boolean) => invoke<{state:LocalAccess}>('native_local_network',{request})
 
 export function androidNative() {
   return isTauri() && navigator.userAgent.includes('Android')

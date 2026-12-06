@@ -21,12 +21,12 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-chrono = { version = "0.4", default-features = false, features = ["now", "std"] }
+time = { version = "0.3", features = ["formatting", "parsing"] }
 argon2 = "0.5"
 getrandom = "0.4"
 futures-util = { version = "0.3", default-features = false }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "socks", "system-proxy"] }
-tauri-plugin-stronghold = { version = "2.4", default-features = false }
+ring = "0.17"
 tokio = { version = "1", features = ["sync", "time"] }
 uuid = { version = "1", features = ["v4"] }
 zeroize = { version = "1", features = ["derive"] }
@@ -60,12 +60,6 @@ strip = true
 
 # 只优化调试模式下的 KDF 实现，不降低快照或口令的工作参数。
 [profile.dev.package.argon2]
-opt-level = 3
-
-[profile.dev.package.scrypt]
-opt-level = 3
-
-[profile.dev.package.salsa20]
 opt-level = 3
 
 [profile.dev.package.blake2]

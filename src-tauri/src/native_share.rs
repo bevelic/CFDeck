@@ -120,3 +120,35 @@ pub async fn native_share_discard(app: AppHandle, id: String) -> Result<()> {
 pub async fn native_haptic(app: AppHandle) -> Result<()> {
     tap(&app).await
 }
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum LocalAccess {
+    NotRequired,
+    Granted,
+    Denied,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct LocalNetwork {
+    state: LocalAccess,
+}
+
+#[tauri::command]
+pub async fn native_local_network(app: AppHandle, request: bool) -> Result<LocalNetwork> {
+    let command = if request {
+        "localNetworkRequest"
+    } else {
+        "localNetworkStatus"
+    };
+    app.state::<NativeShare<Wry>>()
+        .0
+        .run_mobile_plugin_async(command, ())
+        .await
+        .map_err(|_| {
+            AppError::new(
+                "permissions",
+                "Android local network permission could not be checked.",
+            )
+        })
+}

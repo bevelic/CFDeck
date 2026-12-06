@@ -1,4 +1,8 @@
 fn main() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
+        // 原生库找不到强引用的符号时，构建必须失败，不能等到 Android 启动时才报错。
+        println!("cargo:rustc-cdylib-link-arg=-Wl,--no-undefined");
+    }
     const COMMANDS: &[&str] = &[
         "vault_status",
         "vault_unlock",
@@ -51,6 +55,7 @@ fn main() {
         "native_share_read",
         "native_share_discard",
         "native_haptic",
+        "native_local_network",
         "native_clipboard_png",
         "native_tray_drop_info",
         "native_tray_drop_read",

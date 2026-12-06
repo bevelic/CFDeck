@@ -44,6 +44,7 @@ commands.allow = [
   "native_share_read",
   "native_share_discard",
   "native_haptic",
+  "native_local_network",
   "native_clipboard_png",
   "native_tray_drop_info",
   "native_tray_drop_read",

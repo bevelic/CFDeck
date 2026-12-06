@@ -7,6 +7,7 @@ import {
   Globe2, LayoutGrid, RotateCcw, Search, Settings2, Sparkles, X,
 } from 'lucide-react'
 import { LiveWorkspace } from './features/settings/LiveWorkspace'
+import { AndroidNetwork } from './features/settings/AndroidNetwork'
 import { Button } from './components/ui/button'
 import { LanguageSelector, useLanguage } from './components/Language'
 import { commandRank, freshDemo, fuzzy, zones } from './demo/scenario'
@@ -274,6 +275,7 @@ function App() {
           <h1>{t(headings[page].title)}</h1><p>{t(headings[page].detail)}</p>
         </div>
         {page === 'settings' && <div className="language-settings stack"><LanguageSelector/>
+          {androidNative() && <AndroidNetwork/>}
           {desktop && <Panel title={t('Desktop shortcuts')}>
             <label className="inline-label"><input type="checkbox" checked={shortcutEnabled} disabled={shortcutBusy}
               onChange={event => void changeShortcut(event.target.checked)}/>{t('Open the command palette from any app')}</label>

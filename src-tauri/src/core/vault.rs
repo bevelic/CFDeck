@@ -1,28 +1,25 @@
 use std::{
     fs::{self, File},
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 
 use argon2::{Algorithm, Argon2, Params, Version};
 use serde::Serialize;
-use tauri_plugin_stronghold::stronghold::Stronghold;
-use tempfile::{NamedTempFile, tempdir_in};
 use zeroize::Zeroizing;
 
 use super::{
     error::{AppError, Result},
     profile::{Credential, Profile, ProfileSummary, Provider, ProxyConfig},
+    vault_file::{self, Salt, Snapshot},
 };
 
-const CLIENT: &[u8] = b"cfdeck-v1";
-const RECORD: &[u8] = b"profiles";
 const IDLE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
-const SNAPSHOT_LIMIT: u64 = 16 * 1024 * 1024;
 
 struct Session {
-    key: Zeroizing<Vec<u8>>,
+    key: Zeroizing<[u8; 32]>,
+    salt: Salt,
     _file_lock: File,
     profiles: Vec<Profile>,
     touched: Instant,
@@ -32,6 +29,7 @@ struct Session {
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     exists: bool,
+    legacy: bool,
     pub(crate) unlocked: bool,
 }
 
@@ -49,7 +47,7 @@ impl Vault {
     }
 
     fn snapshot(&self) -> PathBuf {
-        self.directory.join("profiles-v1.hold")
+        self.directory.join("profiles-v1.vault")
     }
 
     fn session(&self) -> Result<MutexGuard<'_, Option<Session>>> {
@@ -66,6 +64,7 @@ impl Vault {
     pub fn status(&self) -> Result<Status> {
         Ok(Status {
             exists: self.snapshot().is_file(),
+            legacy: self.directory.join("profiles-v1.hold").is_file(),
             unlocked: self.session()?.is_some(),
         })
     }
@@ -104,31 +103,31 @@ impl Vault {
                 "Use a vault passphrase of at least 12 characters and at most 512 bytes.",
             ));
         }
-        let salt = load_or_create_salt(&self.directory, exists)?;
-        let mut key = Zeroizing::new(vec![0u8; 32]);
+        let existing = if exists {
+            Some(Snapshot::read(&snapshot)?)
+        } else {
+            None
+        };
+        let salt = match &existing {
+            Some(existing) => existing.salt,
+            None => vault_file::random()?,
+        };
+        let mut key = Zeroizing::new([0; 32]);
         let params = Params::new(64 * 1024, 3, 1, Some(32)).map_err(|_| AppError::internal())?;
         Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-            .hash_password_into(password.as_bytes(), &salt, &mut key)
+            .hash_password_into(password.as_bytes(), &salt, &mut *key)
             .map_err(|_| AppError::internal())?;
-        let profiles = if exists {
-            if fs::metadata(&snapshot)
-                .map_err(|_| AppError::internal())?
-                .len()
-                > SNAPSHOT_LIMIT
-            {
-                return Err(AppError::new(
-                    "vault_format",
-                    "The vault file exceeds the size limit.",
-                ));
-            }
-            open_snapshot(&snapshot, &key)?
+        let profiles = if let Some(existing) = existing {
+            existing.decrypt(&key)?
         } else {
-            save_snapshot(&self.directory, &snapshot, &key, &[])?;
+            // 早期 Stronghold 测试快照使用另一文件名，正式版新建时不覆盖。
+            vault_file::save(&self.directory, &snapshot, &key, &salt, &[])?;
             Vec::new()
         };
         let output = profiles.iter().map(Into::into).collect();
         *session = Some(Session {
             key,
+            salt,
             _file_lock: file_lock,
             profiles,
             touched: Instant::now(),
@@ -162,7 +161,13 @@ impl Vault {
         // 先生成加密快照并原子替换。磁盘写入失败时保留原会话和原文件。
         let mut next = session.profiles.clone();
         let result = edit(&mut next)?;
-        save_snapshot(&self.directory, &self.snapshot(), &session.key, &next)?;
+        vault_file::save(
+            &self.directory,
+            &self.snapshot(),
+            &session.key,
+            &session.salt,
+            &next,
+        )?;
         session.profiles = next;
         Ok(result)
     }
@@ -246,72 +251,6 @@ fn missing_profile() -> AppError {
     )
 }
 
-fn load_or_create_salt(directory: &Path, snapshot_exists: bool) -> Result<[u8; 32]> {
-    let path = directory.join("argon2-v1.salt");
-    if path.is_file() {
-        return fs::read(path)
-            .ok()
-            .and_then(|salt| salt.try_into().ok())
-            .ok_or_else(|| AppError::new("vault_format", "The vault salt is invalid."));
-    }
-    if snapshot_exists {
-        return Err(AppError::new(
-            "vault_format",
-            "The salt for this vault is missing.",
-        ));
-    }
-    let mut salt = [0u8; 32];
-    getrandom::fill(&mut salt).map_err(|_| AppError::internal())?;
-    let mut temp = NamedTempFile::new_in(directory).map_err(|_| AppError::internal())?;
-    std::io::Write::write_all(&mut temp, &salt).map_err(|_| AppError::internal())?;
-    temp.as_file()
-        .sync_all()
-        .map_err(|_| AppError::internal())?;
-    temp.persist_noclobber(path)
-        .map_err(|_| AppError::internal())?;
-    Ok(salt)
-}
-
-fn open_snapshot(path: &Path, key: &[u8]) -> Result<Vec<Profile>> {
-    let unlock_error = || AppError::new("vault_unlock", "Wrong passphrase or damaged vault.");
-    let store = Stronghold::new(path, key.to_vec()).map_err(|_| unlock_error())?;
-    let client = store.load_client(CLIENT).map_err(|_| unlock_error())?;
-    let bytes = Zeroizing::new(
-        client
-            .store()
-            .get(RECORD)
-            .map_err(|_| unlock_error())?
-            .ok_or_else(unlock_error)?,
-    );
-    serde_json::from_slice(&bytes).map_err(|_| unlock_error())
-}
-
-fn save_snapshot(directory: &Path, path: &Path, key: &[u8], profiles: &[Profile]) -> Result<()> {
-    let stage = tempdir_in(directory).map_err(|_| AppError::internal())?;
-    let staged_path = stage.path().join("profiles.hold");
-    let stronghold =
-        Stronghold::new(&staged_path, key.to_vec()).map_err(|_| AppError::internal())?;
-    let client = stronghold
-        .create_client(CLIENT)
-        .map_err(|_| AppError::internal())?;
-    let bytes = serde_json::to_vec(profiles).map_err(|_| AppError::internal())?;
-    client
-        .store()
-        .insert(RECORD.to_vec(), bytes, None)
-        .map_err(|_| AppError::internal())?;
-    stronghold.save().map_err(|_| AppError::internal())?;
-
-    // 复制的是密文；tempfile 提供各平台的原子替换及私有临时文件权限。
-    let mut encrypted = File::open(staged_path).map_err(|_| AppError::internal())?;
-    let mut temp = NamedTempFile::new_in(directory).map_err(|_| AppError::internal())?;
-    std::io::copy(&mut encrypted, &mut temp).map_err(|_| AppError::internal())?;
-    temp.as_file()
-        .sync_all()
-        .map_err(|_| AppError::internal())?;
-    temp.persist(path).map_err(|_| AppError::internal())?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -322,8 +261,13 @@ mod tests {
         let vault = Vault::new(dir.path().to_owned());
         let phrase = || Zeroizing::new("a test passphrase only".to_owned());
         let marker = "test-marker-not-a-real-token";
+        let legacy = dir.path().join("profiles-v1.hold");
+        fs::write(&legacy, b"synthetic preview vault").unwrap();
+        let status = vault.status().unwrap();
+        assert!(status.legacy && !status.exists);
         assert!(vault.profiles().is_err());
         vault.unlock(phrase()).unwrap();
+        assert_eq!(fs::read(&legacy).unwrap(), b"synthetic preview vault");
         let id = vault.create_profile("Test workspace").unwrap().id;
         vault
             .set_credential(

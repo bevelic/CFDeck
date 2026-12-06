@@ -1,7 +1,7 @@
-use chrono::{SecondsFormat, Utc};
 use reqwest::Method;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::Value;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::core::{
     error::{AppError, Result},
@@ -44,12 +44,16 @@ fn extract<T>(response: Response<T>) -> Result<T> {
     Ok(accounts.remove(0))
 }
 
-pub fn utc_window() -> (String, String) {
-    let now = Utc::now();
-    (
-        format!("{}T00:00:00Z", now.format("%Y-%m-%d")),
-        now.to_rfc3339_opts(SecondsFormat::Millis, true),
-    )
+pub fn utc_window() -> Result<(String, String)> {
+    let now = OffsetDateTime::now_utc();
+    Ok((
+        wire_time(now.date().midnight().assume_utc())?,
+        wire_time(now)?,
+    ))
+}
+
+pub fn wire_time(time: OffsetDateTime) -> Result<String> {
+    time.format(&Rfc3339).map_err(|_| AppError::internal())
 }
 
 impl Cloudflare<'_> {

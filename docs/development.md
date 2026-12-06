@@ -1,12 +1,10 @@
 # Development and contribution
 
-**Current tree:** the desktop Demo has a React frontend and a Tauri host. Live integrations and signed releases are in development.
-
-## Toolchain and intended layout
+## Toolchain and layout
 
 Use the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your target. Desktop builds need Rust, Node, pnpm and a platform toolchain: Xcode on macOS; MSVC C++ build tools and WebView2 on Windows. For Android, install the compatible JDK, SDK platform, build tools, platform tools, command-line tools and NDK (side by side); set JAVA_HOME, ANDROID_HOME and NDK_HOME to the selected installations. Install only the Rust targets for the ABI you build. A system Java shim or an SDK directory alone is not evidence that Android builds work.
 
-Use the versions pinned by the packageManager setting and the project lockfiles. The planned tree separates React features and UI (src/), Rust commands and adapters (src-tauri/src/), Android platform code (src-tauri/gen/android/) and public guides (docs/). Do not commit local research, test-account data, signing keys or machine settings.
+Use the versions pinned by the packageManager setting and the project lockfiles. React features and UI live in `src/`, Rust commands and provider adapters in `src-tauri/src/`, and Android code in `src-tauri/gen/android/`. Do not commit local research, test-account data, signing keys or machine settings.
 
 ## Local loop
 

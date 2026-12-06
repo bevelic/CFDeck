@@ -1,6 +1,7 @@
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::core::{
     error::{AppError, Result},
@@ -189,7 +190,7 @@ impl Cloudflare<'_> {
 
     pub async fn gateway_analytics(&self, gateway: &str) -> Result<Option<Analytics>> {
         gateway_name(gateway)?;
-        let (from, to) = utc_window();
+        let (from, to) = utc_window()?;
         parse_analytics(
             self.account_graph(
                 TODAY_QUERY,
@@ -201,7 +202,7 @@ impl Cloudflare<'_> {
 
     pub async fn gateway_logs(&self, gateway: &str, page: u32) -> Result<Logs> {
         gateway_name(gateway)?;
-        let (from, to) = utc_window();
+        let (from, to) = utc_window()?;
         // Legacy Logs 的时间参数仍列于 OpenAPI，但已标为 deprecated。仅展示明确落在今日 UTC 的样本。
         let request = self
             .request(
@@ -227,15 +228,14 @@ impl Cloudflare<'_> {
             return Err(unexpected());
         }
         let info = response.result_info;
-        let start =
-            chrono::DateTime::parse_from_rfc3339(&from).map_err(|_| AppError::internal())?;
-        let end = chrono::DateTime::parse_from_rfc3339(&to).map_err(|_| AppError::internal())?;
+        let start = OffsetDateTime::parse(&from, &Rfc3339).map_err(|_| AppError::internal())?;
+        let end = OffsetDateTime::parse(&to, &Rfc3339).map_err(|_| AppError::internal())?;
         Ok(Logs {
             items: response
                 .result
                 .into_iter()
                 .filter(|item| {
-                    chrono::DateTime::parse_from_rfc3339(&item.created_at)
+                    OffsetDateTime::parse(&item.created_at, &Rfc3339)
                         .is_ok_and(|time| time >= start && time <= end)
                 })
                 .collect(),

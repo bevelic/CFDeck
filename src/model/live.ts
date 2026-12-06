@@ -10,7 +10,7 @@ export type Credential = { secret: string; resource: string; origin?: string; ke
 export type CredentialSummary = Omit<Credential, 'secret' | 'keyId'> & { provider: Provider }
 export type Proxy = { mode: 'system' | 'direct' } | { mode: 'custom'; url: string; username?: string; password?: string }
 export type Profile = { id: string; name: string; proxyMode: Proxy['mode']; credentials: CredentialSummary[] }
-type VaultStatus = { exists: boolean; unlocked: boolean }
+type VaultStatus = { exists: boolean; unlocked: boolean; legacy: boolean }
 export type Probe = { provider: Provider; available: boolean; detail?: { kind: string; message: string; status?: number } }
 
 export function errorText(error: unknown) {

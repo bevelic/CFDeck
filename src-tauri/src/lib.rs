@@ -109,6 +109,8 @@ pub fn run() {
             native_share::native_share_discard,
             #[cfg(target_os = "android")]
             native_share::native_haptic,
+            #[cfg(target_os = "android")]
+            native_share::native_local_network,
             commands::r2_storage_snapshot,
             commands::r2_domains,
             commands::r2_domain_change,

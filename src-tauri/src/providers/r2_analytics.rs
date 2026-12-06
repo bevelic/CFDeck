@@ -1,7 +1,7 @@
-use chrono::{Days, SecondsFormat, Utc};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::core::{
     error::{AppError, Result},
@@ -9,7 +9,7 @@ use crate::core::{
     transport,
 };
 
-use super::cloudflare::Cloudflare;
+use super::{cloudflare::Cloudflare, graphql::wire_time};
 
 const QUERY: &str = "query ($accountTag: string!, $startDate: Time, $endDate: Time, $bucketName: string) { viewer { accounts(filter: { accountTag: $accountTag }) { r2StorageAdaptiveGroups(limit: 1, filter: { datetime_geq: $startDate, datetime_leq: $endDate, bucketName: $bucketName }, orderBy: [datetime_DESC]) { max { objectCount uploadCount payloadSize metadataSize } dimensions { datetime } } } } }";
 
@@ -81,7 +81,7 @@ fn snapshot(response: Graph) -> Result<Option<Snapshot>> {
     let Some(group) = account.r2_storage_adaptive_groups.into_iter().next() else {
         return Ok(None);
     };
-    if chrono::DateTime::parse_from_rfc3339(&group.dimensions.datetime).is_err() {
+    if OffsetDateTime::parse(&group.dimensions.datetime, &Rfc3339).is_err() {
         return Err(AppError::new(
             "response",
             "The provider returned an unexpected response.",
@@ -112,14 +112,11 @@ pub async fn storage_snapshot(profile: &Profile) -> Result<Option<Snapshot>> {
             "The configured R2 bucket uses a different Cloudflare account.",
         ));
     }
-    let end = Utc::now();
+    let end = OffsetDateTime::now_utc();
     let start = end
-        .checked_sub_days(Days::new(7))
+        .checked_sub(Duration::days(7))
         .ok_or_else(AppError::internal)?;
-    let (start, end) = (
-        start.to_rfc3339_opts(SecondsFormat::Secs, true),
-        end.to_rfc3339_opts(SecondsFormat::Secs, true),
-    );
+    let (start, end) = (wire_time(start)?, wire_time(end)?);
     // 仅取最近有效时间片，容量是快照；不将这几日的容量相加或视为 GB-month。
     let response: Graph = transport::json(client.request(Method::POST, &["graphql"])?.json(&json!({
         "query": QUERY, "variables": { "accountTag": client.account_id(), "startDate": start, "endDate": end, "bucketName": bucket }

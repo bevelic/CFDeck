@@ -1,8 +1,10 @@
 # Getting started
 
-The Demo is built into CFDeck and needs no credentials. If a signed installer isn't on the project Releases page yet, use the [development guide](development.md) to build from source.
+The Demo is built into CFDeck and needs no credentials. If a signed installer isn't on the project Releases page yet, use the [development guide](development.md) to build from source. If you tried a pre-release Stronghold build, CFDeck keeps that local vault file intact. Create a new encrypted vault and re-enter the provider credentials.
 
 On first launch CFDeck uses Simplified Chinese. To switch to English, open **设置 → 界面语言** and select **English**. You can switch in Demo or Live, and the choice is saved on this device. On macOS, press **⌘,** or choose **Settings** from the CFDeck application menu. On macOS and Windows, open **Settings → Desktop shortcuts** to enable the system-wide command palette shortcut (⌘K or Ctrl+K). The palette works inside the CFDeck window even when the system shortcut is off. The tray menu opens Overview, the palette, or Settings.
+
+On Android 17 and later, use **Settings → Android local network** if a private Headscale or Pangolin server, or your proxy, is on the local network. Public provider endpoints do not require this permission. You can revoke it in Android's system settings.
 
 ## Choose an installer when v1.0.0 is published
 

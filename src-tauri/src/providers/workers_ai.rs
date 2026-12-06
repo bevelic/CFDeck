@@ -117,7 +117,7 @@ impl TryFrom<Embedding> for EmbeddingResult {
 
 impl Cloudflare<'_> {
     pub async fn neurons_today(&self) -> Result<DailyNeurons> {
-        let (from, to) = utc_window();
+        let (from, to) = utc_window()?;
         let count = parse_neurons(
             self.account_graph(
                 NEURONS_QUERY,

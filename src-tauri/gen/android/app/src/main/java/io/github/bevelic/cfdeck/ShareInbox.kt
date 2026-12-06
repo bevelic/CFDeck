@@ -3,11 +3,14 @@ package io.github.bevelic.cfdeck
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.view.HapticFeedbackConstants
 import app.tauri.annotation.Command
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
@@ -145,7 +148,9 @@ internal object ShareInbox {
     }
 }
 
-@TauriPlugin
+private const val localNetworkPermission = "android.permission.ACCESS_LOCAL_NETWORK"
+
+@TauriPlugin(permissions = [Permission(strings = [localNetworkPermission], alias = "localNetwork")])
 class ShareInboxPlugin(private val activity: Activity) : Plugin(activity) {
     @Command fun snapshot(invoke: Invoke) = invoke.resolve(ShareInbox.snapshot())
 
@@ -160,4 +165,25 @@ class ShareInboxPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve()
         }
     }
+
+    @Command fun localNetworkStatus(invoke: Invoke) {
+        val state = when {
+            Build.VERSION.SDK_INT < 37 -> "notRequired"
+            activity.checkSelfPermission(localNetworkPermission) == PackageManager.PERMISSION_GRANTED -> "granted"
+            else -> "denied"
+        }
+        invoke.resolve(JSObject().apply { put("state", state) })
+    }
+
+    @Command fun localNetworkRequest(invoke: Invoke) {
+        // 只有设置页面发起授权请求；普通探测、分享和冷启动不会弹窗。
+        if (Build.VERSION.SDK_INT < 37 ||
+            activity.checkSelfPermission(localNetworkPermission) == PackageManager.PERMISSION_GRANTED) {
+            localNetworkStatus(invoke)
+            return
+        }
+        activity.runOnUiThread { requestPermissionForAlias("localNetwork", invoke, "localNetworkResult") }
+    }
+
+    @PermissionCallback fun localNetworkResult(invoke: Invoke) = localNetworkStatus(invoke)
 }
