@@ -3,7 +3,7 @@ use tauri::AppHandle;
 
 use crate::core::error::Result;
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
 pub enum InterfaceLanguage {
     #[serde(rename = "zh-CN")]
     Chinese,
@@ -27,7 +27,9 @@ pub fn native_locale(app: AppHandle, language: InterfaceLanguage) -> Result<()> 
             })
             .map_err(|_| AppError::internal())?;
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    crate::native_desktop::update_language(&app, matches!(language, InterfaceLanguage::English))?;
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let _ = (app, language);
     Ok(())
 }
@@ -62,4 +64,41 @@ pub fn install_menu(app: &mut tauri::App) -> tauri::Result<()> {
         }
     });
     Ok(())
+}
+
+#[tauri::command]
+pub async fn native_global_shortcut(app: AppHandle, enabled: bool) -> Result<()> {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        crate::native_desktop::change_shortcut(&app, enabled)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (app, enabled);
+        Err(crate::core::error::AppError::new(
+            "unsupported",
+            "This action is available on desktop only.",
+        ))
+    }
+}
+
+#[tauri::command]
+pub async fn native_clipboard_png(app: AppHandle) -> Result<tauri::ipc::Response> {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        let png = tauri::async_runtime::spawn_blocking(move || {
+            crate::native_desktop::clipboard_png(&app)
+        })
+        .await
+        .map_err(|_| crate::core::error::AppError::internal())??;
+        Ok(tauri::ipc::Response::new(png))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = app;
+        Err(crate::core::error::AppError::new(
+            "unsupported",
+            "This action is available on desktop only.",
+        ))
+    }
 }

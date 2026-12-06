@@ -12,6 +12,17 @@ export function preferredLanguage(storage?: Pick<Storage, 'getItem'>): Language 
 }
 
 const zh: Record<string, string> = {
+  'Desktop shortcuts': '桌面快捷键',
+  'Open the command palette from any app': '在任意应用中唤出命令面板',
+  'Uses ⌘K on macOS and Ctrl+K on Windows. Enable it if you want CFDeck to receive that shortcut outside its window.': 'macOS 使用 ⌘K，Windows 使用 Ctrl+K。开启后，切到其他应用也可唤出 CFDeck。',
+  'The system shortcut is unavailable. The window shortcut still works.': '系统快捷键不可用，仍然可以在 CFDeck 窗口内使用快捷键。',
+  'This action is available on desktop only.': '此操作仅支持桌面端。',
+  'Upload clipboard image': '上传剪贴板图片',
+  'There is no readable image on the clipboard.': '剪贴板中没有可读取的图片。',
+  'The clipboard image is too large.': '剪贴板图片过大。',
+  'Clipboard image ready for review.': '已读取剪贴板图片，请核对上传目标。',
+  'Review clipboard image': '核对剪贴板图片',
+  'Discard image': '丢弃图片',
   'Current profile · provider data': '当前配置 · 服务商数据',
   'Refresh overview': '刷新概览',
   '{count} days': '{count} 天',

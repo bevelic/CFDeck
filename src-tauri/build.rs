@@ -43,6 +43,8 @@ fn main() {
         "cf_pages_projects",
         "cf_pages_detail",
         "cf_pages_retry",
+        "native_global_shortcut",
+        "native_clipboard_png",
         "native_locale",
         "r2_storage_snapshot",
         "r2_objects",

@@ -1,25 +1,40 @@
 mod commands;
 mod core;
 mod native;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod native_desktop;
 mod providers;
 
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let builder = builder
+        .plugin(native_desktop::shortcut_plugin())
+        .plugin(tauri_plugin_clipboard_manager::init());
+    builder
         .setup(|app| {
             #[cfg(target_os = "macos")]
             native::install_menu(app)?;
             let folder = app.path().app_local_data_dir()?.join("vault");
             app.manage(core::vault::Vault::new(folder));
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            if let Err(error) = native_desktop::install_tray(app) {
+                eprintln!("CFDeck tray could not be created: {error}");
+            }
             let app = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let mut clock = tokio::time::interval(std::time::Duration::from_secs(15));
                 loop {
                     clock.tick().await;
                     // status 淘汰过期会话而不续期；后台留有密钥的时间不超过一个检查周期。
-                    let _ = app.state::<core::vault::Vault>().status();
+                    let status = app.state::<core::vault::Vault>().status();
+                    #[cfg(any(target_os = "macos", target_os = "windows"))]
+                    native_desktop::vault_status(&app, status.is_ok_and(|status| status.unlocked));
+                    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+                    let _ = status;
                 }
             });
             Ok(())
@@ -69,6 +84,8 @@ pub fn run() {
             commands::cf_pages_detail,
             commands::cf_pages_retry,
             native::native_locale,
+            native::native_global_shortcut,
+            native::native_clipboard_png,
             commands::r2_storage_snapshot,
             commands::r2_objects,
             commands::r2_put,

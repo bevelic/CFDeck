@@ -8,7 +8,7 @@ import { isUnknownUpload, maxUploadBytes, partBytes, publicObjectUrl, sendParts,
 type Result = { key: string; data: ObjectPage } | { key: string; error: string }
 type Multipart = { target: UploadTarget; ticket: UploadTicket; parts: UploadPart[] }
 
-export function R2Browser({profile, onSettings}: {profile: Profile; onSettings: () => void}) {
+export function R2Browser({profile, onSettings, clipboardFile, onClipboardConsumed}: {profile: Profile; onSettings: () => void; clipboardFile?: File; onClipboardConsumed: () => void}) {
   const { t, language } = useLanguage()
   const credential = profile.credentials.find(item => item.provider === 'r2')
   const [bucket, setBucket] = useState(credential?.bucket ?? '')
@@ -163,6 +163,11 @@ export function R2Browser({profile, onSettings}: {profile: Profile; onSettings: 
       <label className="inline-label">{t('R2 bucket')}<input name="bucket" required maxLength={63} defaultValue={bucket} disabled={busy}/></label>
       <Button type="submit" disabled={busy}>{t('Browse bucket')}</Button>
     </form>
+    {clipboardFile && <div className="notice">
+      <span>{t('Clipboard image ready for review.')}</span>
+      <Button disabled={!bucket || !canWrite || busy} onClick={() => { choose(clipboardFile); onClipboardConsumed() }}>{t('Review clipboard image')}</Button>
+      <Button onClick={onClipboardConsumed}>{t('Discard image')}</Button>
+    </div>}
     {bucket && <>
       <div className="actions list-pages"><Button disabled={busy || !prefix} onClick={() => move(prefix.replace(/[^/]+\/$/, ''))}>{t('Parent folder')}</Button><span className="tag">{bucket}/{prefix}</span></div>
       {credential.origin && <p className="muted">{t('Public links use the HTTPS origin configured in settings. Availability is not verified here.')}</p>}

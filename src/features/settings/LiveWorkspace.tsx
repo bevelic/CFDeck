@@ -134,7 +134,7 @@ function ProfileSettings({ profile, onChange, onRemove }: {
   </div>
 }
 
-export function LiveWorkspace({ page, onSettings, onDemo, onNavigate }: { page: Page; onSettings: () => void; onDemo: () => void; onNavigate: (page: Page) => void }) {
+export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, clipboardFile, onClipboardConsumed }: { page: Page; onSettings: () => void; onDemo: () => void; onNavigate: (page: Page) => void; clipboardFile?: File; onClipboardConsumed: () => void }) {
   const { t } = useLanguage()
   const [state, setState] = useState<'loading' | 'locked' | 'unlocked'>('loading')
   const [exists, setExists] = useState(false)
@@ -237,7 +237,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate }: { page: 
       <Pangolin profile={profile} onSettings={onSettings}/>
     </div>}
     {state === 'unlocked' && page === 'tools' && profile && <div className="stack" key={profile.id}>
-      <R2Browser profile={profile} onSettings={onSettings}/>
+      <R2Browser profile={profile} onSettings={onSettings} clipboardFile={clipboardFile} onClipboardConsumed={onClipboardConsumed}/>
       <EmailRouting profile={profile} onSettings={onSettings}/>
       <Resend profile={profile} onSettings={onSettings}/>
     </div>}

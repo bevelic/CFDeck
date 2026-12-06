@@ -32,7 +32,7 @@ struct Session {
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     exists: bool,
-    unlocked: bool,
+    pub(crate) unlocked: bool,
 }
 
 pub struct Vault {

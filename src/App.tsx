@@ -26,7 +26,11 @@ import { DomainSsl, RegistrarPanel } from './features/domains/DomainAssets'
 import { RedirectPanel } from './features/domains/RedirectPanel'
 import { freshRedirectDemo } from './model/redirects'
 import { demoChange } from './model/dns'
+import { desktopNative, readClipboardImage, setNativeShortcut } from './model/desktop'
+import { errorText } from './model/live'
 import type { Mode, Page } from './model/types'
+
+const shortcutPreference = 'cfdeck.desktop.globalShortcut'
 
 const navigation = [
   { page: 'overview', name: 'Overview', icon: LayoutGrid },
@@ -58,6 +62,11 @@ function App() {
   const [zone, setZone] = useState(zones[0].id)
   const [domainView, setDomainView] = useState<'dns' | 'ssl' | 'registrar' | 'redirects'>('dns')
   const [open, setOpen] = useState(false)
+  const [shortcutEnabled, setShortcutEnabled] = useState(false)
+  const [shortcutBusy, setShortcutBusy] = useState(false)
+  const [shortcutError, setShortcutError] = useState('')
+  const [clipboardFile, setClipboardFile] = useState<File>()
+  const desktop = desktopNative()
   const [query, setQuery] = useState('')
   const [demoMail, setDemoMail] = useState<DemoMail>({})
   const [demoSent, setDemoSent] = useState<SentSummary[]>([])
@@ -76,19 +85,26 @@ function App() {
       } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         setQuery('')
-        setOpen(value => !value)
+        setOpen(true)
       }
     }
     window.addEventListener('keydown', shortcut)
     let disposed = false
-    let unlisten: (() => void) | undefined
-    if (isTauri()) void listen('cfdeck-open-settings', () => { if (!disposed) openSettings() }).then(stop => {
-      if (disposed) stop()
-      else unlisten = stop
-    }).catch(() => { /* 窗口内快捷键仍可用。 */ })
+    const stops: (() => void)[] = []
+    const subscribe = (event: string, action: () => void) => {
+      void listen(event, () => { if (!disposed) action() }).then(stop => {
+        if (disposed) stop()
+        else stops.push(stop)
+      }).catch(() => { /* 窗口内操作仍可用。 */ })
+    }
+    if (isTauri()) {
+      subscribe('cfdeck-open-settings', openSettings)
+      subscribe('cfdeck-open-palette', () => { setQuery(''); setOpen(true) })
+      subscribe('cfdeck-open-overview', () => { setPage('overview'); setOpen(false) })
+    }
     return () => {
       disposed = true
-      unlisten?.()
+      stops.forEach(stop => stop())
       window.removeEventListener('keydown', shortcut)
     }
   }, [])
@@ -98,21 +114,61 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [toastId])
 
+  useEffect(() => {
+    if (!desktop) return
+    let enabled = false
+    try { enabled = window.localStorage.getItem(shortcutPreference) === 'true' }
+    catch { /* 可临时开启快捷键。 */ }
+    if (!enabled) return
+    let active = true
+    void setNativeShortcut(true).then(() => {
+      if (active) setShortcutEnabled(true)
+    }, problem => {
+      if (active) setShortcutError(errorText(problem))
+    })
+    return () => { active = false }
+  }, [desktop])
+
+  async function changeShortcut(enabled: boolean) {
+    setShortcutBusy(true); setShortcutError('')
+    try {
+      await setNativeShortcut(enabled)
+      setShortcutEnabled(enabled)
+      try { window.localStorage.setItem(shortcutPreference, String(enabled)) }
+      catch { /* 本次快捷键选择仍然生效。 */ }
+    } catch (error) { setShortcutError(errorText(error)) }
+    finally { setShortcutBusy(false) }
+  }
+
   const currentZone = zones.find(item => item.id === zone) ?? zones[0]
   const records = demo.records.filter(record => record.name === currentZone.name || record.name.endsWith('.' + currentZone.name))
   const commands = [
     ...navigation.map(item => ({ title: item.name, group: 'Navigate', page: item.page })),
     { title: 'Workspace settings', group: 'Navigate', page: 'settings' as const },
+    ...(desktop ? [{ title: 'Upload clipboard image', group: 'Tools', page: 'tools' as const, action: 'clipboard' as const }] : []),
     ...(mode === 'demo'
       ? zones.map(item => ({ title: item.name, group: 'Domains', page: 'domains' as const, zone: item.id }))
       : []),
   ].filter(command => fuzzy(query, command.title) || fuzzy(query, t(command.title)))
   function navigate(next: Page) { setPage(next); setOpen(false) }
+  function runCommand(item: typeof commands[number]) {
+    if ('zone' in item && item.zone) { setZone(item.zone); setDomainView('dns') }
+    if ('action' in item && item.action === 'clipboard') {
+      setOpen(false)
+      void readClipboardImage().then(file => {
+        if (mode === 'demo') addDemoFiles([file])
+        else setClipboardFile(file)
+        navigate('tools')
+      }, problem => notify(errorText(problem)))
+      return
+    }
+    navigate(item.page)
+  }
   async function copy(value: string) {
     try { await navigator.clipboard.writeText(value); notify('Copied to clipboard') }
     catch { notify('Clipboard is unavailable in this window') }
   }
-  function addDemoFiles(files: FileList | null) {
+  function addDemoFiles(files: ArrayLike<File> | null) {
     if (!files?.length) return
     const entries = Array.from(files, file => ({ name: file.name, bytes: file.size }))
     setDemo(state => ({ ...state, objects: [...state.objects.filter(old => !entries.some(file => file.name === old.name)), ...entries] }))
@@ -152,8 +208,15 @@ function App() {
           <span className="eyebrow"><span className="accent-line"/>{t(mode === 'demo' ? 'Sample workspace' : 'Personal workspace')}</span>
           <h1>{t(headings[page].title)}</h1><p>{t(headings[page].detail)}</p>
         </div>
-        {page === 'settings' && <div className="language-settings"><LanguageSelector/></div>}
-        {mode === 'live' ? <LiveWorkspace page={page} onNavigate={navigate} onSettings={() => navigate('settings')} onDemo={() => { setMode('demo'); navigate('overview') }} /> : page === 'settings' ? <Panel title={t('Workspace mode')}>
+        {page === 'settings' && <div className="language-settings stack"><LanguageSelector/>
+          {desktop && <Panel title={t('Desktop shortcuts')}>
+            <label className="inline-label"><input type="checkbox" checked={shortcutEnabled} disabled={shortcutBusy}
+              onChange={event => void changeShortcut(event.target.checked)}/>{t('Open the command palette from any app')}</label>
+            <p className="muted">{t('Uses ⌘K on macOS and Ctrl+K on Windows. Enable it if you want CFDeck to receive that shortcut outside its window.')}</p>
+            {shortcutError && <p className="notice" role="alert">{t(shortcutError)}</p>}
+          </Panel>}
+        </div>}
+        {mode === 'live' ? <LiveWorkspace page={page} clipboardFile={clipboardFile} onClipboardConsumed={() => setClipboardFile(undefined)} onNavigate={navigate} onSettings={() => navigate('settings')} onDemo={() => { setClipboardFile(undefined); setMode('demo'); navigate('overview') }} /> : page === 'settings' ? <Panel title={t('Workspace mode')}>
           <p className="muted">{t('Demo actions only modify synthetic data in this window.')}</p>
           <div className="actions">
             <Button variant="default" onClick={() => { setMode('demo'); navigate('overview') }}>{t('Open Demo')}</Button>
@@ -208,9 +271,9 @@ function App() {
         <Dialog.Title className="sr-only">{t('Command palette')}</Dialog.Title>
         <Dialog.Description className="sr-only">{t('Find a page or domain')}</Dialog.Description>
         <div className="palette-field"><Search size={18}/><input aria-label={t('Search commands')} placeholder={t('Search pages or domains…')} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
-          if (event.key === 'Enter' && commands[0]) { const item = commands[0]; if ('zone' in item && item.zone) { setZone(item.zone); setDomainView('dns') } navigate(item.page) }
+          if (event.key === 'Enter' && commands[0]) runCommand(commands[0])
         }}/><Dialog.Close asChild><Button variant="ghost" aria-label={t('Close palette')}><X size={16}/></Button></Dialog.Close></div>
-        <div className="palette-list">{commands.length ? commands.map(item => <button key={item.title} onClick={() => { if ('zone' in item && item.zone) { setZone(item.zone); setDomainView('dns') } navigate(item.page) }}><span>{t(item.title)}</span><small>{t(item.group)}</small></button>) : <p className="muted">{t('No matching commands.')}</p>}</div>
+        <div className="palette-list">{commands.length ? commands.map(item => <button key={item.title} onClick={() => runCommand(item)}><span>{t(item.title)}</span><small>{t(item.group)}</small></button>) : <p className="muted">{t('No matching commands.')}</p>}</div>
       </Dialog.Content></Dialog.Portal>
     </Dialog.Root>
   </div>
