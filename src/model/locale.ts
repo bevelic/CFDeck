@@ -203,6 +203,23 @@ const zh: Record<string, string> = {
   'Sent messages': '发送记录', '{count} recipient(s)': '{count} 位收件人', 'No sent messages returned.': '未返回发送记录。',
   'API request logs': 'API 请求日志', 'No API logs returned.': '未返回 API 日志。',
   'accepted': '已接受', 'delivered': '已送达', 'sent': '已发送', 'opened': '已打开', 'bounced': '已退信', 'complained': '被投诉', 'clicked': '已点击',
+  'Connect Tailscale or Headscale in settings.': '请在设置中连接 Tailscale 或 Headscale。',
+  'Add the network credential in settings.': '请在设置中添加组网凭证。',
+  'Select Tailscale or Headscale.': '请选择 Tailscale 或 Headscale。',
+  'Online': '在线', 'Offline': '离线', 'None': '无', 'No IP address reported': '未返回 IP 地址',
+  'Loading network devices…': '正在加载组网设备…', 'No network devices returned.': '未返回组网设备。',
+  'Last seen {date}': '最近在线：{date}', 'Copy IPv4': '复制 IPv4', 'Copy IPv6': '复制 IPv6', 'Copy IP {ip}': '复制 IP {ip}',
+  'Online means connected to the control plane. It does not test reachability from this device.': '在线表示设备已连接到控制面，不代表从当前设备可达。',
+  'Exit routes': '出口路由', 'Loading exit routes…': '正在加载出口路由…',
+  'Advertised defaults: {routes}': '已通告的默认路由：{routes}', 'Approved defaults: {routes}': '已批准的默认路由：{routes}',
+  'Approve advertised exit routes for {name}?': '批准 {name} 已通告的出口路由？', 'Revoke all exit routes for {name}?': '撤销 {name} 的全部出口路由？',
+  'Choose the exit node for this device in its native VPN app.': '请在系统 VPN 客户端选择当前设备使用的出口节点。',
+  'This server did not return a complete route list.': '服务器未返回完整路由列表。',
+  'The device is not in the selected tailnet.': '设备不属于当前选中的组网。',
+  'Invalid network device identifier.': '组网设备标识无效。',
+  'The provider returned a different device.': '服务商返回了另一台设备。',
+  'This device is not advertising an exit route.': '该设备未通告出口路由。',
+  'The provider did not confirm the exit route change. Refresh the device before retrying.': '服务商未确认出口路由变更，请刷新设备后再重试。',
 }
 
 export function translate(language: Language, key: string, values?: Record<string, string | number>) {

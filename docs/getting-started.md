@@ -30,6 +30,8 @@ Use **Tools → Email Routing** to select a zone and a verified forwarding addre
 
 Use **Tools → Resend** to review and send a plain text test or alert from a verified sending domain. Resend acceptance does not mean delivery. If delivery is unclear after a network error, retry the same request while the confirmation remains open, or check the Resend dashboard before starting a fresh send. To read quota and request logs, optionally configure a separate observation credential.
 
+In **Network**, connect Tailscale or Headscale to view device status and IP addresses. The list reports connection to the control plane. Open **Exit routes** to review advertised and approved defaults. Approval is separate from selecting an exit node in the native VPN client. CFDeck never changes the local VPN connection.
+
 ## When a panel has no data
 
 “No resources,” “permission denied,” “last observed,” and “unavailable” are distinct states. Check the profile, service URL, scope and date range before changing credentials. A disabled Pangolin API or unsupported metrics dataset should leave other providers usable. An account ID and email cannot authenticate a Cloudflare API Token request. Delete or rotate a compromised key at its provider; removing a local profile alone cannot revoke it.

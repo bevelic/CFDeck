@@ -80,6 +80,44 @@ pub async fn profile_probe(vault: State<'_, Vault>, id: String) -> Result<Vec<Pr
 }
 
 #[tauri::command]
+pub async fn tailnet_devices(
+    vault: State<'_, Vault>,
+    id: String,
+    provider: Provider,
+) -> Result<Vec<crate::providers::tailnet::Device>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::tailnet::Tailnet::from_profile(&profile, provider)?
+        .devices()
+        .await
+}
+
+#[tauri::command]
+pub async fn tailnet_routes(
+    vault: State<'_, Vault>,
+    id: String,
+    provider: Provider,
+    device: String,
+) -> Result<crate::providers::tailnet::Routes> {
+    let profile = vault.profile(&id)?;
+    crate::providers::tailnet::Tailnet::from_profile(&profile, provider)?
+        .routes(&device)
+        .await
+}
+
+#[tauri::command]
+pub async fn tailnet_exit(
+    vault: State<'_, Vault>,
+    id: String,
+    provider: Provider,
+    change: crate::providers::tailnet::ExitChange,
+) -> Result<crate::providers::tailnet::Routes> {
+    let profile = vault.profile(&id)?;
+    crate::providers::tailnet::Tailnet::from_profile(&profile, provider)?
+        .change_exit(change)
+        .await
+}
+
+#[tauri::command]
 pub async fn resend_observe(
     vault: State<'_, Vault>,
     id: String,

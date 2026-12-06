@@ -12,6 +12,7 @@ import { LanguageSelector, useLanguage } from './components/Language'
 import { freshDemo, fuzzy, zones } from './demo/scenario'
 import { EmailRouting } from './features/tools/EmailRouting'
 import { Resend } from './features/tools/Resend'
+import { TailnetPanel } from './features/network/TailnetPanel'
 import type { DemoMail } from './model/emailRouting'
 import type { SentSummary } from './model/resend'
 import { DnsPanel } from './features/domains/DnsPanel'
@@ -175,10 +176,7 @@ function App() {
           {domainView === 'registrar' && <RegistrarPanel/>}
           {domainView === 'redirects' && <RedirectPanel demo={redirectDemo} onDemoChange={setRedirectDemo}/>}
         </div> : page === 'network' ? <div className="stack">
-          <Panel title={t('Tailnet devices')} label={t('SYNTHETIC')}>
-            <div className="record"><span className="status-dot"/><span className="record-name"><strong>workstation</strong><small>192.0.2.17 · {t('control connected')}</small></span><Button onClick={() => void copy('192.0.2.17')}>{t('Copy IP')}</Button></div>
-            <div className="record"><span className="status-dot"/><span className="record-name"><strong>relay</strong><small>192.0.2.18 · {t('advertises an exit route')}</small></span><Button aria-pressed={demo.approved} onClick={() => setDemo(state => ({ ...state, approved: !state.approved }))}>{t(demo.approved ? 'Revoke route' : 'Approve route')}</Button></div>
-          </Panel>
+          <TailnetPanel demoApproved={demo.approved} onDemoChange={approved => setDemo(state => ({...state,approved}))}/>
           <Panel title="Cloudflare Tunnel"><div className="record"><span className="status-dot"/><span className="record-name"><strong>harbor-origin</strong><small>{t('2 connected · 1 disconnected')}</small></span><span className="tag">{t('Degraded')}</span></div></Panel>
         </div> : page === 'tools' ? <div className="stack">
           <Panel title={t('R2 objects')} label={t('SYNTHETIC')}>
