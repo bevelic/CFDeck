@@ -1,0 +1,25 @@
+import { invoke } from '@tauri-apps/api/core'
+import type { ListPage } from './dns'
+
+export type PangolinSite = {siteId:number;name:string;online:boolean|null;type:string|null}
+type Target = {targetId:number;port:number|null;siteName:string|null;enabled:boolean|null;healthStatus:string|null;hcEnabled:boolean|null}
+export type PangolinResource = {
+  resourceId:number;name:string;fullDomain:string|null;mode:string|null;enabled:boolean|null;
+  health:string|null;authentication:'protected'|'not_protected'|'transport_only'|'unknown';targets:Target[]|null
+}
+
+export const pangolinApi = {
+  sites:(id:string,page:number) => invoke<ListPage<PangolinSite>>('pangolin_sites',{id,page}),
+  resources:(id:string,page:number) => invoke<ListPage<PangolinResource>>('pangolin_resources',{id,page}),
+}
+
+export const sampleSites: ListPage<PangolinSite> = {totalPages:1,items:[
+  {siteId:1,name:'harbor-relay',online:true,type:'newt'},
+  {siteId:2,name:'private-lan',online:null,type:'local'},
+]}
+export const sampleResources: ListPage<PangolinResource> = {totalPages:1,items:[
+  {resourceId:1,name:'Home dashboard',fullDomain:'dashboard.pinhole.example',mode:'http',enabled:true,health:'healthy',authentication:'protected',
+    targets:[{targetId:1,port:8443,siteName:'harbor-relay',enabled:true,healthStatus:'healthy',hcEnabled:true}]},
+  {resourceId:2,name:'Local relay',fullDomain:null,mode:'tcp',enabled:true,health:null,authentication:'transport_only',
+    targets:[{targetId:2,port:9443,siteName:'private-lan',enabled:true,healthStatus:null,hcEnabled:false}]},
+]}

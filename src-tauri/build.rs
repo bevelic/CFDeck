@@ -30,6 +30,8 @@ fn main() {
         "cf_tunnel_detail",
         "cf_access_apps",
         "cf_access_policies",
+        "pangolin_sites",
+        "pangolin_resources",
         "native_locale",
         "r2_objects",
         "r2_put",

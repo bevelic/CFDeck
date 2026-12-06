@@ -55,6 +55,8 @@ pub fn run() {
             commands::cf_tunnel_detail,
             commands::cf_access_apps,
             commands::cf_access_policies,
+            commands::pangolin_sites,
+            commands::pangolin_resources,
             native::native_locale,
             commands::r2_objects,
             commands::r2_put,

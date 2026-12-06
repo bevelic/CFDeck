@@ -14,6 +14,7 @@ import { EmailRouting } from './features/tools/EmailRouting'
 import { Resend } from './features/tools/Resend'
 import { TailnetPanel } from './features/network/TailnetPanel'
 import { ZeroTrust } from './features/network/ZeroTrust'
+import { Pangolin } from './features/network/Pangolin'
 import type { DemoMail } from './model/emailRouting'
 import type { SentSummary } from './model/resend'
 import { DnsPanel } from './features/domains/DnsPanel'
@@ -179,6 +180,7 @@ function App() {
         </div> : page === 'network' ? <div className="stack">
           <TailnetPanel demoApproved={demo.approved} onDemoChange={approved => setDemo(state => ({...state,approved}))}/>
           <ZeroTrust/>
+          <Pangolin/>
         </div> : page === 'tools' ? <div className="stack">
           <Panel title={t('R2 objects')} label={t('SYNTHETIC')}>
             <label className="file-drop" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); addDemoFiles(event.dataTransfer.files) }}><ArrowDownToLine size={18}/> {t('Drop files or select files')}<input type="file" multiple onChange={event => { addDemoFiles(event.target.files); event.target.value = '' }}/></label>

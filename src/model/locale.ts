@@ -234,6 +234,19 @@ const zh: Record<string, string> = {
   'Loading Access apps…': '正在加载 Access 应用…', 'No Access apps returned.': '未返回 Access 应用。',
   'View policies': '查看策略', 'Loading Access policies…': '正在加载 Access 策略…', 'No Access policies returned.': '未返回 Access 策略。',
   'Precedence: {order}': '优先级：{order}', 'allow': '允许', 'deny': '拒绝', 'non_identity': '服务认证', 'bypass': '绕过',
+  'Connect a Pangolin organization in settings.': '请在设置中连接 Pangolin 组织。',
+  'Integration API HTTPS origin': 'Integration API HTTPS 源地址',
+  'This Pangolin API did not return a compatible response. Check the Integration API origin and instance version.': 'Pangolin 未返回兼容响应。请检查 Integration API 地址和实例版本。',
+  'Pangolin did not accept the request.': 'Pangolin 未接受请求。', 'Invalid page number.': '页码无效。',
+  'Site connectivity, target health and authentication are reported separately. Change settings in your Pangolin dashboard.': '站点连接、目标健康与鉴权分别显示。请在 Pangolin 控制台修改配置。',
+  'Pangolin sites': 'Pangolin 站点', 'Loading Pangolin sites…': '正在加载 Pangolin 站点…', 'No sites returned.': '未返回站点。',
+  'Local site': '本地站点', 'No tunnel required': '无需隧道', 'Public reverse proxy resources': '公开反向代理资源',
+  'Loading Pangolin resources…': '正在加载 Pangolin 资源…', 'No public resources returned.': '未返回公开资源。',
+  'Authentication configured': '已配置鉴权', 'No authentication configured': '未配置鉴权',
+  'Application authentication not applicable': '不适用应用层鉴权', 'Authentication unknown': '鉴权状态未知',
+  'Show targets': '查看目标', 'Unknown site': '未知站点', 'Target port: {port}': '目标端口：{port}',
+  'Health check disabled': '健康检查已关闭', 'unhealthy': '不健康', 'offline': '离线', 'unknown': '未知',
+  'No targets returned.': '未返回目标。', 'This version did not report target details.': '此版本未返回目标详情。',
 }
 
 export function translate(language: Language, key: string, values?: Record<string, string | number>) {

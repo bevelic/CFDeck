@@ -11,6 +11,7 @@ import { EmailRouting } from '../tools/EmailRouting'
 import { Resend } from '../tools/Resend'
 import { TailnetPanel } from '../network/TailnetPanel'
 import { ZeroTrust } from '../network/ZeroTrust'
+import { Pangolin } from '../network/Pangolin'
 
 const resourceLabel: Record<Provider, string> = {
   cloudflare: 'Cloudflare account ID', r2: 'Cloudflare account ID',
@@ -66,7 +67,7 @@ function ProfileSettings({ profile, onChange, onRemove }: {
           required={provider !== 'resend' && provider !== 'headscale'} maxLength={255}/></label>}
         {provider === 'resend_observe' && <p className="muted">{t('Resend requires a full-access key for usage and logs. CFDeck only uses this credential for reads.')}</p>}
         {(provider === 'headscale' || provider === 'pangolin') &&
-          <label key={provider + '-origin'}>{t('HTTPS origin')}<input name="origin" required type="url" placeholder="https://host.example"
+          <label key={provider + '-origin'}>{t(provider === 'pangolin' ? 'Integration API HTTPS origin' : 'HTTPS origin')}<input name="origin" required type="url" placeholder="https://host.example"
             defaultValue={profile.credentials.find(item => item.provider === provider)?.origin ?? ''}/></label>}
         {provider === 'r2' && <>
           <label>{t('Access key ID')}<input name="key-id" required autoComplete="off" maxLength={128}/></label>
@@ -74,7 +75,7 @@ function ProfileSettings({ profile, onChange, onRemove }: {
           <label>{t('Public HTTPS origin (optional)')}<input name="origin" type="url" placeholder="https://assets.example" autoComplete="off" defaultValue={profile.credentials.find(item => item.provider === 'r2')?.origin ?? ''}/></label>
         </>}
         <label>{t(provider === 'r2' ? 'Secret access key' : 'API credential')}<input name="secret" type="password" required maxLength={4096} autoComplete="off"/></label>
-        {provider !== 'resend_observe' && <label className="inline-label"><input name="writes" type="checkbox"/>{t('Allow explicitly confirmed writes')}</label>}
+        {provider !== 'resend_observe' && provider !== 'pangolin' && <label className="inline-label"><input name="writes" type="checkbox"/>{t('Allow explicitly confirmed writes')}</label>}
         <Button type="submit" variant="default" disabled={busy}>{t('Save credential')}</Button>
       </form>
       {profile.credentials.map(item => <div className="record" key={item.provider}>
@@ -218,6 +219,7 @@ export function LiveWorkspace({ page, onSettings, onDemo }: { page: Page; onSett
     {state === 'unlocked' && page === 'network' && profile && <div className="stack" key={profile.id}>
       <TailnetPanel profile={profile} onSettings={onSettings}/>
       <ZeroTrust profile={profile} onSettings={onSettings}/>
+      <Pangolin profile={profile} onSettings={onSettings}/>
     </div>}
     {state === 'unlocked' && page === 'tools' && profile && <div className="stack" key={profile.id}>
       <R2Browser profile={profile} onSettings={onSettings}/>

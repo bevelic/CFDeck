@@ -167,6 +167,30 @@ pub async fn cf_access_policies(
 }
 
 #[tauri::command]
+pub async fn pangolin_sites(
+    vault: State<'_, Vault>,
+    id: String,
+    page: u32,
+) -> Result<crate::core::transport::Page<crate::providers::pangolin::Site>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::pangolin::Pangolin::from_profile(&profile)?
+        .sites(page)
+        .await
+}
+
+#[tauri::command]
+pub async fn pangolin_resources(
+    vault: State<'_, Vault>,
+    id: String,
+    page: u32,
+) -> Result<crate::core::transport::Page<crate::providers::pangolin::Resource>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::pangolin::Pangolin::from_profile(&profile)?
+        .resources(page)
+        .await
+}
+
+#[tauri::command]
 pub async fn resend_observe(
     vault: State<'_, Vault>,
     id: String,
