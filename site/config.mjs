@@ -6,7 +6,7 @@ export default {
   defaultLocale: 'zh-CN',
   release: {
     version: null, // null 从根目录 package.json 读取；也可以填写 "1.0.0"。
-    status: 'preview', // preview | published
+    status: 'published', // preview | published
   },
   screens: [
     { id: 'overview', image: 'overview-demo.webp' },
