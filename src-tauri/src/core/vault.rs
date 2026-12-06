@@ -334,6 +334,7 @@ mod tests {
                     resource: String::new(),
                     origin: None,
                     key_id: None,
+                    bucket: None,
                     allow_writes: false,
                 }),
             )

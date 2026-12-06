@@ -6,7 +6,7 @@ export const providerLabels: Record<Provider, string> = {
   cloudflare: 'Cloudflare', tailscale: 'Tailscale', headscale: 'Headscale',
   pangolin: 'Pangolin', resend: 'Resend', r2: 'R2 S3',
 }
-export type Credential = { secret: string; resource: string; origin?: string; keyId?: string; allowWrites: boolean }
+export type Credential = { secret: string; resource: string; origin?: string; keyId?: string; bucket?: string; allowWrites: boolean }
 export type CredentialSummary = Omit<Credential, 'secret' | 'keyId'> & { provider: Provider }
 export type Proxy = { mode: 'system' | 'direct' } | { mode: 'custom'; url: string; username?: string; password?: string }
 export type Profile = { id: string; name: string; proxyMode: Proxy['mode']; credentials: CredentialSummary[] }

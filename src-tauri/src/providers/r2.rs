@@ -1,0 +1,443 @@
+use std::time::SystemTime;
+
+use aws_credential_types::Credentials;
+use aws_sigv4::{
+    http_request::{
+        PayloadChecksumKind, PercentEncodingMode, SignableBody, SignableRequest, SigningSettings,
+        UriPathNormalizationMode, sign,
+    },
+    sign::v4,
+};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+use reqwest::{
+    Client, Method, Response, Url,
+    header::{HeaderMap, HeaderName, HeaderValue},
+};
+use serde::{Deserialize, Serialize};
+
+use crate::core::{
+    error::{AppError, Result},
+    profile::{Credential, Profile, Provider},
+    transport,
+};
+
+const URI_ESCAPE: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~');
+const MAX_OBJECT_KEY: usize = 1024;
+pub const BLOCK_BYTES: usize = 8 * 1024 * 1024;
+
+fn signing_error() -> AppError {
+    AppError::new(
+        "signing",
+        "CFDeck could not sign the R2 request. Check the credentials and the system clock.",
+    )
+}
+
+struct SignatureInput<'a> {
+    method: &'a Method,
+    url: &'a Url,
+    headers: &'a HeaderMap,
+    body: &'a [u8],
+    time: SystemTime,
+}
+
+fn signed_headers(
+    credential: Credentials,
+    region: &str,
+    input: SignatureInput<'_>,
+) -> Result<HeaderMap> {
+    let mut settings = SigningSettings::default();
+    // S3 每段只编码一次，且不能折叠对象键中的重复斜杠。
+    settings.percent_encoding_mode = PercentEncodingMode::Single;
+    settings.uri_path_normalization_mode = UriPathNormalizationMode::Disabled;
+    settings.payload_checksum_kind = PayloadChecksumKind::XAmzSha256;
+    let identity = credential.into();
+    let signing = v4::SigningParams::builder()
+        .identity(&identity)
+        .region(region)
+        .name("s3")
+        .time(input.time)
+        .settings(settings)
+        .build()
+        .map_err(|_| signing_error())?
+        .into();
+    let mut header_pairs = Vec::with_capacity(input.headers.len());
+    for (key, value) in input.headers {
+        header_pairs.push((key.as_str(), value.to_str().map_err(|_| signing_error())?));
+    }
+    let request = SignableRequest::new(
+        input.method.as_str(),
+        input.url.as_str(),
+        header_pairs.into_iter(),
+        SignableBody::Bytes(input.body),
+    )
+    .map_err(|_| signing_error())?;
+    let (instructions, _) = sign(request, &signing)
+        .map_err(|_| signing_error())?
+        .into_parts();
+    let mut headers = input.headers.clone();
+    for (name, value) in instructions.headers() {
+        let name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| signing_error())?;
+        let mut value = HeaderValue::from_str(value).map_err(|_| signing_error())?;
+        if name == reqwest::header::AUTHORIZATION || name == "x-amz-security-token" {
+            value.set_sensitive(true);
+        }
+        headers.insert(name, value);
+    }
+    Ok(headers)
+}
+
+fn r2_url(origin: &Url, bucket: &str, key: Option<&str>, query: &[(&str, &str)]) -> Result<Url> {
+    let has_bad_bucket = bucket.len() < 3
+        || bucket.len() > 63
+        || !bucket
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphanumeric)
+        || !bucket
+            .as_bytes()
+            .last()
+            .is_some_and(u8::is_ascii_alphanumeric)
+        || bucket
+            .bytes()
+            .any(|b| !(b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
+    if has_bad_bucket {
+        return Err(AppError::new("validation", "Enter a valid R2 bucket name."));
+    }
+    let mut target = format!("{}{bucket}", origin.as_str());
+    if let Some(key) = key {
+        if key.is_empty()
+            || key.len() > MAX_OBJECT_KEY
+            || key.chars().any(char::is_control)
+            || key.split('/').any(|segment| matches!(segment, "." | ".."))
+        {
+            return Err(AppError::new(
+                "validation",
+                "This object key cannot be sent safely.",
+            ));
+        }
+        target.push('/');
+        target.push_str(
+            &key.split('/')
+                .map(|part| utf8_percent_encode(part, URI_ESCAPE).to_string())
+                .collect::<Vec<_>>()
+                .join("/"),
+        );
+    }
+    if !query.is_empty() {
+        target.push('?');
+        target.push_str(
+            &query
+                .iter()
+                .map(|(key, value)| {
+                    format!(
+                        "{}={}",
+                        utf8_percent_encode(key, URI_ESCAPE),
+                        utf8_percent_encode(value, URI_ESCAPE)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("&"),
+        );
+    }
+    Url::parse(&target).map_err(|_| AppError::internal())
+}
+
+pub struct R2<'a> {
+    client: Client,
+    origin: Url,
+    credential: &'a Credential,
+}
+
+impl<'a> R2<'a> {
+    pub fn from_profile(profile: &'a Profile) -> Result<Self> {
+        let credential = profile.credentials.get(&Provider::R2).ok_or_else(|| {
+            AppError::new("not_configured", "Connect an R2 S3 credential in settings.")
+        })?;
+        credential.validate(Provider::R2)?;
+        Ok(Self {
+            client: transport::client(&profile.proxy)?,
+            origin: transport::https_origin(&format!(
+                "https://{}.r2.cloudflarestorage.com",
+                credential.resource
+            ))?,
+            credential,
+        })
+    }
+
+    async fn request(
+        &self,
+        method: Method,
+        url: Url,
+        headers: HeaderMap,
+        body: Vec<u8>,
+    ) -> Result<Response> {
+        let key_id = self.credential.key_id.as_ref().ok_or_else(signing_error)?;
+        let key = Credentials::new(key_id, &self.credential.secret, None, None, "CFDeck R2");
+        let headers = signed_headers(
+            key,
+            "auto",
+            SignatureInput {
+                method: &method,
+                url: &url,
+                headers: &headers,
+                body: &body,
+                time: SystemTime::now(),
+            },
+        )?;
+        transport::checked(
+            self.client
+                .request(method, url)
+                .headers(headers)
+                .body(body)
+                .send()
+                .await,
+        )
+    }
+
+    fn require_write(&self) -> Result<()> {
+        if self.credential.allow_writes {
+            Ok(())
+        } else {
+            Err(AppError::new(
+                "permission",
+                "Enable confirmed writes for this credential in settings.",
+            ))
+        }
+    }
+
+    pub async fn put(
+        &self,
+        bucket: &str,
+        key: &str,
+        media_type: &str,
+        body: Vec<u8>,
+    ) -> Result<()> {
+        self.require_write()?;
+        if body.len() > BLOCK_BYTES {
+            return Err(AppError::new(
+                "validation",
+                "Use multipart upload for files over 8 MiB.",
+            ));
+        }
+        let url = r2_url(&self.origin, bucket, Some(key), &[])?;
+        let mut headers = HeaderMap::new();
+        headers.insert(reqwest::header::CONTENT_TYPE, media_header(media_type));
+        // 不覆盖已有对象；预检 HEAD 无法避免两个客户端同时上传。
+        headers.insert(
+            reqwest::header::IF_NONE_MATCH,
+            HeaderValue::from_static("*"),
+        );
+        let _ = self.request(Method::PUT, url, headers, body).await?;
+        Ok(())
+    }
+
+    pub async fn delete(&self, bucket: &str, key: &str) -> Result<()> {
+        self.require_write()?;
+        let url = r2_url(&self.origin, bucket, Some(key), &[])?;
+        let _ = self
+            .request(Method::DELETE, url, HeaderMap::new(), Vec::new())
+            .await?;
+        Ok(())
+    }
+
+    pub async fn check(&self, bucket: &str) -> Result<()> {
+        let url = r2_url(
+            &self.origin,
+            bucket,
+            None,
+            &[("list-type", "2"), ("max-keys", "1")],
+        )?;
+        let response = self
+            .request(Method::GET, url, HeaderMap::new(), Vec::new())
+            .await?;
+        let bytes = transport::response_bytes(response).await?;
+        let _: S3List = decode_xml(&bytes, "ListBucketResult")?;
+        Ok(())
+    }
+
+    pub async fn list(
+        &self,
+        bucket: &str,
+        prefix: &str,
+        cursor: Option<&str>,
+    ) -> Result<ObjectPage> {
+        if prefix.len() > MAX_OBJECT_KEY || prefix.chars().any(char::is_control) {
+            return Err(AppError::new(
+                "validation",
+                "This object key cannot be sent safely.",
+            ));
+        }
+        let mut query = vec![
+            ("list-type", "2"),
+            ("delimiter", "/"),
+            ("max-keys", "100"),
+            ("prefix", prefix),
+        ];
+        if let Some(cursor) = cursor {
+            if cursor.len() > 16384 || cursor.chars().any(char::is_control) {
+                return Err(AppError::new(
+                    "validation",
+                    "The pagination cursor is invalid.",
+                ));
+            }
+            query.push(("continuation-token", cursor));
+        }
+        let url = r2_url(&self.origin, bucket, None, &query)?;
+        let response = self
+            .request(Method::GET, url, HeaderMap::new(), Vec::new())
+            .await?;
+        let bytes = transport::response_bytes(response).await?;
+        let page: S3List = decode_xml(&bytes, "ListBucketResult")?;
+        Ok(ObjectPage {
+            objects: page.objects,
+            prefixes: page.prefixes.into_iter().map(|item| item.prefix).collect(),
+            cursor: if page.is_truncated {
+                Some(page.next_continuation_token.ok_or_else(xml_error)?)
+            } else {
+                None
+            },
+        })
+    }
+}
+
+fn media_header(media_type: &str) -> HeaderValue {
+    let safe = match media_type {
+        "image/png" => "image/png",
+        "image/jpeg" => "image/jpeg",
+        "image/gif" => "image/gif",
+        "image/webp" => "image/webp",
+        "image/avif" => "image/avif",
+        _ => "application/octet-stream",
+    };
+    HeaderValue::from_static(safe)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct S3List {
+    is_truncated: bool,
+    next_continuation_token: Option<String>,
+    #[serde(rename = "Contents", default)]
+    objects: Vec<Object>,
+    #[serde(rename = "CommonPrefixes", default)]
+    prefixes: Vec<Prefix>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Prefix {
+    prefix: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all(deserialize = "PascalCase", serialize = "camelCase"))]
+pub struct Object {
+    key: String,
+    size: u64,
+    last_modified: Option<String>,
+    #[serde(rename(deserialize = "ETag"))]
+    etag: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct ObjectPage {
+    objects: Vec<Object>,
+    prefixes: Vec<String>,
+    cursor: Option<String>,
+}
+
+fn xml_error() -> AppError {
+    AppError::new("response", "R2 returned an unexpected result.")
+}
+
+fn decode_xml<T: serde::de::DeserializeOwned>(bytes: &[u8], name: &str) -> Result<T> {
+    use quick_xml::{Reader, events::Event};
+    let mut reader = Reader::from_reader(bytes);
+    reader.config_mut().trim_text(true);
+    loop {
+        match reader.read_event().map_err(|_| xml_error())? {
+            Event::Start(element) | Event::Empty(element) => {
+                // 包含 <Error> 的 HTTP 200 也须显式失败，且不向界面回传响应正文。
+                if element.local_name().as_ref() != name {
+                    return Err(xml_error());
+                }
+                break;
+            }
+            Event::Decl(_) | Event::Comment(_) => {}
+            Event::Text(text) if text.is_empty() => {}
+            _ => return Err(xml_error()),
+        }
+    }
+    quick_xml::de::from_reader(bytes).map_err(|_| xml_error())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn s3_signing_matches_published_aws_vector() {
+        // AWS 官方 S3 GET test.txt 示例，以下是公开测试凭证。
+        let url = Url::parse("https://examplebucket.s3.amazonaws.com/test.txt").unwrap();
+        let mut input = HeaderMap::new();
+        input.insert(
+            reqwest::header::RANGE,
+            HeaderValue::from_static("bytes=0-9"),
+        );
+        let credential = Credentials::new(
+            "AKIAIOSFODNN7EXAMPLE",
+            "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+            None,
+            None,
+            "AWS example",
+        );
+        let signed = signed_headers(
+            credential,
+            "us-east-1",
+            SignatureInput {
+                method: &Method::GET,
+                url: &url,
+                headers: &input,
+                body: &[],
+                time: UNIX_EPOCH + Duration::from_secs(1_369_353_600),
+            },
+        )
+        .unwrap();
+        let auth = &signed[reqwest::header::AUTHORIZATION];
+        assert!(auth.is_sensitive());
+        assert!(
+            auth.to_str()
+                .unwrap()
+                .ends_with("f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41")
+        );
+    }
+
+    #[test]
+    fn preserves_object_slashes_and_escapes_unicode_once() {
+        let origin = Url::parse("https://account.r2.cloudflarestorage.com/").unwrap();
+        let resolved = r2_url(
+            &origin,
+            "test-bucket",
+            Some("图//a b.'%"),
+            &[("continuation-token", "a+=/")],
+        )
+        .unwrap();
+        assert_eq!(resolved.path(), "/test-bucket/%E5%9B%BE//a%20b.%27%25");
+        assert_eq!(resolved.query(), Some("continuation-token=a%2B%3D%2F"));
+        assert!(r2_url(&origin, "test-bucket", Some("images/../asset"), &[]).is_err());
+    }
+
+    #[test]
+    fn parses_prefixes_objects_and_escaped_content_and_rejects_error_xml() {
+        let payload = br#"<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>a&amp;b</NextContinuationToken><Contents><Key>a.png</Key><Size>42</Size></Contents><CommonPrefixes><Prefix>images/</Prefix></CommonPrefixes></ListBucketResult>"#;
+        let page: S3List = decode_xml(payload, "ListBucketResult").unwrap();
+        assert_eq!(page.prefixes[0].prefix, "images/");
+        assert_eq!(page.objects[0].size, 42);
+        assert_eq!(page.next_continuation_token.as_deref(), Some("a&b"));
+        assert!(decode_xml::<S3List>(b"<Error/>", "ListBucketResult").is_err());
+    }
+}

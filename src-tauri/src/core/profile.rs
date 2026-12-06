@@ -36,6 +36,8 @@ pub struct Credential {
     pub resource: String,
     pub origin: Option<String>,
     pub key_id: Option<String>,
+    #[serde(default)]
+    pub bucket: Option<String>,
     pub allow_writes: bool,
 }
 
@@ -65,6 +67,16 @@ impl Credential {
         }
         if matches!(provider, Provider::Headscale | Provider::Pangolin) {
             super::transport::https_origin(self.origin.as_deref().unwrap_or_default())?;
+        }
+        if provider == Provider::R2 {
+            if let Some(origin) = self.origin.as_deref() {
+                super::transport::https_origin(origin)?;
+            }
+            if let Some(bucket) = self.bucket.as_deref()
+                && (bucket.is_empty() || bucket.len() > 63 || bucket.chars().any(char::is_control))
+            {
+                return Err(AppError::new("validation", "Enter a valid R2 bucket name."));
+            }
         }
         if matches!(provider, Provider::Tailscale | Provider::Pangolin) && self.resource.is_empty()
         {
@@ -99,6 +111,7 @@ pub struct CredentialSummary {
     pub provider: Provider,
     pub resource: String,
     pub origin: Option<String>,
+    pub bucket: Option<String>,
     pub allow_writes: bool,
 }
 
@@ -128,6 +141,7 @@ impl From<&Profile> for ProfileSummary {
                     provider: *provider,
                     resource: cred.resource.clone(),
                     origin: cred.origin.clone(),
+                    bucket: cred.bucket.clone(),
                     allow_writes: cred.allow_writes,
                 })
                 .collect(),

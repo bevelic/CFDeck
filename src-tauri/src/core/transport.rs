@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use reqwest::{Client, Proxy, Url, redirect::Policy};
+use reqwest::{Client, Proxy, Response, Url, redirect::Policy};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
@@ -108,8 +108,8 @@ fn network_error(error: reqwest::Error) -> AppError {
     }
 }
 
-pub async fn json<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T> {
-    let mut response = request.send().await.map_err(network_error)?;
+pub fn checked(response: std::result::Result<Response, reqwest::Error>) -> Result<Response> {
+    let response = response.map_err(network_error)?;
     if !response.status().is_success() {
         let retry_after = response
             .headers()
@@ -118,6 +118,10 @@ pub async fn json<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Resu
             .and_then(|v| v.parse::<u64>().ok());
         return Err(AppError::http(response.status().as_u16(), retry_after));
     }
+    Ok(response)
+}
+
+pub async fn response_bytes(mut response: Response) -> Result<Vec<u8>> {
     let too_large = || {
         AppError::new(
             "response_size",
@@ -137,6 +141,11 @@ pub async fn json<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Resu
         }
         bytes.extend_from_slice(&chunk);
     }
+    Ok(bytes)
+}
+
+pub async fn json<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T> {
+    let bytes = response_bytes(checked(request.send().await)?).await?;
     serde_json::from_slice(&bytes)
         .map_err(|_| AppError::new("response", "The provider returned an unexpected response."))
 }

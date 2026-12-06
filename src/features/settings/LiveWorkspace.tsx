@@ -6,6 +6,7 @@ import { useLanguage } from '../../components/Language'
 import { errorText, live, providerLabels, providers, type Probe, type Profile, type Provider, type Proxy } from '../../model/live'
 import type { Page } from '../../model/types'
 import { LiveDomains } from '../domains/LiveDomains'
+import { R2Browser } from '../tools/R2Browser'
 
 const resourceLabel: Record<Provider, string> = {
   cloudflare: 'Cloudflare account ID', r2: 'Cloudflare account ID',
@@ -47,6 +48,7 @@ function ProfileSettings({ profile, onChange, onRemove }: {
           resource: String(values.get('resource') ?? '').trim(),
           origin: String(values.get('origin') ?? '').trim() || undefined,
           keyId: String(values.get('key-id') ?? '').trim() || undefined,
+          bucket: String(values.get('bucket') ?? '').trim() || undefined,
           allowWrites: values.has('writes'),
         }
         const input = form.elements.namedItem('secret')
@@ -61,7 +63,11 @@ function ProfileSettings({ profile, onChange, onRemove }: {
         {(provider === 'headscale' || provider === 'pangolin') &&
           <label key={provider + '-origin'}>{t('HTTPS origin')}<input name="origin" required type="url" placeholder="https://host.example"
             defaultValue={profile.credentials.find(item => item.provider === provider)?.origin ?? ''}/></label>}
-        {provider === 'r2' && <label>{t('Access key ID')}<input name="key-id" required autoComplete="off" maxLength={128}/></label>}
+        {provider === 'r2' && <>
+          <label>{t('Access key ID')}<input name="key-id" required autoComplete="off" maxLength={128}/></label>
+          <label>{t('Default bucket (optional)')}<input name="bucket" maxLength={63} autoComplete="off" defaultValue={profile.credentials.find(item => item.provider === 'r2')?.bucket ?? ''}/></label>
+          <label>{t('Public HTTPS origin (optional)')}<input name="origin" type="url" placeholder="https://assets.example" autoComplete="off" defaultValue={profile.credentials.find(item => item.provider === 'r2')?.origin ?? ''}/></label>
+        </>}
         <label>{t(provider === 'r2' ? 'Secret access key' : 'API credential')}<input name="secret" type="password" required maxLength={4096} autoComplete="off"/></label>
         <label className="inline-label"><input name="writes" type="checkbox"/>{t('Allow explicitly confirmed writes')}</label>
         <Button type="submit" variant="default" disabled={busy}>{t('Save credential')}</Button>
@@ -204,7 +210,8 @@ export function LiveWorkspace({ page, onSettings, onDemo }: { page: Page; onSett
       onChange={next => setProfiles(items => items.map(item => item.id === next.id ? next : item))}
       onRemove={async () => { await live.remove(profile.id); setProfiles(items => items.filter(item => item.id !== profile.id)); setSelected('') }}/>}
     {state === 'unlocked' && page === 'domains' && profile && <LiveDomains key={profile.id} profile={profile} onSettings={onSettings}/>}
-    {state === 'unlocked' && page !== 'settings' && !(page === 'domains' && profile) && <section className="panel">
+    {state === 'unlocked' && page === 'tools' && profile && <R2Browser key={profile.id} profile={profile} onSettings={onSettings}/>}
+    {state === 'unlocked' && page !== 'settings' && !((page === 'domains' || page === 'tools') && profile) && <section className="panel">
       <div className="panel-head"><h2>{profile ? profile.name : t('Create a profile')}</h2></div>
       <p className="muted">{t(profile ? 'Manage and verify credentials in settings. This panel has no connected data feed yet.' : 'Add provider credentials to an encrypted local profile.')}</p>
       <Button onClick={onSettings}>{t('Profile settings')}</Button>

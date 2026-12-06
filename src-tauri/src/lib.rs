@@ -45,6 +45,9 @@ pub fn run() {
             commands::cf_redirect_change,
             commands::cf_redirect_status,
             native::native_locale,
+            commands::r2_objects,
+            commands::r2_put,
+            commands::r2_delete,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run CFDeck");

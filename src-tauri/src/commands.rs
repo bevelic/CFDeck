@@ -194,3 +194,63 @@ pub async fn cf_redirect_status(
     let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
     crate::providers::redirects::operation(&client, &operation).await
 }
+
+#[tauri::command]
+pub async fn r2_objects(
+    vault: State<'_, Vault>,
+    id: String,
+    bucket: String,
+    prefix: String,
+    cursor: Option<String>,
+) -> Result<crate::providers::r2::ObjectPage> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::r2::R2::from_profile(&profile)?;
+    client.list(&bucket, &prefix, cursor.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn r2_put(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<()> {
+    use tauri::ipc::InvokeBody;
+    let header = |name| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .ok_or_else(|| AppError::new("validation", "The file metadata could not be read."))
+    };
+    let id = header("x-cfdeck-profile")?.to_owned();
+    let bucket = header("x-cfdeck-bucket")?.to_owned();
+    let key = percent_encoding::percent_decode_str(header("x-cfdeck-key")?)
+        .decode_utf8()
+        .map_err(|_| AppError::new("validation", "The file metadata could not be read."))?
+        .into_owned();
+    let media = header("x-cfdeck-media")?.to_owned();
+    let InvokeBody::Raw(body) = request.body() else {
+        return Err(AppError::new(
+            "validation",
+            "The file could not be transferred to the app.",
+        ));
+    };
+    if body.len() > crate::providers::r2::BLOCK_BYTES {
+        return Err(AppError::new(
+            "validation",
+            "Use multipart upload for files over 8 MiB.",
+        ));
+    }
+    let profile = app.state::<Vault>().profile(&id)?;
+    let body = body.clone();
+    let client = crate::providers::r2::R2::from_profile(&profile)?;
+    client.put(&bucket, &key, &media, body).await
+}
+
+#[tauri::command]
+pub async fn r2_delete(
+    vault: State<'_, Vault>,
+    id: String,
+    bucket: String,
+    key: String,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::r2::R2::from_profile(&profile)?;
+    client.delete(&bucket, &key).await
+}

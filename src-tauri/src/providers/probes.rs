@@ -66,7 +66,28 @@ async fn run_probe(client: &Client, provider: Provider, credential: &Credential)
 pub async fn probe_all(profile: Profile) -> Result<Vec<ProbeResult>> {
     let client = transport::client(&profile.proxy)?;
     let mut pending = JoinSet::new();
+    if let Some(credential) = profile.credentials.get(&Provider::R2) {
+        let profile = profile.clone();
+        let bucket = credential.bucket.clone();
+        pending.spawn(async move {
+            let queue = async {
+                let bucket = bucket.as_deref().ok_or_else(|| {
+                    AppError::new("unsupported", "R2 requires a bucket-level S3 check.")
+                })?;
+                super::r2::R2::from_profile(&profile)?.check(bucket).await
+            };
+            let detail = queue.await.err();
+            ProbeResult {
+                provider: Provider::R2,
+                available: detail.is_none(),
+                detail,
+            }
+        });
+    }
     for (provider, credential) in profile.credentials {
+        if provider == Provider::R2 {
+            continue;
+        }
         let client = client.clone();
         pending.spawn(async move {
             let detail = run_probe(&client, provider, &credential).await.err();

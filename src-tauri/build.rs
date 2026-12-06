@@ -20,6 +20,9 @@ fn main() {
         "cf_redirect_change",
         "cf_redirect_status",
         "native_locale",
+        "r2_objects",
+        "r2_put",
+        "r2_delete",
     ];
     tauri_build::try_build(
         tauri_build::Attributes::new()
