@@ -1,3 +1,5 @@
+mod access_apps;
+pub use access_apps::{AccessAppChange, ManagedAccessApp};
 mod access_policies;
 pub use access_policies::{PolicyChange, PolicySnapshot, ReusablePolicy};
 mod connectors;

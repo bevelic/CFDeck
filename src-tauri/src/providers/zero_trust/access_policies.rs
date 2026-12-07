@@ -172,7 +172,7 @@ impl Conditions {
 
 // PUT takes a full policy. Preserve every known writable field, and refuse future fields
 // rather than risk resetting a condition or approval requirement that we cannot round-trip.
-fn editable_fields(raw: &Value) -> Result<Map<String, Value>> {
+pub(super) fn editable_fields(raw: &Value) -> Result<Map<String, Value>> {
     let write = [
         "name",
         "decision",
@@ -196,6 +196,7 @@ fn editable_fields(raw: &Value) -> Result<Map<String, Value>> {
         "account_id",
         "app_count",
         "reusable",
+        "precedence",
     ];
     let mut fields = Map::new();
     for (key, value) in raw.as_object().ok_or_else(invalid)? {
@@ -263,7 +264,7 @@ impl Cloudflare<'_> {
         transport::cloudflare_page(paginate(self.reusable_request(Method::GET, None)?, page)?).await
     }
 
-    async fn reusable_raw(&self, policy: &str) -> Result<Value> {
+    pub(super) async fn reusable_raw(&self, policy: &str) -> Result<Value> {
         let raw: Value =
             transport::cloudflare(self.reusable_request(Method::GET, Some(policy))?).await?;
         if raw["id"].as_str() != Some(policy)

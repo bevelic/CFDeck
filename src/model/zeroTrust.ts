@@ -46,6 +46,13 @@ export type PolicyChange =
   | {operation:'create';name:string;decision:string;conditions:Conditions}
   | {operation:'edit';policy:string;fingerprint:string;name:string;decision:string;conditions:Conditions|null}
   | {operation:'remove';policy:string;fingerprint:string}
+export type PolicyLink = {id:string;name:string;reusable:boolean}
+export type ManagedAccessApp = {fingerprint:string;name:string;sessionDuration:string;publicHosts:string[]|null;policies:PolicyLink[];canReplaceLinks:boolean}
+export type AccessAppInput = {name:string;sessionHours:number|null;hosts:string[]|null;reusablePolicies:string[]|null}
+export type AccessAppChange =
+  | {operation:'create';input:AccessAppInput}
+  | {operation:'edit';app:string;fingerprint:string;input:AccessAppInput}
+  | {operation:'remove';app:string;fingerprint:string;confirmedName:string}
 export const trustApi = {
   tunnels: (id:string,page:number, name?:string, status?:string) => invoke<ListPage<Tunnel>>('cf_tunnels',{id,page,name:name || null,status:status || null}),
   tunnel: (id:string,tunnel:string) => invoke<TunnelDetail>('cf_tunnel_detail',{id,tunnel}),
@@ -73,6 +80,8 @@ export const trustApi = {
   reusablePolicies: (id:string,page:number) => invoke<ListPage<ReusablePolicy>>('cf_reusable_access_policies',{id,page}),
   reusablePolicy: (id:string,policy:string) => invoke<PolicySnapshot>('cf_reusable_access_policy',{id,policy}),
   changeReusablePolicy: (id:string,change:PolicyChange) => invoke<void>('cf_reusable_access_policy_change',{id,change}),
+  managedApp: (id:string,app:string,deletePreview:boolean) => invoke<ManagedAccessApp>('cf_managed_access_app',{id,app,deletePreview}),
+  changeAccessApp: (id:string,change:AccessAppChange) => invoke<void>('cf_managed_access_app_change',{id,change}),
 }
 
 export const sampleTunnels: ListPage<Tunnel> = {totalPages:1,items:[

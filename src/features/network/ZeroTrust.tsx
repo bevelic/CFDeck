@@ -11,6 +11,7 @@ import { VirtualNetworks } from './VirtualNetworks'
 import { ConnectorDetails, TunnelDeployment } from './TunnelConnectors'
 import { TunnelDnsBinding } from './TunnelDnsBinding'
 import { ReusableAccessPolicies } from './ReusableAccessPolicies'
+import { AccessAppEditor, ManageAccessApp } from './AccessAppManagement'
 
 export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()=>void}) {
   const {t} = useLanguage()
@@ -24,7 +25,7 @@ export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()
   return <div className="stack">
     <Tunnels key={id} id={id} canWrite={canWrite} onSettings={onSettings}/>
     {id && <VirtualNetworks id={id} canWrite={canWrite}/>}
-    <Access id={id}/>
+    <Access key={id} id={id} canWrite={canWrite}/>
     {id && <ReusableAccessPolicies key={id} id={id} canWrite={canWrite}/>}
   </div>
 }
@@ -126,17 +127,23 @@ function TunnelDetails({id,tunnel,canWrite}: {id?:string;tunnel:Tunnel;canWrite:
   </div>
 }
 
-function Access({id}: {id?:string}) {
+function Access({id,canWrite}: {id?:string;canWrite:boolean}) {
   const {t} = useLanguage()
   const [page,setPage] = useState(1)
   const [selected,setSelected] = useState('')
+  const [creating,setCreating] = useState(false)
+  const [notice,setNotice] = useState('')
   const load = useCallback(() => trustApi.apps(id!,page),[id,page])
   const query = useProviderQuery(id ? load : undefined)
   const list = id ? query.data : sampleApps
+  function changed() {setCreating(false);setSelected('');setNotice('Cloudflare confirmed the Access application change.');query.refresh()}
   return <section className="panel stack">
     <div className="panel-head"><h2>Cloudflare Access</h2>{!id && <span className="eyebrow">{t('SYNTHETIC')}</span>}
       <Button onClick={query.refresh}><RotateCcw size={15}/>{t('Refresh')}</Button></div>
     <p className="muted">{t('Policy decisions show configuration. CFDeck does not test sign-in or effective access.')}</p>
+    {notice && <p role="status">{t(notice)}</p>}
+    {id && canWrite && !creating && <div><Button onClick={()=>{setNotice('');setSelected('');setCreating(true)}}>{t('Create self-hosted Access app')}</Button></div>}
+    {id && canWrite && creating && <AccessAppEditor id={id} onChanged={changed} onClose={()=>setCreating(false)}/>}
     {typeof list === 'string' ? <p className="notice" role="alert">{t(list)}</p>
       : !list ? <p aria-busy="true">{t('Loading Access apps…')}</p>
       : <>
@@ -145,8 +152,9 @@ function Access({id}: {id?:string}) {
             <small>{Array.from(new Set((app.destinations?.length
               ? app.destinations.map(destination=>destination.uri || destination.hostname || destination.cidr || destination.worker_id || destination.type)
               : [...(app.selfHostedDomains ?? []),app.domain]).filter(Boolean))).join(' · ') || t(app.type ?? 'Unknown')}</small>
-          </span><Button aria-expanded={selected===app.id} onClick={() => setSelected(value=>value===app.id ? '' : app.id)}>{t('View policies')}</Button></div>
-          {selected===app.id && <>{id && <AccessAppDetails id={id} app={app.id}/>}<AccessPolicies id={id} app={app.id}/></>}
+          </span><Button disabled={creating} aria-expanded={selected===app.id} onClick={() => setSelected(value=>value===app.id ? '' : app.id)}>{t('View policies')}</Button></div>
+          {selected===app.id && <>{id && <AccessAppDetails id={id} app={app.id}/>}<AccessPolicies id={id} app={app.id}/>
+            {id && canWrite && app.type==='self_hosted' && <ManageAccessApp id={id} app={app.id} appName={app.name??app.id} onChanged={changed}/>}</>}
         </div>)}
         {!list.items.length && <p>{t('No Access apps returned.')}</p>}
         <Pagination page={page} total={list.totalPages} count={list.items.length} onPage={next=>{setSelected('');setPage(next)}}/>

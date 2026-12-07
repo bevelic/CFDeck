@@ -255,6 +255,31 @@ pub async fn cf_reusable_access_policies(
 }
 
 #[tauri::command]
+pub async fn cf_managed_access_app(
+    vault: State<'_, Vault>,
+    id: String,
+    app: String,
+    delete_preview: bool,
+) -> Result<crate::providers::zero_trust::ManagedAccessApp> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .managed_access_app(&app, delete_preview)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_managed_access_app_change(
+    vault: State<'_, Vault>,
+    id: String,
+    change: crate::providers::zero_trust::AccessAppChange,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .change_access_app(change)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_reusable_access_policy(
     vault: State<'_, Vault>,
     id: String,

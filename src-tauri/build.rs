@@ -41,6 +41,8 @@ fn main() {
         "cf_tunnel_detail",
         "cf_tunnel_connector",
         "cf_reusable_access_policies",
+        "cf_managed_access_app",
+        "cf_managed_access_app_change",
         "cf_reusable_access_policy",
         "cf_reusable_access_policy_change",
         "cf_tunnel_dns_binding",
