@@ -1,3 +1,7 @@
+mod lifecycle;
+
+pub use lifecycle::{DeletePreview, PrivateRoutes};
+
 use futures_util::future::join;
 use reqwest::{Method, Url};
 use serde::{Deserialize, Serialize};
@@ -15,6 +19,8 @@ pub struct Tunnel {
     name: String,
     status: Option<String>,
     config_src: Option<String>,
+    #[serde(skip_serializing)]
+    account_tag: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -57,7 +63,6 @@ pub struct Connector {
 pub struct Connection {
     id: Option<String>,
     colo_name: Option<String>,
-    is_pending_reconnect: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -113,10 +118,23 @@ fn safe_origin(value: &str) -> Option<String> {
 }
 
 impl Cloudflare<'_> {
-    pub async fn tunnels(&self, page: u32) -> Result<Page<Tunnel>> {
-        let request = self
+    pub async fn tunnels(
+        &self,
+        page: u32,
+        name: Option<&str>,
+        status: Option<&str>,
+    ) -> Result<Page<Tunnel>> {
+        let mut request = self
             .request(Method::GET, &["accounts", self.account_id(), "cfd_tunnel"])?
             .query(&[("is_deleted", false)]);
+        if let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) {
+            request = request.query(&[("name", name)]);
+        }
+        if let Some(status) =
+            status.filter(|status| matches!(*status, "healthy" | "degraded" | "down" | "inactive"))
+        {
+            request = request.query(&[("status", status)]);
+        }
         transport::cloudflare_page(paginate(request, page)?).await
     }
 

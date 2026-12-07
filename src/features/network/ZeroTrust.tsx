@@ -4,6 +4,7 @@ import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import type { Profile } from '../../model/live'
 import { sampleApps, samplePolicies, sampleTunnel, sampleTunnels, trustApi, type Tunnel } from '../../model/zeroTrust'
+import { TunnelControls, TunnelNameForm, TunnelPrivateRoutes } from './TunnelManagement'
 import { useProviderQuery } from '../../model/useProviderQuery'
 import { Pagination } from '../../components/Pagination'
 
@@ -16,22 +17,49 @@ export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()
     </section>
   }
   return <div className="stack">
-    <Tunnels id={id}/>
+    <Tunnels id={id} canWrite={profile?.credentials.some(item => item.provider === 'cloudflare' && item.allowWrites) ?? false} onSettings={onSettings}/>
     <Access id={id}/>
   </div>
 }
 
-function Tunnels({id}: {id?:string}) {
+function Tunnels({id,canWrite,onSettings}: {id?:string;canWrite:boolean;onSettings?:()=>void}) {
   const {t} = useLanguage()
   const [page,setPage] = useState(1)
   const [selected,setSelected] = useState('')
-  const load = useCallback(() => trustApi.tunnels(id!,page),[id,page])
+  const [filters,setFilters] = useState({name:'',status:''})
+  const [creating,setCreating] = useState(false)
+  const [note,setNote] = useState('')
+  const load = useCallback(() => trustApi.tunnels(id!,page,filters.name,filters.status),[id,page,filters])
+
   const query = useProviderQuery(id ? load : undefined)
   const list = id ? query.data : sampleTunnels
+  const changed = (message: string) => {
+    setSelected(''); setCreating(false); setNote(message)
+    query.refresh()
+  }
+  const deleted = (count:number) => {
+    if (page > 1 && count === 1) setPage(page - 1)
+    changed('Tunnel deletion confirmed by Cloudflare.')
+  }
   return <section className="panel stack">
     <div className="panel-head"><h2>Cloudflare Tunnel</h2>{!id && <span className="eyebrow">{t('SYNTHETIC')}</span>}
       <Button onClick={query.refresh}><RotateCcw size={15}/>{t('Refresh')}</Button></div>
     <p className="muted">{t('Tunnel health comes from Cloudflare. A healthy tunnel does not guarantee that its upstream service is reachable.')}</p>
+    {id && <form className="actions" onSubmit={event=>{
+      event.preventDefault()
+      const data = new FormData(event.currentTarget)
+      setSelected(''); setPage(1); setFilters({name:String(data.get('name')).trim(),status:String(data.get('status'))})
+    }}>
+      <label>{t('Tunnel name')}<input name="name" maxLength={128} type="search"/></label>
+      <label>{t('Status')}<select name="status" defaultValue="">
+        <option value="">{t('All statuses')}</option>
+        {['healthy','degraded','down','inactive'].map(status=><option key={status} value={status}>{t(status)}</option>)}
+      </select></label>
+      <Button type="submit">{t('Filter tunnels')}</Button>
+      {canWrite && <Button type="button" onClick={()=>{setNote('');setCreating(value=>!value)}} aria-expanded={creating}>{t('Create tunnel')}</Button>}
+    </form>}
+    {creating && id && canWrite && <TunnelNameForm id={id} onCancel={()=>setCreating(false)} onSaved={changed}/>}
+    {note && <p className="notice" role="status">{t(note)}</p>}
     {typeof list === 'string' ? <p className="notice" role="alert">{t(list)}</p>
       : !list ? <p aria-busy="true">{t('Loading Cloudflare tunnels…')}</p>
       : <>
@@ -41,6 +69,10 @@ function Tunnels({id}: {id?:string}) {
           </span><span className="tag">{t(tunnel.status ?? 'Unknown')}</span>
           <Button aria-expanded={selected===tunnel.id} onClick={() => setSelected(value => value===tunnel.id ? '' : tunnel.id)}>{t('Tunnel details')}</Button></div>
           {selected===tunnel.id && <TunnelDetails id={id} tunnel={tunnel}/>}
+          {selected===tunnel.id && id && <>
+            <TunnelPrivateRoutes id={id} tunnel={tunnel.id}/>
+            <TunnelControls id={id} tunnel={tunnel} canWrite={canWrite} onSettings={onSettings} onChanged={changed} onDeleted={()=>deleted(list.items.length)}/>
+          </>}
         </div>)}
         {!list.items.length && <p>{t('No tunnels returned.')}</p>}
         <Pagination page={page} total={list.totalPages} count={list.items.length} onPage={next=>{setSelected('');setPage(next)}}/>
@@ -64,7 +96,7 @@ function TunnelDetails({id,tunnel}: {id?:string;tunnel:Tunnel}) {
               <small>{connector.version ?? t('Unknown')}{connector.runAt && ` · ${connector.runAt}`}</small>
             </span>
             {connector.connections?.map((connection,i) => <span className="tag" key={connection.id ?? i}>
-              {connection.coloName ?? t('Unknown')} · {t(connection.isPendingReconnect === true ? 'Reconnecting' : connection.isPendingReconnect === false ? 'Connected' : 'Unknown')}
+              {connection.coloName ?? t('Unknown')}
             </span>)}
             {!connector.connections?.length && <span className="tag">{t(connector.connections ? 'No edge connections' : 'Unknown')}</span>}
           </div>)}

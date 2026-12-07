@@ -3,16 +3,29 @@ import type { ListPage } from './dns'
 
 type Outcome<T> = {Ok:T}|{Err:{message:string}}
 export type Tunnel = {id:string;name:string;status:string|null;configSrc:string|null}
-type EdgeLink = {id:string|null;coloName:string|null;isPendingReconnect:boolean|null}
+type EdgeLink = {id:string|null;coloName:string|null}
 type Connector = {id:string|null;version:string|null;runAt:string|null;connections:EdgeLink[]|null}
 type Mapping = {hostname:string;path:string|null;service:string|null}
 export type TunnelDetail = {connectors:Outcome<Connector[]>;ingress:Outcome<Mapping[]>}
 export type AccessApp = {id:string;name:string|null;domain:string|null;type:string|null;selfHostedDomains:string[]|null}
 export type AccessPolicy = {id:string|null;name:string|null;decision:string|null;precedence:number|null}
 
+export type TunnelDeletePreview = {
+  confirmation: string|null; checkedAt: number; account: string
+  impact: {name:string;status:string|null;configSource:string|null;connectors:number|null;cidrRoutes:boolean|null;hostnameRoutes:boolean|null;publicHostnames:string[]|null}
+}
+export type PrivateRoute = {id:string;network:string|null;hostname:string|null;virtualNetworkId:string|null}
+export type PrivateRoutes = {cidr:ListPage<PrivateRoute>;hostnames:ListPage<PrivateRoute>}
+
 export const trustApi = {
-  tunnels: (id:string,page:number) => invoke<ListPage<Tunnel>>('cf_tunnels',{id,page}),
+  tunnels: (id:string,page:number, name?:string, status?:string) => invoke<ListPage<Tunnel>>('cf_tunnels',{id,page,name:name || null,status:status || null}),
   tunnel: (id:string,tunnel:string) => invoke<TunnelDetail>('cf_tunnel_detail',{id,tunnel}),
+  previewDelete: (id:string,tunnel:string) => invoke<TunnelDeletePreview>('cf_tunnel_delete_preview',{id,tunnel}),
+  delete: (id:string,tunnel:string,confirmation:string,acknowledge:boolean) => invoke<void>('cf_tunnel_delete',{id,tunnel,confirmation,acknowledge}),
+  deleted: (id:string,tunnel:string) => invoke<boolean>('cf_tunnel_deleted',{id,tunnel}),
+  create: (id:string,name:string) => invoke<Tunnel>('cf_tunnel_create',{id,name}),
+  rename: (id:string,tunnel:string,previous:string,name:string) => invoke<Tunnel>('cf_tunnel_rename',{id,tunnel,previous,name}),
+  privateRoutes: (id:string,tunnel:string,page:number) => invoke<PrivateRoutes>('cf_tunnel_private_routes',{id,tunnel,page}),
   apps: (id:string,page:number) => invoke<ListPage<AccessApp>>('cf_access_apps',{id,page}),
   policies: (id:string,app:string,page:number) => invoke<ListPage<AccessPolicy>>('cf_access_policies',{id,app,page}),
 }
@@ -24,7 +37,7 @@ export const sampleTunnels: ListPage<Tunnel> = {totalPages:1,items:[
 export function sampleTunnel(id:string): TunnelDetail {
   return {
     connectors:{Ok:[{id:'example-connector',version:'2026.10.1',runAt:null,
-      connections:[{id:'c1',coloName:'SJC',isPendingReconnect:false},{id:'c2',coloName:'LAX',isPendingReconnect:true}]}]},
+      connections:[{id:'c1',coloName:'SJC'},{id:'c2',coloName:'LAX'}]}]},
     ingress:id==='local' ? {Err:{message:'This tunnel manages ingress locally. Check the cloudflared YAML on the origin.'}} :
       {Ok:[{hostname:'dashboard.harbor.example',path:null,service:'https://localhost:8000'}]},
   }

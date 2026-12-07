@@ -204,10 +204,12 @@ pub async fn cf_tunnels(
     vault: State<'_, Vault>,
     id: String,
     page: u32,
+    name: Option<String>,
+    status: Option<String>,
 ) -> Result<crate::core::transport::Page<crate::providers::zero_trust::Tunnel>> {
     let profile = vault.profile(&id)?;
     crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
-        .tunnels(page)
+        .tunnels(page, name.as_deref(), status.as_deref())
         .await
 }
 
@@ -220,6 +222,85 @@ pub async fn cf_tunnel_detail(
     let profile = vault.profile(&id)?;
     crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
         .tunnel_detail(&tunnel)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_tunnel_delete_preview(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+) -> Result<crate::providers::zero_trust::DeletePreview> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_delete_preview(&id, &tunnel)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_tunnel_delete(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+    confirmation: String,
+    acknowledge: bool,
+) -> Result<()> {
+    let confirmation = uuid::Uuid::parse_str(&confirmation)
+        .map_err(|_| AppError::new("validation", "Invalid tunnel confirmation."))?;
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_delete(&id, &tunnel, confirmation, acknowledge)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_tunnel_deleted(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+) -> Result<bool> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_deleted(&tunnel)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_tunnel_create(
+    vault: State<'_, Vault>,
+    id: String,
+    name: String,
+) -> Result<crate::providers::zero_trust::Tunnel> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_create(&name)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_tunnel_rename(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+    previous: String,
+    name: String,
+) -> Result<crate::providers::zero_trust::Tunnel> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_rename(&tunnel, &previous, &name)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_tunnel_private_routes(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+    page: u32,
+) -> Result<crate::providers::zero_trust::PrivateRoutes> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_private_routes(&tunnel, page)
         .await
 }
 

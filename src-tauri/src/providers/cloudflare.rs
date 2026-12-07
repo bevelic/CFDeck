@@ -173,6 +173,19 @@ pub struct Cloudflare<'a> {
 }
 
 impl<'a> Cloudflare<'a> {
+    #[cfg(test)]
+    pub(super) fn fixture(origin: Url, credential: &'a Credential) -> Self {
+        Self {
+            client: Client::builder()
+                .no_proxy()
+                .timeout(std::time::Duration::from_secs(3))
+                .build()
+                .unwrap(),
+            origin,
+            credential,
+        }
+    }
+
     pub fn from_profile(profile: &'a Profile) -> Result<Self> {
         let credential = profile
             .credentials
