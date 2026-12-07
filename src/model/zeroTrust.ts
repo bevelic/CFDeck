@@ -7,6 +7,9 @@ type EdgeLink = {id:string|null;coloName:string|null;openedAt?:string|null}
 export type Connector = {id:string|null;version:string|null;runAt:string|null;connections:EdgeLink[]|null;arch?:string|null;configVersion?:number|null}
 type Mapping = {hostname:string;path:string|null;service:string|null}
 export type TunnelDetail = {connectors:Outcome<Connector[]>;ingress:Outcome<Mapping[]>}
+export type TunnelBinding = {hostname:string;zone:string;target:string;ingressConfirmed:boolean|null;
+  state:{state:'missing'|'conflict'}|{state:'bound';id:string;proxied:boolean|null;revision:string|null}}
+export type BindingChange = {operation:'create';allowWithoutIngress:boolean}|{operation:'enableProxy'|'remove';record:string;revision:string}
 export type AccessApp = {id:string;name:string|null;domain:string|null;type:string|null;selfHostedDomains:string[]|null}
 export type AccessPolicy = {id:string|null;name:string|null;decision:string|null;precedence:number|null}
 
@@ -39,6 +42,8 @@ export const trustApi = {
   tunnels: (id:string,page:number, name?:string, status?:string) => invoke<ListPage<Tunnel>>('cf_tunnels',{id,page,name:name || null,status:status || null}),
   tunnel: (id:string,tunnel:string) => invoke<TunnelDetail>('cf_tunnel_detail',{id,tunnel}),
   connector: (id:string,tunnel:string,connector:string) => invoke<Connector>('cf_tunnel_connector',{id,tunnel,connector}),
+  binding: (id:string,tunnel:string,zone:string,hostname:string) => invoke<TunnelBinding>('cf_tunnel_dns_binding',{id,tunnel,zone,hostname}),
+  changeBinding: (id:string,tunnel:string,zone:string,hostname:string,change:BindingChange) => invoke<void>('cf_tunnel_dns_binding_change',{id,tunnel,zone,hostname,change}),
   disconnect: (id:string,tunnel:string,connector:string,expectedRunAt:string|null) => invoke<void>('cf_tunnel_disconnect',{id,tunnel,connector,expectedRunAt}),
   deploymentToken: (id:string,tunnel:string) => invoke<string>('cf_tunnel_deployment_token',{id,tunnel}),
   rotateToken: (id:string,tunnel:string,expectedName:string) => invoke<string>('cf_tunnel_rotate_token',{id,tunnel,expectedName}),

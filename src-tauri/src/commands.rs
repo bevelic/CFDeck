@@ -243,6 +243,35 @@ pub async fn cf_tunnel_connector(
 }
 
 #[tauri::command]
+pub async fn cf_tunnel_dns_binding(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+    zone: String,
+    hostname: String,
+) -> Result<crate::providers::zero_trust::TunnelBinding> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_dns_binding(&tunnel, &zone, &hostname)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_tunnel_dns_binding_change(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+    zone: String,
+    hostname: String,
+    change: crate::providers::zero_trust::BindingChange,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_change_binding(&tunnel, &zone, &hostname, change)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_tunnel_disconnect(
     vault: State<'_, Vault>,
     id: String,

@@ -1,4 +1,6 @@
 mod connectors;
+mod dns_binding;
+pub use dns_binding::{BindingChange, TunnelBinding};
 mod ingress;
 pub use ingress::{EditableIngress, IngressChange};
 mod lifecycle;

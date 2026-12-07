@@ -40,6 +40,8 @@ fn main() {
         "cf_tunnels",
         "cf_tunnel_detail",
         "cf_tunnel_connector",
+        "cf_tunnel_dns_binding",
+        "cf_tunnel_dns_binding_change",
         "cf_tunnel_disconnect",
         "cf_tunnel_deployment_token",
         "cf_tunnel_rotate_token",

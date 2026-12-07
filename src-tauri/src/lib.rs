@@ -83,6 +83,8 @@ pub fn run() {
             commands::cf_tunnels,
             commands::cf_tunnel_detail,
             commands::cf_tunnel_connector,
+            commands::cf_tunnel_dns_binding,
+            commands::cf_tunnel_dns_binding_change,
             commands::cf_tunnel_disconnect,
             commands::cf_tunnel_deployment_token,
             commands::cf_tunnel_rotate_token,

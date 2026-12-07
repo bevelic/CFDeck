@@ -9,6 +9,7 @@ import { useProviderQuery } from '../../model/useProviderQuery'
 import { Pagination } from '../../components/Pagination'
 import { VirtualNetworks } from './VirtualNetworks'
 import { ConnectorDetails, TunnelDeployment } from './TunnelConnectors'
+import { TunnelDnsBinding } from './TunnelDnsBinding'
 
 export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()=>void}) {
   const {t} = useLanguage()
@@ -116,6 +117,8 @@ function TunnelDetails({id,tunnel,canWrite}: {id?:string;tunnel:Tunnel;canWrite:
         </> : <p className="muted">{t(detail.ingress.Err.message)}</p>}
       </>}
     {id && canWrite && tunnel.configSrc === 'cloudflare' && <TunnelIngress id={id} tunnel={tunnel.id} onUpdated={query.refresh}/>}
+    {id && <TunnelDnsBinding id={id} tunnel={tunnel.id} canWrite={canWrite}
+      hostnames={detail && typeof detail!=='string' && 'Ok' in detail.ingress?[...new Set(detail.ingress.Ok.map(row=>row.hostname))]:[]}/>}
     {id && canWrite && tunnel.configSrc === 'cloudflare' && <TunnelDeployment id={id} tunnel={tunnel}/>}
     {id && <div className="actions"><Button disabled={!detail} onClick={query.refresh}>{t('Refresh details')}</Button></div>}
   </div>
