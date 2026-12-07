@@ -1157,6 +1157,29 @@ pub async fn r2_storage_snapshot(
 }
 
 #[tauri::command]
+pub async fn r2_buckets(
+    vault: State<'_, Vault>,
+    id: String,
+    cursor: Option<String>,
+    filter: Option<String>,
+) -> Result<crate::core::transport::CursorPage<crate::providers::r2_buckets::Bucket>> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    crate::providers::r2_buckets::list(&client, cursor.as_deref(), filter.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn r2_bucket_change(
+    vault: State<'_, Vault>,
+    id: String,
+    change: crate::providers::r2_buckets::BucketChange,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    crate::providers::r2_buckets::change(&client, change).await
+}
+
+#[tauri::command]
 pub async fn r2_domains(
     vault: State<'_, Vault>,
     id: String,

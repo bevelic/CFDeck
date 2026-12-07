@@ -7,6 +7,7 @@ import { dnsApi } from '../../model/dns'
 import { errorText, type Profile } from '../../model/live'
 import { useProviderQuery } from '../../model/useProviderQuery'
 import { R2Domains } from './R2Domains'
+import { R2Buckets } from './R2Buckets'
 import { isUnknownUpload, maxDownloadBytes, maxUploadBytes, partBytes, publicObjectUrl, sendParts, servingOrigin, storageApi, type IncomingFile, type ObjectEntry, type ObjectInfo, type ObjectPage, type UploadPart, type UploadTarget, type UploadTicket } from '../../model/storage'
 
 type Result = { key: string; data: ObjectPage } | { key: string; error: string }
@@ -182,7 +183,14 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
     finally { setDownloading(false); setWorking(false) }
   }
 
-  if (!credential) return <section className="panel"><h2>{t('R2 objects')}</h2><p>{t('Connect an R2 S3 credential in settings.')}</p><Button onClick={onSettings}>{t('Profile settings')}</Button></section>
+  function browse(next:string) {
+    if (busy) return
+    if (next!==bucket) setSelection('')
+    setBucket(next);move('');setRetry(value=>value+1)
+  }
+  const bucketManager=cloudflare && <R2Buckets key={profile.id} id={profile.id} canWrite={cloudflare.allowWrites} inUse={busy}
+    onOpen={matching?browse:undefined} onRemoved={name=>{if(name===bucket&&matching)browse('')}}/>
+  if (!credential) return <section className="panel stack"><h2>{t('R2 objects')}</h2><p>{t('Connect an R2 S3 credential in settings.')}</p><div><Button onClick={onSettings}>{t('Profile settings')}</Button></div>{bucketManager}</section>
   return <section className="panel" onPaste={event => {
     const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
     if (image && bucket && canWrite && !busy) {
@@ -192,14 +200,14 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
     }
   }}>
     <div className="panel-head"><h2>{t('R2 objects')}</h2><Button disabled={busy || !bucket} onClick={() => {setDetails(undefined);setRetry(value => value + 1)}}><RotateCcw size={15}/>{t('Refresh')}</Button></div>
+    {bucketManager}
     <form className="actions" onSubmit={event => {
       event.preventDefault()
       if (busy) return
       const next = String(new FormData(event.currentTarget).get('bucket') ?? '').trim()
-      if (next !== bucket) setSelection('')
-      setBucket(next); move(''); setRetry(value => value + 1)
+      browse(next)
     }}>
-      <label className="inline-label">{t('R2 bucket')}<input name="bucket" required maxLength={63} defaultValue={bucket} disabled={busy}/></label>
+      <label className="inline-label">{t('R2 bucket')}<input key={bucket} name="bucket" required maxLength={63} defaultValue={bucket} disabled={busy}/></label>
       <Button type="submit" disabled={busy}>{t('Browse bucket')}</Button>
     </form>
     {incomingFile && <div className="notice">

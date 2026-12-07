@@ -9,6 +9,7 @@ pub mod pangolin;
 mod probes;
 pub mod r2;
 pub mod r2_analytics;
+pub mod r2_buckets;
 pub mod r2_domains;
 pub mod redirect_rules;
 pub mod redirects;

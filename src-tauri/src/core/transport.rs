@@ -216,17 +216,24 @@ pub struct CursorPage<T> {
 pub async fn cloudflare_cursor<T: DeserializeOwned>(
     request: reqwest::RequestBuilder,
 ) -> Result<CursorPage<T>> {
+    let (items, cursor) = cloudflare_cursor_result(request).await?;
+    Ok(CursorPage { items, cursor })
+}
+
+pub async fn cloudflare_cursor_result<T: DeserializeOwned>(
+    request: reqwest::RequestBuilder,
+) -> Result<(T, Option<String>)> {
     let mut envelope: CloudflareEnvelope = json(request).await?;
-    Ok(CursorPage {
-        items: envelope.parse()?,
-        cursor: envelope
+    Ok((
+        envelope.parse()?,
+        envelope
             .result_info
             .and_then(|info| {
                 info.cursor
                     .or_else(|| info.cursors.and_then(|cursors| cursors.after))
             })
             .filter(|item| !item.is_empty()),
-    })
+    ))
 }
 
 #[cfg(test)]

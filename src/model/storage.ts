@@ -12,6 +12,12 @@ export type R2DomainChange =
   | { operation: 'attach'; zone: string; domain: string }
   | { operation: 'detach'; domain: string; previous: boolean }
   | { operation: 'access'; domain: string; previous: boolean; enabled: boolean }
+export type R2Class = 'Standard'|'InfrequentAccess'
+export type R2Bucket = {name:string;creationDate:string|null;location:string|null;jurisdiction:string|null;storageClass:R2Class|null}
+export type R2BucketChange =
+  | {operation:'create';name:string;storageClass:R2Class}
+  | {operation:'setClass';name:string;createdAt:string;previous:R2Class;storageClass:R2Class}
+  | {operation:'remove';name:string;createdAt:string;confirmedName:string}
 
 export function servingOrigin(domain?: R2Domain) {
   if (!domain?.enabled || domain.status.ownership !== 'active' || domain.status.ssl !== 'active') return
@@ -53,6 +59,8 @@ export function publicObjectUrl(base: string, key: string) {
 }
 
 export const storageApi = {
+  buckets:(id:string,cursor?:string,filter?:string)=>invoke<{items:R2Bucket[];cursor:string|null}>('r2_buckets',{id,cursor,filter}),
+  changeBucket:(id:string,change:R2BucketChange)=>invoke<void>('r2_bucket_change',{id,change}),
   domains: (id: string, bucket: string) => invoke<R2Domain[]>('r2_domains', {id, bucket}),
   changeDomain: (id: string, bucket: string, change: R2DomainChange) => invoke<void>('r2_domain_change', {id, bucket, change}),
   list: (id: string, bucket: string, prefix: string, cursor?: string) => invoke<ObjectPage>('r2_objects', {id, bucket, prefix, cursor}),

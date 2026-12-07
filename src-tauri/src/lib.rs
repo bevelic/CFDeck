@@ -154,6 +154,8 @@ pub fn run() {
             native_share::native_local_network,
             commands::r2_storage_snapshot,
             commands::r2_domains,
+            commands::r2_buckets,
+            commands::r2_bucket_change,
             commands::r2_domain_change,
             commands::r2_objects,
             commands::r2_object_info,

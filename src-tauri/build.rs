@@ -104,6 +104,8 @@ fn main() {
         "native_local_network",
         "r2_storage_snapshot",
         "r2_domains",
+        "r2_buckets",
+        "r2_bucket_change",
         "r2_domain_change",
         "r2_objects",
         "r2_object_info",
