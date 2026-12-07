@@ -20,6 +20,8 @@ fn main() {
         "cf_record",
         "cf_dns",
         "cf_dns_change",
+        "cf_dns_export",
+        "cf_dns_batch",
         "cf_ssl",
         "cf_registrations",
         "cf_registration",

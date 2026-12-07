@@ -7,6 +7,9 @@ use crate::core::{
     transport,
 };
 
+mod dns_batch;
+pub use dns_batch::{BatchChange, BatchItemResult, BatchTarget};
+
 const ROOT: &str = "https://api.cloudflare.com";
 const PAGE_SIZE: u16 = 50;
 
@@ -394,7 +397,8 @@ impl<'a> Cloudflare<'a> {
             transport::cloudflare(self.request(Method::GET, &["zones", zone, "dns_records", id])?)
                 .await?;
         // API 没有公布条件写入。写前检查修改时间可发现已观察到的并发变更，但不是原子 CAS。
-        if revision.is_empty() || record.modified_on.as_deref() != Some(revision) {
+        if record.id != id || revision.is_empty() || record.modified_on.as_deref() != Some(revision)
+        {
             return Err(AppError::http(409, None));
         }
         Ok(record)

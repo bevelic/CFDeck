@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use tauri::AppHandle;
 
-use crate::core::error::Result;
+use crate::core::error::{AppError, Result};
 
 #[derive(Clone, Copy, Deserialize)]
 pub enum InterfaceLanguage {
@@ -15,7 +15,6 @@ pub enum InterfaceLanguage {
 pub fn native_locale(app: AppHandle, language: InterfaceLanguage) -> Result<()> {
     #[cfg(target_os = "macos")]
     {
-        use crate::core::error::AppError;
         use tauri::Manager;
         let menu = app
             .try_state::<SettingsItem>()
@@ -101,4 +100,50 @@ pub async fn native_clipboard_png(app: AppHandle) -> Result<tauri::ipc::Response
             "This action is available on desktop only.",
         ))
     }
+}
+pub(crate) async fn save_artifact(
+    app: AppHandle,
+    file_name: String,
+    mut source: impl std::io::Read + Send + 'static,
+    io_error: fn() -> AppError,
+) -> Result<bool> {
+    use tauri_plugin_dialog::{DialogExt, FilePath};
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_file_name(file_name)
+        .save_file(move |destination| {
+            let _ = sender.send(destination);
+        });
+    let Some(destination) = receiver.await.map_err(|_| io_error())? else {
+        return Ok(false);
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        match destination {
+            FilePath::Path(path) => {
+                let parent = path.parent().ok_or_else(io_error)?;
+                let mut copy = tempfile::NamedTempFile::new_in(parent).map_err(|_| io_error())?;
+                std::io::copy(&mut source, &mut copy).map_err(|_| io_error())?;
+                copy.as_file().sync_all().map_err(|_| io_error())?;
+                copy.persist(path).map_err(|_| io_error())?;
+            }
+            #[cfg(target_os = "android")]
+            FilePath::Url(uri) if uri.scheme() == "content" => {
+                use std::io::Write;
+                use tauri_plugin_fs::{FsExt, OpenOptions};
+                let mut options = OpenOptions::new();
+                options.write(true).truncate(true);
+                let mut document = app
+                    .fs()
+                    .open(FilePath::Url(uri), options)
+                    .map_err(|_| io_error())?;
+                std::io::copy(&mut source, &mut document).map_err(|_| io_error())?;
+                document.flush().map_err(|_| io_error())?;
+            }
+            _ => return Err(io_error()),
+        }
+        Ok(true)
+    })
+    .await
+    .map_err(|_| io_error())?
 }

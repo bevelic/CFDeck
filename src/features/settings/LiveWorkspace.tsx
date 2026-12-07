@@ -7,7 +7,6 @@ import { errorText, live, providerLabels, providers, type Probe, type Profile, t
 import type { IncomingFile } from '../../model/storage'
 import type { Page } from '../../model/types'
 import type { DomainTarget } from '../../model/dns'
-import { LiveDomains } from '../domains/LiveDomains'
 import { LiveOverview } from '../overview/LiveOverview'
 import { R2Browser } from '../tools/R2Browser'
 import { EmailRouting } from '../tools/EmailRouting'
@@ -21,6 +20,7 @@ import { ConnectCloudflare } from './ConnectCloudflare'
 
 const Deployments = lazy(() => import('../edge/Deployments').then(module => ({default:module.Deployments})))
 const ZeroTrust = lazy(() => import('../network/ZeroTrust').then(module => ({default:module.ZeroTrust})))
+const LiveDomains = lazy(() => import('../domains/LiveDomains').then(module => ({default:module.LiveDomains})))
 
 const resourceLabel: Record<Provider, string> = {
   cloudflare: 'Cloudflare account ID', r2: 'Cloudflare account ID',
@@ -259,7 +259,9 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
       onChange={next => setProfiles(items => items.map(item => item.id === next.id ? next : item))}
       onRemove={async () => { await live.remove(profile.id); clearNeuronSnapshot(profile.id); setProfiles(items => items.filter(item => item.id !== profile.id)); setSelected('') }}/>}
     {state === 'ready' && page === 'overview' && profile && <LiveOverview key={profile.id} profile={profile} onNavigate={onNavigate}/>}
-    {state === 'ready' && page === 'domains' && profile && <LiveDomains key={profile.id + ':' + (targeted ? domainTarget?.sequence : '')} profile={profile} onSettings={onSettings} target={targeted ? domainTarget : undefined}/>}
+    {state === 'ready' && page === 'domains' && profile && <Suspense fallback={<p aria-busy="true">{t('Loading zones…')}</p>}>
+      <LiveDomains key={profile.id + ':' + (targeted ? domainTarget?.sequence : '')} profile={profile} onSettings={onSettings} target={targeted ? domainTarget : undefined}/>
+    </Suspense>}
     {state === 'ready' && page === 'ai' && profile && <div className="stack" key={profile.id}>
       <Suspense fallback={<p aria-busy="true">{t('Loading deployment tools…')}</p>}><Deployments profile={profile} onSettings={onSettings}/></Suspense>
       <Gateways profile={profile} onSettings={onSettings}/>

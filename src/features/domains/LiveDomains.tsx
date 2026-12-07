@@ -8,6 +8,7 @@ import type { Zone } from '../../model/types'
 import { DnsPanel } from './DnsPanel'
 import { DomainSsl, RegistrarPanel } from './DomainAssets'
 import { RedirectPanel } from './RedirectPanel'
+import { DnsUtilities } from './DnsUtilities'
 
 type Load<T> = { key: string; data: ListPage<T> } | { key: string; error: string }
 
@@ -127,6 +128,8 @@ function Records({ profileId, zone, writes, recordId, endSearch, onSettings }: {
       }}/>
       <div className="actions"><Pagination page={page} data={records} move={setPage}/><Button onClick={() => setRetry(value => value + 1)}>{t('Refresh')}</Button></div>
     </>}
+    {!recordId && <DnsUtilities key={JSON.stringify([page,filter])} id={profileId} zone={zone} rows={records?.items??[]} canWrite={writes}
+      onUpdated={()=>setRetry(value=>value+1)}/>}
   </>
 }
 

@@ -959,6 +959,40 @@ pub async fn cf_dns_change(
 }
 
 #[tauri::command]
+pub async fn cf_dns_export(
+    app: AppHandle,
+    vault: State<'_, Vault>,
+    id: String,
+    zone: String,
+) -> Result<bool> {
+    let profile = vault.profile(&id)?;
+    let (name, data) = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .export_zone(&zone)
+        .await?;
+    crate::native::save_artifact(
+        app,
+        download_name(&format!("{name}.zone")),
+        std::io::Cursor::new(data),
+        || AppError::new("io", "The DNS zone file could not be saved."),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn cf_dns_batch(
+    vault: State<'_, Vault>,
+    id: String,
+    zone: String,
+    targets: Vec<crate::providers::cloudflare::BatchTarget>,
+    change: crate::providers::cloudflare::BatchChange,
+) -> Result<Vec<crate::providers::cloudflare::BatchItemResult>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .batch_dns(&zone, targets, change)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_ssl(
     vault: State<'_, Vault>,
     id: String,
@@ -1113,7 +1147,7 @@ pub async fn r2_download(
     etag: String,
 ) -> Result<bool> {
     use crate::providers::r2::{R2, download_io};
-    use tauri_plugin_dialog::{DialogExt, FilePath};
+    use std::io::Seek;
 
     static DOWNLOADS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     let _permit = DOWNLOADS
@@ -1124,55 +1158,15 @@ pub async fn r2_download(
         .await
         .map_err(|_| download_io())?;
     // 匿名临时文件在释放句柄后清理；完成前不让用户选中可能被部分写入的目标。
-    let buffer = tempfile::tempfile_in(cache).map_err(|_| download_io())?;
+    let mut buffer = tempfile::tempfile_in(cache).map_err(|_| download_io())?;
     let output = buffer.try_clone().map_err(|_| download_io())?;
     let profile = vault.profile(&id)?;
     R2::from_profile(&profile)?
         .download(&bucket, &key, &etag, tokio::fs::File::from_std(output))
         .await?;
 
-    let (sender, receiver) = tokio::sync::oneshot::channel();
-    app.dialog()
-        .file()
-        .set_file_name(download_name(&key))
-        .save_file(move |destination| {
-            let _ = sender.send(destination);
-        });
-    let Some(destination) = receiver.await.map_err(|_| download_io())? else {
-        return Ok(false);
-    };
-    tauri::async_runtime::spawn_blocking(move || {
-        use std::io::Seek;
-        let mut buffer = buffer;
-        buffer.rewind().map_err(|_| download_io())?;
-        match destination {
-            FilePath::Path(path) => {
-                let parent = path.parent().ok_or_else(download_io)?;
-                let mut copy =
-                    tempfile::NamedTempFile::new_in(parent).map_err(|_| download_io())?;
-                std::io::copy(&mut buffer, &mut copy).map_err(|_| download_io())?;
-                copy.as_file().sync_all().map_err(|_| download_io())?;
-                copy.persist(path).map_err(|_| download_io())?;
-            }
-            #[cfg(target_os = "android")]
-            FilePath::Url(uri) if uri.scheme() == "content" => {
-                use std::io::Write;
-                use tauri_plugin_fs::{FsExt, OpenOptions};
-                let mut options = OpenOptions::new();
-                options.write(true).truncate(true);
-                let mut document = app
-                    .fs()
-                    .open(FilePath::Url(uri), options)
-                    .map_err(|_| download_io())?;
-                std::io::copy(&mut buffer, &mut document).map_err(|_| download_io())?;
-                document.flush().map_err(|_| download_io())?;
-            }
-            _ => return Err(download_io()),
-        }
-        Ok(true)
-    })
-    .await
-    .map_err(|_| download_io())?
+    buffer.rewind().map_err(|_| download_io())?;
+    crate::native::save_artifact(app, download_name(&key), buffer, download_io).await
 }
 
 fn download_name(key: &str) -> String {
