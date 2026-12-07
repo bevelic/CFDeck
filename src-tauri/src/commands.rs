@@ -1440,9 +1440,9 @@ pub async fn r2_delete(
     vault: State<'_, Vault>,
     id: String,
     bucket: String,
-    key: String,
-) -> Result<()> {
+    targets: Vec<crate::providers::r2::ObjectVersion>,
+) -> Result<Vec<crate::providers::r2::Removal>> {
     let profile = vault.profile(&id)?;
     let client = crate::providers::r2::R2::from_profile(&profile)?;
-    client.delete(&bucket, &key).await
+    client.remove_selected(&bucket, targets).await
 }

@@ -7,11 +7,15 @@ import { dnsApi } from '../../model/dns'
 import { errorText, type Profile } from '../../model/live'
 import { useProviderQuery } from '../../model/useProviderQuery'
 import { R2Domains } from './R2Domains'
-import { isUnknownUpload, maxDownloadBytes, maxUploadBytes, partBytes, publicObjectUrl, sendParts, servingOrigin, storageApi, type IncomingFile, type ObjectEntry, type ObjectInfo, type ObjectPage, type UploadPart, type UploadTarget, type UploadTicket } from '../../model/storage'
+import { isUnknownUpload, maxDownloadBytes, maxUploadBytes, partBytes, publicObjectUrl, sendParts, servingOrigin, storageApi, type IncomingFile, type ObjectEntry, type ObjectInfo, type ObjectPage, type ObjectRemoval, type ObjectVersion, type UploadPart, type UploadTarget, type UploadTicket } from '../../model/storage'
 
 type Result = { key: string; data: ObjectPage } | { key: string; error: string }
 type Multipart = { target: UploadTarget; ticket: UploadTicket; parts: UploadPart[] }
 const R2Buckets=lazy(()=>import('./R2Buckets').then(module=>({default:module.R2Buckets})))
+const removalLabel={removed:'Object deleted.',absent:'Already absent',changed:'Object changed',rejected:'R2 rejected the delete',unverified:'Could not verify'} as const
+function version(object:ObjectEntry):ObjectVersion|undefined {
+  if(object.etag&&/^(?:"[a-z0-9-]{1,128}"|[a-z0-9-]{1,128})$/i.test(object.etag)) return {key:object.key,etag:object.etag}
+}
 
 export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed}: {profile: Profile; onSettings: () => void; incomingFile?: IncomingFile; onIncomingConsumed: () => void}) {
   const { t, language } = useLanguage()
@@ -23,7 +27,10 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
   const [tokens, setTokens] = useState<string[]>([])
   const [state, setState] = useState<Result>()
   const [pendingFile, setPendingFile] = useState<File>()
-  const [removal, setRemoval] = useState<ObjectEntry>()
+  const [removal, setRemoval] = useState<ObjectVersion[]>()
+  const [selectObjects,setSelectObjects]=useState(false)
+  const [selectedObjects,setSelectedObjects]=useState<ObjectVersion[]>([])
+  const [removed,setRemoved]=useState<ObjectRemoval[]>()
   const [details, setDetails] = useState<{key:string; info:ObjectInfo}>()
   const [downloading, setDownloading] = useState(false)
   const [working, setWorking] = useState(false)
@@ -68,7 +75,11 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
   }, [bucket, credential, cursor, key, prefix, profile.id])
 
   function move(next: string) {
-    setPrefix(next); setTokens([]); setRemoval(undefined); setDetails(undefined); setPendingFile(undefined); setError(''); setNotice('')
+    setPrefix(next); setTokens([]); resetSelection();setRemoved(undefined);setDetails(undefined);setPendingFile(undefined);setError('');setNotice('')
+  }
+
+  function resetSelection() {
+    setRemoval(undefined);setSelectObjects(false);setSelectedObjects([])
   }
 
   async function copy(objectKey: string, markdown: boolean) {
@@ -83,7 +94,7 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
 
   function choose(file?: File) {
     if (!file || busy || !bucket || !canWrite) return
-    setError(''); setNotice(''); setRemoval(undefined)
+    setError('');setNotice('');resetSelection();setRemoved(undefined)
     if (file.size > maxUploadBytes) {
       setError('This file exceeds the multipart upload limit.')
       setPendingFile(undefined)
@@ -157,12 +168,13 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
 
   async function remove() {
     if (!removal || !canWrite || busy) return
-    setWorking(true); setError(''); setNotice('')
+    setWorking(true);setError('');setNotice('');setRemoved(undefined)
     try {
-      await storageApi.remove(profile.id, bucket, removal.key)
-      setRemoval(undefined); setTokens([]); setRetry(value => value + 1); setNotice('Object deleted.')
+      const results=await storageApi.remove(profile.id,bucket,removal)
+      const byKey=new Map(results.map(row=>[row.key,row.outcome]))
+      setRemoved(removal.map(row=>({key:row.key,outcome:byKey.get(row.key)??'unverified'})))
     } catch (problem) { setError(errorText(problem)) }
-    finally { setWorking(false) }
+    finally {setWorking(false);resetSelection();setDetails(undefined);setTokens([]);setRetry(value=>value+1)}
   }
 
   async function inspect(object: ObjectEntry) {
@@ -201,7 +213,7 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
       choose(new File([image], `clipboard-${Date.now()}.${extension}`, {type:image.type}))
     }
   }}>
-    <div className="panel-head"><h2>{t('R2 objects')}</h2><Button disabled={busy || !bucket} onClick={() => {setDetails(undefined);setRetry(value => value + 1)}}><RotateCcw size={15}/>{t('Refresh')}</Button></div>
+    <div className="panel-head"><h2>{t('R2 objects')}</h2><Button disabled={busy || !bucket} onClick={() => {resetSelection();setDetails(undefined);setRetry(value => value + 1)}}><RotateCcw size={15}/>{t('Refresh')}</Button></div>
     {bucketManager}
     <form className="actions" onSubmit={event => {
       event.preventDefault()
@@ -241,12 +253,25 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
       </div>}
       {!result && <p className="muted" aria-busy="true">{t('Loading objects…')}</p>}
       {result && 'error' in result && <p className="notice" role="alert">{t(result.error)}</p>}
+      {canWrite&&!!data?.objects.some(version)&&!removal&&<div className="actions">
+        {!selectObjects?<Button disabled={busy} onClick={()=>{setSelectObjects(true);setRemoved(undefined);setPendingFile(undefined)}}>{t('Select R2 objects')}</Button>:<>
+          <Button variant="danger" disabled={busy||!selectedObjects.length} onClick={()=>setRemoval(selectedObjects)}>{t('Review deletion of {count} objects',{count:selectedObjects.length})}</Button>
+          <Button disabled={busy} onClick={resetSelection}>{t('Cancel')}</Button>
+          <small>{t('Choose up to 25 objects on this page.')}</small>
+        </>}
+      </div>}
       {data?.prefixes.map(folder => <div className="record" key={folder}><Folder size={16}/><strong className="record-name">{folder.slice(prefix.length)}</strong><Button disabled={busy} onClick={() => move(folder)}>{t('Open folder')}</Button></div>)}
       {data?.objects.map(object => <div className="stack" key={object.key}><SwipeRow className="record dns-row" onLeft={publicOrigin ? () => void copy(object.key, false) : undefined}>
+        {canWrite&&selectObjects&&version(object)&&<input type="checkbox" aria-label={t('Select {name}',{name:object.key})}
+          checked={selectedObjects.some(row=>row.key===object.key)} disabled={busy||!!removal||(selectedObjects.length>=25&&!selectedObjects.some(row=>row.key===object.key))}
+          onChange={event=>{const row=version(object);if(row) setSelectedObjects(previous=>event.target.checked?[...previous,row]:previous.filter(item=>item.key!==row.key))}}/>}
         <span className="record-name"><strong>{object.key.slice(prefix.length) || object.key}</strong><small>{object.size.toLocaleString(language)} {t('bytes')}</small></span>
         {publicOrigin && <><Button onClick={() => void copy(object.key,false)}>{t('Copy link')}</Button><Button onClick={() => void copy(object.key,true)}>{t('Copy Markdown')}</Button></>}
         <Button disabled={busy} aria-expanded={details?.key===object.key} onClick={()=>{if (details?.key===object.key) setDetails(undefined); else void inspect(object)}}>{t('Object details')}</Button>
-        {canWrite && <Button variant="danger" disabled={busy} onClick={() => {setRemoval(object); setPendingFile(undefined)}}>{t('Delete')}</Button>}
+        {canWrite && !selectObjects && <Button variant="danger" disabled={busy||!!removal||!version(object)} onClick={() => {
+          const row=version(object)
+          if (row) {setRemoval([row]);setRemoved(undefined);setPendingFile(undefined)}
+        }}>{t('Delete')}</Button>}
       </SwipeRow>{details?.key===object.key && <div className="notice">
         <span className="record-name">
           <small>{details.info.size == null ? t('Unknown') : details.info.size.toLocaleString(language)+' '+t('bytes')} · {details.info.contentType ?? t('Unknown')}</small>
@@ -256,13 +281,20 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
         {(details.info.size ?? 0)>maxDownloadBytes && <small>{t('CFDeck downloads support objects up to 256 MiB.')}</small>}
       </div>}</div>)}
       {data && (tokens.length > 0 || data.cursor) && <div className="actions list-pages">
-        <Button disabled={busy || !tokens.length} onClick={() => {setRemoval(undefined); setDetails(undefined); setTokens(tokens.slice(0,-1))}}>{t('Previous')}</Button>
+        <Button disabled={busy || !tokens.length} onClick={() => {resetSelection();setDetails(undefined);setTokens(tokens.slice(0,-1))}}>{t('Previous')}</Button>
         <span>{t('Page {page}', {page:tokens.length+1})}</span>
-        <Button disabled={busy || !data.cursor || tokens.includes(data.cursor)} onClick={() => {if (data.cursor) {setRemoval(undefined); setDetails(undefined); setTokens([...tokens,data.cursor])}}}>{t('Next')}</Button>
+        <Button disabled={busy || !data.cursor || tokens.includes(data.cursor)} onClick={() => {if (data.cursor) {resetSelection();setDetails(undefined);setTokens([...tokens,data.cursor])}}}>{t('Next')}</Button>
       </div>}
       {data && !data.objects.length && !data.prefixes.length && <p className="muted">{t('No objects in this folder.')}</p>}
-      {removal && <div className="notice"><span>{t('Confirm deletion of {name}.', {name:bucket + '/' + removal.key})}</span>
-        <Button variant="danger" disabled={working} onClick={() => void remove()}>{t('Confirm deletion')}</Button><Button disabled={working} onClick={() => setRemoval(undefined)}>{t('Cancel')}</Button></div>}
+      {removal && <div className="notice stack">
+        <strong>{t('Permanently delete from {bucket}?',{bucket})}</strong>
+        <ul>{removal.map(item=><li className="record-name" key={item.key}>{item.key}</li>)}</ul>
+        <p>{t('Stop other clients from writing these object names while deleting.')}</p>
+        <div className="actions"><Button variant="danger" disabled={busy} onClick={()=>void remove()}>{t('Confirm deletion')}</Button><Button disabled={busy} onClick={()=>setRemoval(undefined)}>{t('Cancel')}</Button></div>
+      </div>}
+      {removed && <div className="notice stack" role="status"><strong>{t('Object deletion results')}</strong>
+        <ul>{removed.map(item=><li className="record-name" key={item.key}>{item.key} · {t(removalLabel[item.outcome])}</li>)}</ul>
+      </div>}
     </>}
     {error && <p className="notice" role="alert">{t(error)}</p>}
     {notice && <p role="status" className="muted">{t(notice)}</p>}

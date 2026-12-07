@@ -6,6 +6,8 @@ export type ObjectEntry = { key: string; size: number; lastModified?: string | n
 export type ObjectInfo = { size: number | null; contentType: string | null; lastModified: string | null; etag: string | null }
 export const maxDownloadBytes = 256 * 1024 * 1024
 export type ObjectPage = { objects: ObjectEntry[]; prefixes: string[]; cursor: string | null }
+export type ObjectVersion = {key:string;etag:string}
+export type ObjectRemoval = {key:string;outcome:'removed'|'absent'|'changed'|'rejected'|'unverified'}
 export type IncomingFile = { file: File; source: "clipboard" | "share" | "menu-bar" }
 export type R2Domain = { domain: string; enabled: boolean; status: { ownership: string; ssl: string } }
 export type R2DomainChange =
@@ -80,5 +82,5 @@ export const storageApi = {
   complete: (target: UploadTarget, ticket: UploadTicket, parts: UploadPart[]) => invoke<void>('r2_complete', {...target, ticket, parts}),
   verify: (target: UploadTarget, marker: string) => invoke<boolean>('r2_verify', {...target, marker}),
   abort: (target: UploadTarget, uploadId: string) => invoke<void>('r2_abort', {...target, uploadId}),
-  remove: (id: string, bucket: string, key: string) => invoke<void>('r2_delete', {id, bucket, key}),
+  remove: (id: string, bucket: string, targets: ObjectVersion[]) => invoke<ObjectRemoval[]>('r2_delete', {id, bucket, targets}),
 }

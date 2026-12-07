@@ -1,4 +1,4 @@
-use std::time::SystemTime;
+use std::{collections::HashSet, time::SystemTime};
 
 use aws_credential_types::Credentials;
 use aws_sigv4::{
@@ -8,6 +8,7 @@ use aws_sigv4::{
     },
     sign::v4,
 };
+use futures_util::{StreamExt, stream};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use reqwest::{
     Client, Method, Response, Url,
@@ -242,13 +243,69 @@ impl<'a> R2<'a> {
         Ok(())
     }
 
-    pub async fn delete(&self, bucket: &str, key: &str) -> Result<()> {
+    pub async fn remove_selected(
+        &self,
+        bucket: &str,
+        targets: Vec<ObjectVersion>,
+    ) -> Result<Vec<Removal>> {
         self.require_write()?;
-        let url = r2_url(&self.origin, bucket, Some(key), &[])?;
-        let _ = self
+        let mut keys = HashSet::new();
+        if targets.is_empty()
+            || targets.len() > 25
+            || !targets.iter().all(|row| {
+                keys.insert(row.key.as_str())
+                    && valid_etag(&row.etag)
+                    && r2_url(&self.origin, bucket, Some(&row.key), &[]).is_ok()
+            })
+        {
+            return Err(AppError::new(
+                "validation",
+                "Choose 1 to 25 distinct R2 objects with a known ETag.",
+            ));
+        }
+        Ok(stream::iter(targets.into_iter().map(|row| async move {
+            let outcome = self.remove_snapshot(bucket, &row).await;
+            Removal {
+                key: row.key,
+                outcome,
+            }
+        }))
+        .buffered(4)
+        .collect()
+        .await)
+    }
+
+    async fn remove_snapshot(&self, bucket: &str, row: &ObjectVersion) -> RemovalState {
+        let Ok(url) = r2_url(&self.origin, bucket, Some(&row.key), &[]) else {
+            return RemovalState::Unverified;
+        };
+        match self.object_info(bucket, &row.key).await {
+            Err(e) if e.status == Some(404) => return RemovalState::Absent,
+            Err(_) => return RemovalState::Unverified,
+            Ok(current)
+                if !current.etag.as_deref().is_some_and(|tag| {
+                    valid_etag(tag) && tag.trim_matches('"') == row.etag.trim_matches('"')
+                }) =>
+            {
+                return RemovalState::Changed;
+            }
+            Ok(_) => {}
+        }
+        // R2 的公开兼容表未确认 DELETE 的 If-Match。紧邻 DELETE 前后回读版本，
+        // 但无法阻止其他客户端在两次操作之间重写对象。
+        let attempt = self
             .request(Method::DELETE, url, HeaderMap::new(), Vec::new())
-            .await?;
-        Ok(())
+            .await;
+        if attempt.as_ref().is_err_and(|e| {
+            e.status
+                .is_some_and(|v| (400..500).contains(&v) && v != 404)
+        }) {
+            return RemovalState::Rejected;
+        }
+        match self.object_info(bucket, &row.key).await {
+            Err(e) if e.status == Some(404) => RemovalState::Removed,
+            _ => RemovalState::Unverified,
+        }
     }
 
     pub async fn object_info(&self, bucket: &str, key: &str) -> Result<ObjectInfo> {
@@ -539,6 +596,28 @@ impl<'a> R2<'a> {
     }
 }
 
+#[derive(Deserialize)]
+pub struct ObjectVersion {
+    key: String,
+    etag: String,
+}
+
+#[derive(Serialize)]
+pub struct Removal {
+    key: String,
+    outcome: RemovalState,
+}
+
+#[derive(Serialize, PartialEq, Eq, Debug)]
+#[serde(rename_all = "camelCase")]
+enum RemovalState {
+    Removed,
+    Absent,
+    Changed,
+    Rejected,
+    Unverified,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ObjectInfo {
@@ -691,6 +770,79 @@ fn decode_xml<T: serde::de::DeserializeOwned>(bytes: &[u8], name: &str) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn object_deletion_never_writes_on_a_stale_tag_or_retries_after_an_uncertain_response() {
+        use tokio::{
+            io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+            net::TcpListener,
+        };
+
+        tauri::async_runtime::block_on(async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let origin = format!("http://{}/", listener.local_addr().unwrap())
+                .parse()
+                .unwrap();
+            let server = async {
+                for (method, path, status, tag) in [
+                    ("HEAD", "changed", 200, "new"),
+                    ("HEAD", "deleting", 200, "old"),
+                    ("DELETE", "deleting", 503, "old"),
+                    ("HEAD", "deleting", 404, "old"),
+                ] {
+                    let (stream, _) = listener.accept().await.unwrap();
+                    let mut reader = BufReader::new(stream);
+                    let mut line = String::new();
+                    reader.read_line(&mut line).await.unwrap();
+                    assert_eq!(line.trim_end(), format!("{method} /images/{path} HTTP/1.1"));
+                    loop {
+                        line.clear();
+                        if reader.read_line(&mut line).await.unwrap() == 0 || line == "\r\n" {
+                            break;
+                        }
+                    }
+                    reader.get_mut().write_all(format!("HTTP/1.1 {status} fixture\r\nETag: \"{tag}\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+                }
+            };
+            let check = async {
+                let credential = Credential {
+                    secret: "fixture".into(),
+                    resource: "fixture".into(),
+                    origin: None,
+                    key_id: Some("fixture".into()),
+                    bucket: None,
+                    allow_writes: true,
+                };
+                let client = R2 {
+                    client: Client::builder().no_proxy().build().unwrap(),
+                    origin,
+                    credential: &credential,
+                };
+                for (key, outcome) in [
+                    ("changed", RemovalState::Changed),
+                    ("deleting", RemovalState::Removed),
+                ] {
+                    let result = client
+                        .remove_selected(
+                            "images",
+                            vec![ObjectVersion {
+                                key: key.into(),
+                                etag: "\"old\"".into(),
+                            }],
+                        )
+                        .await
+                        .unwrap();
+                    assert_eq!(result[0].outcome, outcome);
+                }
+            };
+            tokio::time::timeout(
+                std::time::Duration::from_secs(8),
+                futures_util::future::join(server, check),
+            )
+            .await
+            .unwrap();
+        });
+    }
     use std::time::{Duration, UNIX_EPOCH};
 
     #[test]
