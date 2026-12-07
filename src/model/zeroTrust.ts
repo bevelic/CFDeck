@@ -12,7 +12,7 @@ export type AccessPolicy = {id:string|null;name:string|null;decision:string|null
 
 export type TunnelDeletePreview = {
   confirmation: string|null; checkedAt: number; account: string
-  impact: {name:string;status:string|null;configSource:string|null;connectors:number|null;cidrRoutes:boolean|null;hostnameRoutes:boolean|null;publicHostnames:string[]|null;dnsAliases:string[];dnsPartial:boolean;accessCandidates:string[]}
+  impact: {name:string;status:string|null;configSource:string|null;connectors:number|null;cidrRoutes:boolean|null;hostnameRoutes:boolean|null;publicHostnames:string[]|null;dnsAliases:string[];dnsPartial:boolean;accessCandidates:string[];accessPartial:boolean}
 }
 export type IngressChange =
   | {operation:'add';hostname:string;service:string}

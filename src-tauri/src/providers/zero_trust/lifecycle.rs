@@ -28,6 +28,7 @@ struct Impact {
     dns_aliases: Vec<String>,
     dns_partial: bool,
     access_candidates: Vec<String>,
+    access_partial: bool,
 }
 
 impl Impact {
@@ -104,6 +105,10 @@ fn hostname_matches(pattern: &str, host: &str) -> bool {
             }))
 }
 
+fn alias_target_matches(actual: Option<&str>, expected: &str) -> bool {
+    actual.is_some_and(|host| host.trim_end_matches('.').eq_ignore_ascii_case(expected))
+}
+
 fn require_exact_name(raw: &str) -> Result<&str> {
     let name = raw.trim();
     if name.is_empty() || name.len() > 128 || name.chars().any(char::is_control) {
@@ -143,6 +148,10 @@ impl Cloudflare<'_> {
         let result: Tunnel =
             transport::cloudflare(self.tunnel_request(Method::GET, tunnel, &[])?).await?;
         if result.id != tunnel
+            || result
+                .tun_type
+                .as_deref()
+                .is_some_and(|kind| kind != "cfd_tunnel")
             || result
                 .account_tag
                 .as_deref()
@@ -211,7 +220,7 @@ impl Cloudflare<'_> {
             .chain(dns_aliases.iter())
             .map(String::as_str)
             .collect();
-        let access_candidates = self.tunnel_access_candidates(&known_hosts).await;
+        let (access_candidates, access_partial) = self.tunnel_access_candidates(&known_hosts).await;
         Ok(Impact {
             name: target.name,
             status: target.status,
@@ -223,6 +232,7 @@ impl Cloudflare<'_> {
             dns_aliases,
             dns_partial,
             access_candidates,
+            access_partial,
         })
     }
 
@@ -255,7 +265,10 @@ impl Cloudflare<'_> {
                     aliases.extend(
                         page.items
                             .into_iter()
-                            .filter(|record| record.kind == "CNAME")
+                            .filter(|record| {
+                                record.kind == "CNAME"
+                                    && alias_target_matches(record.content.as_deref(), &target)
+                            })
                             .map(|record| record.name),
                     );
                 }
@@ -267,13 +280,14 @@ impl Cloudflare<'_> {
         (aliases, partial)
     }
 
-    async fn tunnel_access_candidates(&self, hosts: &[&str]) -> Vec<String> {
+    async fn tunnel_access_candidates(&self, hosts: &[&str]) -> (Vec<String>, bool) {
         if hosts.is_empty() {
-            return Vec::new();
+            return (Vec::new(), true);
         }
         let Ok(page) = self.access_apps(1).await else {
-            return Vec::new();
+            return (Vec::new(), true);
         };
+        let partial = page.total_pages.is_none_or(|pages| pages > 1);
         let mut apps: Vec<_> = page
             .items
             .into_iter()
@@ -297,7 +311,7 @@ impl Cloudflare<'_> {
             .collect();
         apps.sort_unstable();
         apps.dedup();
-        apps
+        (apps, partial)
     }
 
     pub async fn tunnel_delete_preview(
@@ -537,6 +551,7 @@ mod tests {
             dns_aliases: Vec::new(),
             dns_partial: true,
             access_candidates: Vec::new(),
+            access_partial: true,
         }
     }
 
@@ -545,6 +560,24 @@ mod tests {
         assert!(hostname_matches("*.Example.NET", "host.example.net."));
         assert!(!hostname_matches("*.example.net", "badexample.net"));
         assert!(!hostname_matches("*.example.net", "example.net"));
+    }
+
+    #[test]
+    fn dns_alias_requires_the_actual_target() {
+        let expected = "example.cfargotunnel.com";
+        assert!(alias_target_matches(
+            Some("EXAMPLE.cfargotunnel.com."),
+            expected
+        ));
+        assert!(!alias_target_matches(
+            Some("another.cfargotunnel.com"),
+            expected
+        ));
+        assert!(!alias_target_matches(
+            Some("example.cfargotunnel.com.example"),
+            expected
+        ));
+        assert!(!alias_target_matches(None, expected));
     }
 
     #[test]

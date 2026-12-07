@@ -224,7 +224,9 @@ export function TunnelControls({id,tunnel,canWrite,onSettings,onChanged,onDelete
             : preview.impact.publicHostnames.join(' · ') || t('None returned')}</li>
           <li>{t('Visible DNS aliases')}: {preview.impact.dnsAliases.join(' · ') || t(preview.impact.dnsPartial ? 'Could not check' : 'None returned')}
             {preview.impact.dnsPartial && preview.impact.dnsAliases.length > 0 && <> · {t('Partial results')}</>}</li>
-          <li>{t('Possible Access applications')}: {preview.impact.accessCandidates.join(' · ') || t('No matches in the checked data')}</li>
+          <li>{t('Possible Access applications')}: {preview.impact.accessCandidates.join(' · ') ||
+            t(preview.impact.accessPartial ? 'Could not check fully' : 'No matches in the checked data')}
+            {preview.impact.accessPartial && preview.impact.accessCandidates.length > 0 && <> · {t('Partial results')}</>}</li>
         </ul>
         <p>{t('Deletion is permanent. DNS records and Access apps are left in place. Check those settings and any local ingress before deleting.')}</p>
         {canWrite && !preview.confirmation && <p>{t('Deletion requires an inactive or down tunnel, no connectors, and verified absence of private routes.')}</p>}
@@ -237,7 +239,7 @@ export function TunnelControls({id,tunnel,canWrite,onSettings,onChanged,onDelete
       {busy && <p role="status">{t('Checking Cloudflare…')}</p>}
       {error && <p role="alert">{t(error)}</p>}
       <div className="actions">
-        {preview?.confirmation && <Button variant="danger" disabled={!confirmed || busy || !canWrite} onClick={()=>void remove()}>{t('Delete tunnel permanently')}</Button>}
+        {canWrite && preview?.confirmation && <Button variant="danger" disabled={!confirmed || busy} onClick={()=>void remove()}>{t('Delete tunnel permanently')}</Button>}
         {!verify && <Button disabled={busy} onClick={()=>void load()}>{t('Check again')}</Button>}
         {verify && <Button disabled={busy} onClick={()=>void checkResult()}>{t('Check deletion result')}</Button>}
         <Button disabled={busy} onClick={()=>{setView(undefined);setError('');setPreview(undefined);setVerify(false)}}>{t('Close')}</Button>

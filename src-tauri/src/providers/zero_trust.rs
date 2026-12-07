@@ -25,6 +25,8 @@ pub struct Tunnel {
     config_src: Option<String>,
     #[serde(skip_serializing)]
     account_tag: Option<String>,
+    #[serde(skip_serializing)]
+    tun_type: Option<String>,
 }
 
 #[derive(Deserialize)]

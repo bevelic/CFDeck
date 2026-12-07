@@ -35,7 +35,7 @@ pub struct DnsRecord {
     pub(super) name: String,
     #[serde(rename = "type")]
     pub(super) kind: String,
-    content: Option<String>,
+    pub(super) content: Option<String>,
     ttl: u32,
     proxied: Option<bool>,
     proxiable: Option<bool>,

@@ -612,6 +612,7 @@ const zh: Record<string, string> = {
   'Another R2 download is in progress.': '已有一个 R2 下载正在进行。',
   'Refresh object details before downloading.': '请刷新对象详情后再下载。',
   'R2 did not return the complete object.': 'R2 未返回完整对象。',
+  'Could not check fully': '未能完整检查',
   'Analytics time range': '统计时间范围', 'Last 7 days': '最近 7 天', 'Last 30 days': '最近 30 天',
   'Requests in selected range': '所选时间内的请求', 'Tokens in selected range': '所选时间内的 Token',
   'Cloudflare analytics may lag': 'Cloudflare 统计可能有延迟',
