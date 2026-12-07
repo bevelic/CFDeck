@@ -41,6 +41,8 @@ fn main() {
         "resend_change_schedule",
         "resend_send",
         "tailnet_devices",
+        "tailnet_device",
+        "tailnet_device_change",
         "tailnet_routes",
         "tailnet_exit",
         "cf_tunnels",

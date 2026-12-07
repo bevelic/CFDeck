@@ -178,6 +178,33 @@ pub async fn tailnet_devices(
 }
 
 #[tauri::command]
+pub async fn tailnet_device(
+    vault: State<'_, Vault>,
+    id: String,
+    provider: Provider,
+    device: String,
+) -> Result<crate::providers::tailnet::DeviceDetail> {
+    let profile = vault.profile(&id)?;
+    crate::providers::tailnet::Tailnet::from_profile(&profile, provider)?
+        .device(&device)
+        .await
+}
+
+#[tauri::command]
+pub async fn tailnet_device_change(
+    vault: State<'_, Vault>,
+    id: String,
+    provider: Provider,
+    device: String,
+    change: crate::providers::tailnet::DeviceChange,
+) -> Result<Option<crate::providers::tailnet::DeviceDetail>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::tailnet::Tailnet::from_profile(&profile, provider)?
+        .change_device(&device, change)
+        .await
+}
+
+#[tauri::command]
 pub async fn tailnet_routes(
     vault: State<'_, Vault>,
     id: String,

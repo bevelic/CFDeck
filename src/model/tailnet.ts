@@ -2,6 +2,9 @@ import { invoke } from '@tauri-apps/api/core'
 
 export type TailnetProvider = 'tailscale' | 'headscale'
 export type Device = {id: string;name: string;addresses: string[];online: boolean|null;lastSeen: string|null}
+export type DeviceDetail = Device & {registeredOn:string|null;keyExpiresOn:string|null;keyExpiryDisabled:boolean|null;os:string|null;clientVersion:string|null;tags:string[]|null}
+type DeviceTarget = Pick<DeviceDetail,'name'|'addresses'|'registeredOn'>
+export type DeviceChange = {operation:'rename';expected:DeviceTarget;name:string} | {operation:'remove';expected:DeviceTarget;confirmName:string}
 export type Routes = {advertised: string[]|null;approved: string[]|null}
 
 export const exitRoutes = ['0.0.0.0/0','::/0']
@@ -14,6 +17,9 @@ export function exitState(routes: Routes) {
 
 export const tailnetApi = {
   devices: (id: string, provider: TailnetProvider) => invoke<Device[]>('tailnet_devices',{id,provider}),
+  device: (id:string,provider:TailnetProvider,device:string) => invoke<DeviceDetail>('tailnet_device',{id,provider,device}),
+  changeDevice: (id:string,provider:TailnetProvider,device:string,change:DeviceChange) =>
+    invoke<DeviceDetail|null>('tailnet_device_change',{id,provider,device,change}),
   routes: (id: string, provider: TailnetProvider, device: string) => invoke<Routes>('tailnet_routes',{id,provider,device}),
   change: (id: string, provider: TailnetProvider, device: string, expected: string[], enabled: boolean, subnet?: string) =>
     invoke<Routes>('tailnet_exit',{id,provider,change:{device,expected,enabled,subnet}}),

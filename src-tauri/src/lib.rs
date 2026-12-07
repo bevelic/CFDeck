@@ -84,6 +84,8 @@ pub fn run() {
             commands::resend_change_schedule,
             commands::resend_send,
             commands::tailnet_devices,
+            commands::tailnet_device,
+            commands::tailnet_device_change,
             commands::tailnet_routes,
             commands::tailnet_exit,
             commands::cf_tunnels,
