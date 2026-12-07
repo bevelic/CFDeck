@@ -243,6 +243,42 @@ pub async fn cf_tunnel_connector(
 }
 
 #[tauri::command]
+pub async fn cf_reusable_access_policies(
+    vault: State<'_, Vault>,
+    id: String,
+    page: u32,
+) -> Result<crate::core::transport::Page<crate::providers::zero_trust::ReusablePolicy>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .reusable_policies(page)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_reusable_access_policy(
+    vault: State<'_, Vault>,
+    id: String,
+    policy: String,
+) -> Result<crate::providers::zero_trust::PolicySnapshot> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .reusable_policy(&policy)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_reusable_access_policy_change(
+    vault: State<'_, Vault>,
+    id: String,
+    change: crate::providers::zero_trust::PolicyChange,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .change_reusable_policy(change)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_tunnel_dns_binding(
     vault: State<'_, Vault>,
     id: String,

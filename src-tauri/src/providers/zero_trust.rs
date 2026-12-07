@@ -1,3 +1,5 @@
+mod access_policies;
+pub use access_policies::{PolicyChange, PolicySnapshot, ReusablePolicy};
 mod connectors;
 mod dns_binding;
 pub use dns_binding::{BindingChange, TunnelBinding};
@@ -94,6 +96,36 @@ pub struct AccessApp {
     #[serde(rename = "type")]
     kind: Option<String>,
     self_hosted_domains: Option<Vec<String>>,
+    destinations: Option<Vec<AccessDestination>>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct AccessDestination {
+    #[serde(rename = "type")]
+    kind: String,
+    uri: Option<String>,
+    hostname: Option<String>,
+    cidr: Option<String>,
+    worker_id: Option<String>,
+}
+
+impl AccessApp {
+    fn public_domains(&self) -> Vec<&str> {
+        if let Some(rows) = &self.destinations
+            && !rows.is_empty()
+        {
+            return rows
+                .iter()
+                .filter(|row| row.kind == "public")
+                .filter_map(|row| row.uri.as_deref())
+                .collect();
+        }
+        self.domain
+            .iter()
+            .chain(self.self_hosted_domains.iter().flatten())
+            .map(String::as_str)
+            .collect()
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -157,15 +189,16 @@ fn selector_overview(rules: Option<Vec<serde_json::Value>>) -> Option<Vec<Select
                     "email_domain" => &["domain"],
                     "ip" => &["ip"],
                     "geo" => &["country_code"],
-                    "group" | "ip_list" | "email_list" | "service_token" | "device_posture"
-                    | "login_method" => &["id", "identity_provider_id"],
+                    "group" | "ip_list" | "email_list" | "login_method" => &["id"],
+                    "service_token" => &["token_id"],
+                    "device_posture" => &["integration_uid", "account_id"],
                     _ => &[],
                 };
                 let values = fields
                     .iter()
                     .filter_map(|field| data[*field].as_str())
-                    .filter(|value| !value.chars().any(char::is_control))
-                    .map(|value| value.chars().take(160).collect())
+                    .filter(|value| value.len() <= 253 && !value.chars().any(char::is_control))
+                    .map(str::to_owned)
                     .collect();
                 Selector {
                     kind: kind.chars().take(80).collect(),

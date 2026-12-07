@@ -10,6 +10,7 @@ import { Pagination } from '../../components/Pagination'
 import { VirtualNetworks } from './VirtualNetworks'
 import { ConnectorDetails, TunnelDeployment } from './TunnelConnectors'
 import { TunnelDnsBinding } from './TunnelDnsBinding'
+import { ReusableAccessPolicies } from './ReusableAccessPolicies'
 
 export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()=>void}) {
   const {t} = useLanguage()
@@ -24,6 +25,7 @@ export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()
     <Tunnels key={id} id={id} canWrite={canWrite} onSettings={onSettings}/>
     {id && <VirtualNetworks id={id} canWrite={canWrite}/>}
     <Access id={id}/>
+    {id && <ReusableAccessPolicies key={id} id={id} canWrite={canWrite}/>}
   </div>
 }
 
@@ -140,7 +142,9 @@ function Access({id}: {id?:string}) {
       : <>
         {list.items.map(app => <div key={app.id}>
           <div className="record"><ShieldCheck size={16}/><span className="record-name"><strong>{app.name || app.id}</strong>
-            <small>{Array.from(new Set([...(app.selfHostedDomains ?? []),app.domain].filter(Boolean))).join(' · ') || t(app.type ?? 'Unknown')}</small>
+            <small>{Array.from(new Set((app.destinations?.length
+              ? app.destinations.map(destination=>destination.uri || destination.hostname || destination.cidr || destination.worker_id || destination.type)
+              : [...(app.selfHostedDomains ?? []),app.domain]).filter(Boolean))).join(' · ') || t(app.type ?? 'Unknown')}</small>
           </span><Button aria-expanded={selected===app.id} onClick={() => setSelected(value=>value===app.id ? '' : app.id)}>{t('View policies')}</Button></div>
           {selected===app.id && <>{id && <AccessAppDetails id={id} app={app.id}/>}<AccessPolicies id={id} app={app.id}/></>}
         </div>)}

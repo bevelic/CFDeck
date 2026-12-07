@@ -6,6 +6,7 @@
 - List, create and edit Cloudflare virtual networks, change the account default, or delete an unused non-default network.
 - Review individual cloudflared connectors, disconnect a selected connector, and retrieve or rotate the deployment token of a Cloudflare-managed tunnel.
 - Find, publish or remove a proxied CNAME for a tunnel hostname in a DNS zone owned by the same account.
+- Inspect Access destinations and create, edit or remove reusable account policies. A reusable policy can only be deleted if Cloudflare confirms it has no applications.
 - Filter DNS records on the server. Edit CAA, SRV, HTTPS and SVCB records, comments and tags. Review Edge certificate expiration and Registrar details. Edit Bulk Redirect list descriptions and detach CFDeck-managed rules.
 - Download R2 objects privately with S3 credentials, inspect object metadata, and detach custom domains. Manage regular email forwarding rules and request verification for a new destination. Check the status of an individual Resend message.
 - Approve or revoke individual advertised subnet routes in Tailscale and Headscale. View Access app and policy details and Pangolin private resources.

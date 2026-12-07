@@ -10,7 +10,7 @@ export type TunnelDetail = {connectors:Outcome<Connector[]>;ingress:Outcome<Mapp
 export type TunnelBinding = {hostname:string;zone:string;target:string;ingressConfirmed:boolean|null;
   state:{state:'missing'|'conflict'}|{state:'bound';id:string;proxied:boolean|null;revision:string|null}}
 export type BindingChange = {operation:'create';allowWithoutIngress:boolean}|{operation:'enableProxy'|'remove';record:string;revision:string}
-export type AccessApp = {id:string;name:string|null;domain:string|null;type:string|null;selfHostedDomains:string[]|null}
+export type AccessApp = {id:string;name:string|null;domain:string|null;type:string|null;selfHostedDomains:string[]|null;destinations?:{type:string;uri:string|null;hostname:string|null;cidr:string|null;worker_id:string|null}[]|null}
 export type AccessPolicy = {id:string|null;name:string|null;decision:string|null;precedence:number|null}
 
 export type TunnelDeletePreview = {
@@ -37,7 +37,15 @@ export type NetworkChange =
   | {operation:'remove';expected:VirtualNetwork}
 
 type AppDetail = {sessionDuration:string|null;allowedIdps:string[]|null;autoRedirectToIdentity:boolean|null;enableBindingCookie:boolean|null;appLauncherVisible:boolean|null}
-type PolicyRules = Record<'include'|'require'|'exclude',{kind:string;values:string[]}[]|null>
+export type PolicyRules = Record<'include'|'require'|'exclude',{kind:string;values:string[]}[]|null>
+export type ReusablePolicy = {id:string;name:string;decision:string;appCount:number|null}
+export type PolicySnapshot = {fingerprint:string;policy:ReusablePolicy;conditions:PolicyRules}
+export type Condition = {kind:string;value:string}
+export type Conditions = Record<keyof PolicyRules,Condition[]>
+export type PolicyChange =
+  | {operation:'create';name:string;decision:string;conditions:Conditions}
+  | {operation:'edit';policy:string;fingerprint:string;name:string;decision:string;conditions:Conditions|null}
+  | {operation:'remove';policy:string;fingerprint:string}
 export const trustApi = {
   tunnels: (id:string,page:number, name?:string, status?:string) => invoke<ListPage<Tunnel>>('cf_tunnels',{id,page,name:name || null,status:status || null}),
   tunnel: (id:string,tunnel:string) => invoke<TunnelDetail>('cf_tunnel_detail',{id,tunnel}),
@@ -62,6 +70,9 @@ export const trustApi = {
   app: (id:string,app:string) => invoke<AppDetail>('cf_access_app_detail',{id,app}),
   policy: (id:string,app:string,policy:string) => invoke<PolicyRules>('cf_access_policy_detail',{id,app,policy}),
   policies: (id:string,app:string,page:number) => invoke<ListPage<AccessPolicy>>('cf_access_policies',{id,app,page}),
+  reusablePolicies: (id:string,page:number) => invoke<ListPage<ReusablePolicy>>('cf_reusable_access_policies',{id,page}),
+  reusablePolicy: (id:string,policy:string) => invoke<PolicySnapshot>('cf_reusable_access_policy',{id,policy}),
+  changeReusablePolicy: (id:string,change:PolicyChange) => invoke<void>('cf_reusable_access_policy_change',{id,change}),
 }
 
 export const sampleTunnels: ListPage<Tunnel> = {totalPages:1,items:[

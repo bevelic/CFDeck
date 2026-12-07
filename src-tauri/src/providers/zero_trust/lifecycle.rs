@@ -292,9 +292,8 @@ impl Cloudflare<'_> {
             .items
             .into_iter()
             .filter_map(|app| {
-                app.domain
-                    .iter()
-                    .chain(app.self_hosted_domains.iter().flatten())
+                app.public_domains()
+                    .into_iter()
                     .any(|domain| {
                         let candidate = domain
                             .trim_start_matches("https://")
