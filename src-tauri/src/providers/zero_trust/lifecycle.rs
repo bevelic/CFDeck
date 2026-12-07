@@ -529,6 +529,7 @@ pub struct Route {
     pub(super) network: Option<String>,
     pub(super) hostname: Option<String>,
     pub(super) virtual_network_id: Option<String>,
+    pub(super) comment: Option<String>,
     #[serde(skip_serializing)]
     pub(super) tunnel_id: Option<String>,
     #[serde(skip_serializing)]
@@ -673,6 +674,8 @@ mod tests {
                     }
                     Err(error) => panic!("{error}"),
                 };
+                // Winsock may inherit the listener's nonblocking mode on the accepted socket.
+                socket.set_nonblocking(false).unwrap();
                 socket
                     .set_read_timeout(Some(Duration::from_secs(3)))
                     .unwrap();

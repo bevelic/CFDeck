@@ -322,6 +322,31 @@ pub async fn cf_tunnel_route_change(
 }
 
 #[tauri::command]
+pub async fn cf_virtual_networks(
+    vault: State<'_, Vault>,
+    id: String,
+    page: u32,
+    default_only: Option<bool>,
+) -> Result<crate::core::transport::Page<crate::providers::zero_trust::VirtualNetwork>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .virtual_networks(page, default_only.unwrap_or(false))
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_virtual_network_change(
+    vault: State<'_, Vault>,
+    id: String,
+    change: crate::providers::zero_trust::NetworkChange,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .virtual_network_change(change)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_tunnel_editable_ingress(
     vault: State<'_, Vault>,
     id: String,

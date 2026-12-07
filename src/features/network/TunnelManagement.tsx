@@ -3,8 +3,9 @@ import { useLanguage } from '../../components/Language'
 import { Pagination } from '../../components/Pagination'
 import { Button } from '../../components/ui/button'
 import { errorText } from '../../model/live'
-import { trustApi, type IngressChange, type RouteChange, type RouteKind, type Tunnel, type TunnelDeletePreview } from '../../model/zeroTrust'
+import { trustApi, type IngressChange, type PrivateRoute, type RouteChange, type RouteKind, type Tunnel, type TunnelDeletePreview } from '../../model/zeroTrust'
 import { useProviderQuery } from '../../model/useProviderQuery'
+import { NetworkPicker } from './VirtualNetworks'
 
 function changeError(problem: unknown) {
   const status = typeof problem === 'object' && problem && 'status' in problem ? problem.status : undefined
@@ -49,6 +50,8 @@ export function TunnelPrivateRoutes({id,tunnel,canWrite}: {id:string;tunnel:stri
   const routes = query.data
   const [kind,setKind] = useState<RouteKind>('cidr')
   const [pending,setPending] = useState<RouteChange>()
+  const [editing,setEditing] = useState<{row:PrivateRoute;kind:RouteKind;target:string}>()
+  const [destination,setDestination] = useState<Tunnel>()
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
   const [note,setNote] = useState('')
@@ -57,9 +60,9 @@ export function TunnelPrivateRoutes({id,tunnel,canWrite}: {id:string;tunnel:stri
     setBusy(true);setError('');setNote('')
     try {
       await trustApi.changeRoute(id,tunnel,pending)
-      setPending(undefined);setNote('Private route change confirmed.')
+      setPending(undefined);setEditing(undefined);setDestination(undefined);setNote('Private route change confirmed.')
     } catch (problem) {
-      setPending(undefined);setError(errorText(problem))
+      setPending(undefined);setEditing(undefined);setDestination(undefined);setError(errorText(problem))
     } finally {setBusy(false);query.refresh()}
   }
   return <details onToggle={event=>setOpen(event.currentTarget.open)}>
@@ -73,17 +76,39 @@ export function TunnelPrivateRoutes({id,tunnel,canWrite}: {id:string;tunnel:stri
           {!list.items.length && <p>{t('No routes on this page.')}</p>}
           {list.items.map(row=><div className="record" key={row.id}><span className="record-name">
             <strong>{row.network ?? row.hostname ?? row.id}</strong>
+            {row.comment && <small>{row.comment}</small>}
             {row.virtualNetworkId && <small>{t('Virtual network')}: {row.virtualNetworkId}</small>}
           </span>
-            {canWrite && (row.network || row.hostname) && <Button variant="danger" disabled={busy || !!pending} onClick={()=>setPending({
-              operation:'remove',kind:index === 0 ? 'cidr' : 'hostname',route:row.id,expectedTarget:(row.network ?? row.hostname)!,expectedNetwork:row.virtualNetworkId,
-            })}>{t('Remove route')}</Button>}
+            {canWrite && (row.network || row.hostname) && <div className="actions">
+              <Button disabled={busy || !!pending || !!editing} onClick={()=>{
+                setDestination(undefined);setEditing({row,kind:index===0?'cidr':'hostname',target:(row.network ?? row.hostname)!})
+              }}>{t('Edit private route')}</Button>
+              <Button variant="danger" disabled={busy || !!pending || !!editing} onClick={()=>setPending({
+                operation:'remove',kind:index === 0 ? 'cidr' : 'hostname',route:row.id,expectedTarget:(row.network ?? row.hostname)!,expectedNetwork:row.virtualNetworkId,
+              })}>{t('Remove route')}</Button>
+            </div>}
           </div>)}
         </div>)}
         <Pagination page={page} total={routes.cidr.totalPages != null && routes.hostnames.totalPages != null
           ? Math.max(routes.cidr.totalPages,routes.hostnames.totalPages) : null}
-          count={Math.max(routes.cidr.items.length,routes.hostnames.items.length)} onPage={next=>{if (!busy && !pending) setPage(next)}}/>
-        {canWrite && !pending && <form className="actions" onSubmit={event=>{
+          count={Math.max(routes.cidr.items.length,routes.hostnames.items.length)} onPage={next=>{if (!busy && !pending && !editing) setPage(next)}}/>
+        {canWrite && editing && !pending && <form className="notice stack" onSubmit={event=>{
+          event.preventDefault()
+          const form=new FormData(event.currentTarget)
+          setPending({operation:'edit',kind:editing.kind,route:editing.row.id,expectedTarget:editing.target,
+            expectedNetwork:editing.row.virtualNetworkId,expectedComment:editing.row.comment,target:String(form.get('target')).trim(),
+            virtualNetwork:String(form.get('network') ?? '')||null,comment:String(form.get('comment')).trim(),destinationTunnel:destination?.id ?? null})
+        }}>
+          <label>{t(editing.kind==='cidr'?'Network CIDR':'Private hostname')}
+            <input name="target" defaultValue={editing.target} required maxLength={253}/>
+          </label>
+          <label>{t('Route comment')}<input name="comment" defaultValue={editing.row.comment??''} maxLength={256}/></label>
+          {editing.kind==='cidr' && <NetworkPicker id={id} keep/>}
+          <TunnelPicker id={id} source={tunnel} target={destination} select={setDestination}/>
+          <div className="actions"><Button type="submit">{t('Review change')}</Button>
+            <Button onClick={()=>{setEditing(undefined);setDestination(undefined)}}>{t('Cancel')}</Button></div>
+        </form>}
+        {canWrite && !pending && !editing && <form className="actions" onSubmit={event=>{
           event.preventDefault()
           const form = new FormData(event.currentTarget)
           setPending({operation:'add',kind,target:String(form.get('target')).trim(),virtualNetwork:String(form.get('network') ?? '').trim()||null})
@@ -92,17 +117,39 @@ export function TunnelPrivateRoutes({id,tunnel,canWrite}: {id:string;tunnel:stri
             <option value="cidr">CIDR</option><option value="hostname">{t('Private hostname')}</option>
           </select></label>
           <label>{t(kind === 'cidr' ? 'Network CIDR' : 'Private hostname')}<input key={kind} name="target" required placeholder={kind === 'cidr' ? '192.0.2.0/24' : 'nas.example.com'}/></label>
-          {kind === 'cidr' && <label>{t('Virtual network ID (optional)')}<input name="network" maxLength={36}/></label>}
+          {kind === 'cidr' && <NetworkPicker id={id}/>}
           <Button type="submit" disabled={busy}>{t('Review new route')}</Button>
         </form>}
         {pending && <div className="notice">
-          <p>{t(pending.operation === 'add' ? 'Route private traffic for {target} through this tunnel?' : 'Remove the private route for {target}? This may interrupt traffic.',{target:pending.operation === 'add' ? pending.target : pending.expectedTarget})}</p>
+          <p>{pending.operation==='edit' ? pending.destinationTunnel && destination
+            ? t('Move {target} to {tunnel}? This may interrupt private traffic.',{target:pending.target,tunnel:destination.name})
+            : t('Save changes to the route for {target}? This may interrupt private traffic.',{target:pending.target})
+            : t(pending.operation === 'add' ? 'Route private traffic for {target} through this tunnel?' : 'Remove the private route for {target}? This may interrupt traffic.',{target:pending.operation === 'add' ? pending.target : pending.expectedTarget})}</p>
           <Button variant={pending.operation === 'remove' ? 'danger' : 'default'} disabled={busy} onClick={()=>void save()}>{t('Confirm')}</Button>
-          <Button disabled={busy} onClick={()=>setPending(undefined)}>{t('Cancel')}</Button>
+          <Button disabled={busy} onClick={()=>{setPending(undefined);setEditing(undefined);setDestination(undefined)}}>{t('Cancel')}</Button>
         </div>}
         {error && <p role="alert">{t(error)}</p>}{note && <p role="status">{t(note)}</p>}
       </>)}
   </details>
+}
+
+function TunnelPicker({id,source,target,select}: {id:string;source:string;target:Tunnel|undefined;select:(value:Tunnel|undefined)=>void}) {
+  const {t}=useLanguage()
+  const [page,setPage]=useState(1)
+  const load=useCallback(()=>trustApi.tunnels(id,page),[id,page])
+  const query=useProviderQuery(load)
+  const list=query.data
+  const rows=list && typeof list!=='string' ? list.items.filter(row=>row.id!==source) : []
+  return <div className="stack">
+    <label>{t('Destination tunnel')}<select value={target?.id??''} onChange={event=>select(rows.find(row=>row.id===event.target.value))}>
+      <option value="">{t('Keep current tunnel')}</option>
+      {target && !rows.some(row=>row.id===target.id) && <option value={target.id}>{target.name}</option>}
+      {rows.map(row=><option key={row.id} value={row.id}>{row.name} · {t(row.status??'Unknown')}</option>)}
+    </select></label>
+    {typeof list==='string' ? <p role="alert">{t(list)} <Button onClick={query.refresh}>{t('Retry')}</Button></p>
+      : !list ? <p aria-busy="true">{t('Loading Cloudflare tunnels…')}</p>
+        : <Pagination page={page} total={list.totalPages} count={list.items.length} onPage={setPage}/>}
+  </div>
 }
 
 export function TunnelIngress({id,tunnel,onUpdated}: {id:string;tunnel:string;onUpdated:()=>void}) {

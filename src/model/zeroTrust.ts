@@ -19,12 +19,19 @@ export type IngressChange =
   | {operation:'changeOrigin';index:number;service:string}
   | {operation:'remove';index:number}
 export type IngressRows = {revision:number;rows:{index:number;hostname:string;path:string|null;service:string|null}[]}
-export type PrivateRoute = {id:string;network:string|null;hostname:string|null;virtualNetworkId:string|null}
+export type PrivateRoute = {id:string;network:string|null;hostname:string|null;virtualNetworkId:string|null;comment:string|null}
 export type RouteKind = 'cidr' | 'hostname'
 export type RouteChange =
   | {operation:'add';kind:RouteKind;target:string;virtualNetwork:string|null}
   | {operation:'remove';kind:RouteKind;route:string;expectedTarget:string;expectedNetwork:string|null}
+  | {operation:'edit';kind:RouteKind;route:string;expectedTarget:string;expectedNetwork:string|null;expectedComment:string|null;target:string;virtualNetwork:string|null;comment:string;destinationTunnel:string|null}
 export type PrivateRoutes = {cidr:ListPage<PrivateRoute>;hostnames:ListPage<PrivateRoute>}
+export type VirtualNetwork = {id:string;name:string;comment:string;isDefaultNetwork:boolean}
+export type NetworkChange =
+  | {operation:'create';name:string;comment:string}
+  | {operation:'edit';expected:VirtualNetwork;name:string;comment:string}
+  | {operation:'makeDefault';expected:VirtualNetwork;formerDefault:string}
+  | {operation:'remove';expected:VirtualNetwork}
 
 type AppDetail = {sessionDuration:string|null;allowedIdps:string[]|null;autoRedirectToIdentity:boolean|null;enableBindingCookie:boolean|null;appLauncherVisible:boolean|null}
 type PolicyRules = Record<'include'|'require'|'exclude',{kind:string;values:string[]}[]|null>
@@ -40,6 +47,8 @@ export const trustApi = {
   changeIngress: (id:string,tunnel:string,revision:number,change:IngressChange) => invoke<void>('cf_tunnel_change_ingress',{id,tunnel,revision,change}),
   privateRoutes: (id:string,tunnel:string,page:number) => invoke<PrivateRoutes>('cf_tunnel_private_routes',{id,tunnel,page}),
   changeRoute: (id:string,tunnel:string,change:RouteChange) => invoke<void>('cf_tunnel_route_change',{id,tunnel,change}),
+  virtualNetworks: (id:string,page:number,defaultOnly=false) => invoke<ListPage<VirtualNetwork>>('cf_virtual_networks',{id,page,defaultOnly}),
+  changeNetwork: (id:string,change:NetworkChange) => invoke<void>('cf_virtual_network_change',{id,change}),
   apps: (id:string,page:number) => invoke<ListPage<AccessApp>>('cf_access_apps',{id,page}),
   app: (id:string,app:string) => invoke<AppDetail>('cf_access_app_detail',{id,app}),
   policy: (id:string,app:string,policy:string) => invoke<PolicyRules>('cf_access_policy_detail',{id,app,policy}),

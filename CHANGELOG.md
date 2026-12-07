@@ -2,7 +2,8 @@
 
 ## [Unreleased]
 
-- Manage Cloudflare Tunnels in Network: create and rename a tunnel, edit remote hostname mappings, add or remove private routes, and permanently delete an inactive tunnel after reviewing its dependencies.
+- Manage Cloudflare Tunnels in Network: create and rename a tunnel, edit remote hostname mappings, add, edit, move or remove private routes, and permanently delete an inactive tunnel after reviewing its dependencies.
+- List, create and edit Cloudflare virtual networks, change the account default, or delete an unused non-default network.
 - Filter DNS records on the server. Edit CAA, SRV, HTTPS and SVCB records, comments and tags. Review Edge certificate expiration and Registrar details. Edit Bulk Redirect list descriptions and detach CFDeck-managed rules.
 - Download R2 objects privately with S3 credentials, inspect object metadata, and detach custom domains. Manage regular email forwarding rules and request verification for a new destination. Check the status of an individual Resend message.
 - Approve or revoke individual advertised subnet routes in Tailscale and Headscale. View Access app and policy details and Pangolin private resources.

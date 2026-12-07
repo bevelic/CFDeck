@@ -44,6 +44,8 @@ commands.allow = [
   "cf_tunnel_rename",
   "cf_tunnel_private_routes",
   "cf_tunnel_route_change",
+  "cf_virtual_networks",
+  "cf_virtual_network_change",
   "cf_tunnel_editable_ingress",
   "cf_tunnel_change_ingress",
   "cf_access_apps",

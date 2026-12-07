@@ -7,6 +7,7 @@ import { sampleApps, samplePolicies, sampleTunnel, sampleTunnels, trustApi, type
 import { TunnelControls, TunnelIngress, TunnelNameForm, TunnelPrivateRoutes } from './TunnelManagement'
 import { useProviderQuery } from '../../model/useProviderQuery'
 import { Pagination } from '../../components/Pagination'
+import { VirtualNetworks } from './VirtualNetworks'
 
 export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()=>void}) {
   const {t} = useLanguage()
@@ -16,8 +17,10 @@ export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()
       <p>{t('Connect a Cloudflare credential in settings.')}</p><Button onClick={onSettings}>{t('Profile settings')}</Button>
     </section>
   }
+  const canWrite=profile?.credentials.some(item => item.provider === 'cloudflare' && item.allowWrites) ?? false
   return <div className="stack">
-    <Tunnels id={id} canWrite={profile?.credentials.some(item => item.provider === 'cloudflare' && item.allowWrites) ?? false} onSettings={onSettings}/>
+    <Tunnels id={id} canWrite={canWrite} onSettings={onSettings}/>
+    {id && <VirtualNetworks id={id} canWrite={canWrite}/>}
     <Access id={id}/>
   </div>
 }

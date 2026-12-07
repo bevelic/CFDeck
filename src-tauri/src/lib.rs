@@ -89,6 +89,8 @@ pub fn run() {
             commands::cf_tunnel_rename,
             commands::cf_tunnel_private_routes,
             commands::cf_tunnel_route_change,
+            commands::cf_virtual_networks,
+            commands::cf_virtual_network_change,
             commands::cf_tunnel_editable_ingress,
             commands::cf_tunnel_change_ingress,
             commands::cf_access_apps,

@@ -3,6 +3,8 @@ pub use ingress::{EditableIngress, IngressChange};
 mod lifecycle;
 mod routes;
 pub use routes::RouteChange;
+mod virtual_networks;
+pub use virtual_networks::{NetworkChange, VirtualNetwork};
 
 pub use lifecycle::{DeletePreview, PrivateRoutes};
 

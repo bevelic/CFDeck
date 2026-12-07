@@ -14,7 +14,7 @@ Open CFDeck and enter your Cloudflare account ID and API token. After the connec
 |---|---|
 | Overview | Domain expirations, connected nodes and tunnels, gateway cache and token usage, R2 storage, and Workers AI allowance with a visible data source. |
 | Domains | Search across profiles, edit DNS records and proxy status, review certificate and registration expiry, and manage Bulk Redirects. |
-| Network | Create, rename and safely delete Cloudflare Tunnels. Manage remote hostname mappings and private routes. Review Access policies, approve Tailnet routes, and view Pangolin resources. |
+| Network | Create, rename and safely delete Cloudflare Tunnels. Manage remote hostnames, move private routes between tunnels, and configure virtual networks. Review Access policies, approve Tailnet routes, and view Pangolin resources. |
 | Tools | Upload or privately download R2 objects, manage bucket domains and email forwarding rules, and send or check individual messages through Resend. |
 | Edge & AI | Review Workers versions and routes, manage Pages domains and production rollback, browse Workers AI models and review AI Gateway analytics. |
 
