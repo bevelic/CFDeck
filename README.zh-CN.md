@@ -13,10 +13,10 @@ CFDeck 是用于管理个人域名、云资源和自建服务的桌面及 Androi
 | 页面 | 可用操作 |
 |---|---|
 | 概览 | 查域名到期日、在线节点与隧道、网关命中率和 token 用量、R2 占用及 Workers AI 额度；区分已验证数据和未知值。 |
-| 域名 | 跨配置搜索域名和记录，编辑 DNS 与代理状态，查看证书和注册期限，管理批量重定向。 |
-| 网络 | 查看 Tailscale 或 Headscale 设备，审批设备通告的出口路由，查看 Cloudflare Tunnel、Access 策略及 Pangolin 资源。 |
-| 工具 | 上传和浏览 R2 对象，管理存储桶自定义域名，复制 Markdown 链接，生成转发别名，通过 Resend 发测试邮件。 |
-| 边缘与 AI | 查看 Workers 和 Pages 部署、AI Gateway 指标与旧版日志元数据，运行 BGE 向量化或 Whisper 转写，估算 Workers AI 额度。 |
+| 域名 | 跨配置搜索域名和记录，编辑 DNS 及代理状态，查看证书到期和注册信息，管理批量重定向。 |
+| 网络 | 创建、改名和安全删除 Cloudflare Tunnel，管理远程主机名与私网路由，查看 Access 策略，审批组网路由，查看 Pangolin 公共和私有资源。 |
+| 工具 | 上传和私密下载 R2 对象，管理存储桶域名和邮件转发规则，通过 Resend 发测试邮件或查询单封邮件状态。 |
+| 边缘与 AI | 查看 Workers 版本和域名路由，管理 Pages 域名并回滚生产部署，按时间查看 AI Gateway 指标，浏览 Workers AI 模型。 |
 
 应用默认使用简体中文，在「设置 → 界面语言」可切换 English。macOS 用 **⌘,** 打开设置、**⌘K** 打开命令面板；Windows 对应 **Ctrl+,** 和 **Ctrl+K**。Android 提供底部四栏，可从系统分享菜单接收文件，确认后再上传。
 

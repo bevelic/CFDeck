@@ -13,10 +13,10 @@ Open CFDeck and enter your Cloudflare account ID and API token. After the connec
 | Area | What you can do |
 |---|---|
 | Overview | Domain expirations, connected nodes and tunnels, gateway cache and token usage, R2 storage, and Workers AI allowance with a visible data source. |
-| Domains | Search across profiles, edit DNS and proxy state, inspect certificates and expiry dates, manage Bulk Redirects. |
-| Network | Inspect Tailscale or Headscale devices and approve advertised exit routes. Check Cloudflare Tunnel, Access policies, and Pangolin sites and resources. |
-| Tools | Browse and upload R2 objects, manage bucket custom domains, copy Markdown links, route email aliases, and send test mail through Resend. |
-| Edge & AI | Inspect Workers and Pages deployments, review AI Gateway analytics and legacy log metadata, run BGE embeddings or Whisper transcription, and estimate Workers AI allowance. |
+| Domains | Search across profiles, edit DNS records and proxy status, review certificate and registration expiry, and manage Bulk Redirects. |
+| Network | Create, rename and safely delete Cloudflare Tunnels. Manage remote hostname mappings and private routes. Review Access policies, approve Tailnet routes, and view Pangolin resources. |
+| Tools | Upload or privately download R2 objects, manage bucket domains and email forwarding rules, and send or check individual messages through Resend. |
+| Edge & AI | Review Workers versions and routes, manage Pages domains and production rollback, browse Workers AI models and review AI Gateway analytics. |
 
 The app defaults to Simplified Chinese. Choose **设置 → 界面语言 → English** to switch. On macOS, **⌘,** opens Settings and **⌘K** opens search. Windows uses **Ctrl+,** and **Ctrl+K**. Android provides four tabs and receives files from the system share sheet for review.
 
