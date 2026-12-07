@@ -14,6 +14,7 @@ pub enum Provider {
     Pangolin,
     Resend,
     ResendObserve,
+    ResendSchedule,
     R2,
 }
 

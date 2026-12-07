@@ -10,7 +10,6 @@ import type { DomainTarget } from '../../model/dns'
 import { LiveOverview } from '../overview/LiveOverview'
 import { R2Browser } from '../tools/R2Browser'
 import { EmailRouting } from '../tools/EmailRouting'
-import { Resend } from '../tools/Resend'
 import { TailnetPanel } from '../network/TailnetPanel'
 import { Pangolin } from '../network/Pangolin'
 import { Gateways } from '../edge/Gateways'
@@ -19,13 +18,14 @@ import { clearNeuronSnapshot } from '../../model/workersAi'
 import { ConnectCloudflare } from './ConnectCloudflare'
 
 const Deployments = lazy(() => import('../edge/Deployments').then(module => ({default:module.Deployments})))
+const Resend = lazy(() => import('../tools/Resend').then(module => ({default:module.Resend})))
 const ZeroTrust = lazy(() => import('../network/ZeroTrust').then(module => ({default:module.ZeroTrust})))
 const LiveDomains = lazy(() => import('../domains/LiveDomains').then(module => ({default:module.LiveDomains})))
 
 const resourceLabel: Record<Provider, string> = {
   cloudflare: 'Cloudflare account ID', r2: 'Cloudflare account ID',
   tailscale: 'Tailnet (use - for your default tailnet)', headscale: 'Instance label (optional)',
-  pangolin: 'Organization ID', resend: 'Sending domain (optional)', resend_observe: '',
+  pangolin: 'Organization ID', resend: 'Sending domain (optional)', resend_observe: '', resend_schedule: '',
 }
 
 function ProfileSettings({ profile, onChange, onRemove }: {
@@ -73,10 +73,11 @@ function ProfileSettings({ profile, onChange, onRemove }: {
       }}>
         <label>{t('Provider')}<select value={provider} onChange={event => setProvider(event.target.value as Provider)}>
           {providers.map(item => <option key={item} value={item}>{t(providerLabels[item])}</option>)}</select></label>
-        {provider !== 'resend_observe' && <label key={provider}>{t(resourceLabel[provider])}<input name="resource" autoComplete="off"
+        {provider !== 'resend_observe' && provider !== 'resend_schedule' && <label key={provider}>{t(resourceLabel[provider])}<input name="resource" autoComplete="off"
           defaultValue={profile.credentials.find(item => item.provider === provider)?.resource ?? ''}
           required={provider !== 'resend' && provider !== 'headscale'} maxLength={255}/></label>}
         {provider === 'resend_observe' && <p className="muted">{t('Resend requires a full-access key for usage and logs. CFDeck only uses this credential for reads.')}</p>}
+        {provider === 'resend_schedule' && <p className="muted">{t('Resend schedule changes require a full-access key. This credential can also provide usage and logs.')}</p>}
         {(provider === 'headscale' || provider === 'pangolin') &&
           <label key={provider + '-origin'}>{t(provider === 'pangolin' ? 'Integration API HTTPS origin' : 'HTTPS origin')}<input name="origin" required type="url" placeholder="https://host.example"
             defaultValue={profile.credentials.find(item => item.provider === provider)?.origin ?? ''}/></label>}
@@ -275,7 +276,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
     {state === 'ready' && page === 'tools' && profile && <div className="stack" key={profile.id}>
       <R2Browser profile={profile} onSettings={onSettings} incomingFile={incomingFile} onIncomingConsumed={onIncomingConsumed}/>
       <EmailRouting aliasTarget={aliasTarget} profile={profile} onSettings={onSettings}/>
-      <Resend profile={profile} onSettings={onSettings}/>
+      <Suspense fallback={<p aria-busy="true">{t('Loading Resend…')}</p>}><Resend profile={profile} onSettings={onSettings}/></Suspense>
     </div>}
   </div>
 }

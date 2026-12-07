@@ -887,6 +887,17 @@ pub async fn resend_message_status(
 }
 
 #[tauri::command]
+pub async fn resend_change_schedule(
+    vault: State<'_, Vault>,
+    id: String,
+    message: String,
+    change: crate::providers::resend::ScheduleChange,
+) -> Result<crate::providers::resend::MessageStatus> {
+    let profile = vault.profile(&id)?;
+    crate::providers::resend::change_schedule(&profile, &message, change).await
+}
+
+#[tauri::command]
 pub async fn resend_observe(
     vault: State<'_, Vault>,
     id: String,

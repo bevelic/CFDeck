@@ -38,6 +38,7 @@ fn main() {
         "cf_email_change",
         "resend_observe",
         "resend_message_status",
+        "resend_change_schedule",
         "resend_send",
         "tailnet_devices",
         "tailnet_routes",

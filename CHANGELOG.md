@@ -18,6 +18,7 @@
 - View, replace or remove an R2 bucket’s CORS policy after reviewing the full JSON.
 - Review and delete up to 25 selected R2 objects at a time with a separate result for each object.
 - Copy an object of up to 256 MiB in the same bucket without overwriting an existing key.
+- Schedule Resend emails, review a new send time or cancel a pending message with a schedule management credential.
 - Approve or revoke individual advertised subnet routes in Tailscale and Headscale. View Access app and policy details and Pangolin private resources.
 - Manage Pages custom domains and roll back production to a selected successful deployment. Inspect Worker version bindings and zone routes, and review a rollback before sending all traffic to a recently deployed version. Browse the Workers AI catalog and select a date range for AI Gateway analytics.
 

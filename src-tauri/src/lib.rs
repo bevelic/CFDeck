@@ -81,6 +81,7 @@ pub fn run() {
             commands::cf_email_change,
             commands::resend_observe,
             commands::resend_message_status,
+            commands::resend_change_schedule,
             commands::resend_send,
             commands::tailnet_devices,
             commands::tailnet_routes,

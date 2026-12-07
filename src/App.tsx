@@ -13,7 +13,6 @@ import { LanguageSelector, useLanguage } from './components/Language'
 import { commandRank, freshDemo, fuzzy, zones } from './demo/scenario'
 import { EmailRouting } from './features/tools/EmailRouting'
 import { ShareInbox, useAndroidShare } from './features/tools/ShareInbox'
-import { Resend } from './features/tools/Resend'
 import { TailnetPanel } from './features/network/TailnetPanel'
 import { Pangolin } from './features/network/Pangolin'
 import { Gateways } from './features/edge/Gateways'
@@ -35,6 +34,7 @@ import { sampleGatewayAnalytics } from './model/gateway'
 const Deployments = lazy(() => import('./features/edge/Deployments').then(module => ({default:module.Deployments})))
 const ZeroTrust = lazy(() => import('./features/network/ZeroTrust').then(module => ({default:module.ZeroTrust})))
 const DemoR2 = lazy(() => import('./features/tools/DemoR2').then(module => ({default:module.DemoR2})))
+const Resend = lazy(() => import('./features/tools/Resend').then(module => ({default:module.Resend})))
 const DomainSsl = lazy(() => import('./features/domains/DomainAssets').then(module => ({default:module.DomainSsl})))
 const RegistrarPanel = lazy(() => import('./features/domains/DomainAssets').then(module => ({default:module.RegistrarPanel})))
 const RedirectPanel = lazy(() => import('./features/domains/RedirectPanel').then(module => ({default:module.RedirectPanel})))
@@ -329,7 +329,7 @@ function App() {
               incomingFile={incomingFile} consume={() => setIncomingFile(undefined)}/>
           </Suspense>
           <EmailRouting aliasTarget={aliasTarget} demo={demoMail} onDemoChange={setDemoMail}/>
-          <Resend demo={demoSent} onDemoSend={sent => setDemoSent(items => [sent, ...items])}/>
+          <Suspense fallback={<p aria-busy="true">{t('Loading Resend…')}</p>}><Resend demo={demoSent} onDemoSend={sent => setDemoSent(items => [sent, ...items])}/></Suspense>
         </div> : <div className="stack">
           <Suspense fallback={<p aria-busy="true">{t('Loading deployment tools…')}</p>}><Deployments demo={demoDeployments} onDemoRetry={deployment=>setDemoDeployments(items=>[deployment,...items])}/></Suspense>
           <Gateways/>

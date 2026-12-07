@@ -45,7 +45,7 @@ async fn run_probe(client: &Client, provider: Provider, credential: &Credential)
                 "A sending-only Resend key is checked when you send a message.",
             ));
         }
-        Provider::ResendObserve => (
+        Provider::ResendObserve | Provider::ResendSchedule => (
             transport::https_origin("https://api.resend.com")?,
             vec!["usage"],
             vec![],
