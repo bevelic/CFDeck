@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/button'
 import { Pagination } from '../../components/Pagination'
 import { errorText } from '../../model/live'
 import { useProviderQuery } from '../../model/useProviderQuery'
-import { trustApi, type Condition, type Conditions, type PolicyChange, type PolicyRules, type PolicySnapshot } from '../../model/zeroTrust'
+import { trustApi, type Condition, type Conditions, type PolicyChange, type PolicyPosition, type PolicyRules } from '../../model/zeroTrust'
 
 const sections = {include:'Include',require:'Require',exclude:'Exclude'} as const
 const selectorNames:Record<string,string>={email:'Email address',email_domain:'Email domain',ip:'Network CIDR',geo:'Country code',group:'Access group ID',
@@ -33,7 +33,7 @@ export function ReusableAccessPolicies({id,canWrite}: {id:string;canWrite:boolea
       <p className="muted">{t('An account policy can be shared by multiple applications. Editing it affects all applications that use it.')}</p>
       {notice && <p role="status">{t(notice)}</p>}
       {canWrite && !creating && <div><Button onClick={()=>{setCreating(true);setSelected(undefined);setNotice('')}}>{t('Create reusable policy')}</Button></div>}
-      {creating && <PolicyEditor id={id} onClose={()=>setCreating(false)} onChanged={changed}/>}
+      {creating && <PolicyEditor saveChange={change=>trustApi.changeReusablePolicy(id,change)} onClose={()=>setCreating(false)} onChanged={changed}/>}
       {typeof data==='string' ? <p role="alert">{t(data)} <Button onClick={refresh}>{t('Retry')}</Button></p> : !data ? <p aria-busy="true">{t('Loading Access policies…')}</p> : <>
         {!data.items.length && <p>{t('No Access policies returned.')}</p>}
         {data.items.map(row=><div className="stack" key={row.id}>
@@ -73,7 +73,7 @@ function ReusableDetail({id,policy,canWrite,onChanged}: {id:string;policy:string
     {canWrite && !view && <div className="actions"><Button onClick={()=>setView('edit')}>{t('Edit reusable policy')}</Button>
       {snapshot.policy.appCount===0 && <Button variant="danger" onClick={()=>setView('remove')}>{t('Delete reusable policy')}</Button>}
     </div>}
-    {canWrite && view==='edit' && <PolicyEditor id={id} snapshot={snapshot} onChanged={onChanged} onClose={()=>setView(undefined)}/>}
+    {canWrite && view==='edit' && <PolicyEditor saveChange={change=>trustApi.changeReusablePolicy(id,change)} snapshot={snapshot} onChanged={onChanged} onClose={()=>setView(undefined)}/>}
     {canWrite && view==='remove' && <div className="notice stack">
       <p>{t('Permanently delete the unused policy {name}?',{name:snapshot.policy.name})}</p>
       <div className="actions"><Button variant="danger" disabled={busy} onClick={()=>void remove()}>{t('Confirm')}</Button>
@@ -92,7 +92,10 @@ export function PolicyConditionsSummary({conditions}: {conditions:PolicyRules}) 
   </dl>
 }
 
-function initialConditions(snapshot?:PolicySnapshot):Conditions {
+type EditorSnapshot={fingerprint:string;policy:{id:string;name:string;decision:string;precedence?:number};conditions:PolicyRules}
+type EditorChange=Exclude<PolicyChange,{operation:'remove'}>
+
+function initialConditions(snapshot?:EditorSnapshot):Conditions {
   function translate(group:keyof PolicyRules):Condition[] {
     return (snapshot?.conditions[group]??[]).flatMap(rule=>selectorNames[rule.kind]&&(
       rule.values.length===1 || ['everyone','any_valid_service_token'].includes(rule.kind)) ? [{kind:rule.kind,value:rule.values[0]??''}]:[])
@@ -100,11 +103,14 @@ function initialConditions(snapshot?:PolicySnapshot):Conditions {
   return {include:snapshot?translate('include'):[{kind:'email',value:''}],require:translate('require'),exclude:translate('exclude')}
 }
 
-function PolicyEditor({id,snapshot,onChanged,onClose}: {id:string;snapshot?:PolicySnapshot;onChanged:(change:PolicyChange)=>void;onClose:()=>void}) {
+export function PolicyEditor({saveChange,snapshot,onChanged,onClose,scopedOrder}: {
+  saveChange:(change:EditorChange,precedence?:number)=>Promise<void>
+  snapshot?:EditorSnapshot;onChanged:(change:EditorChange)=>void;onClose:()=>void;scopedOrder?:PolicyPosition[]
+}) {
   const {t}=useLanguage()
   const [replace,setReplace]=useState(!snapshot)
   const [conditions,setConditions]=useState(()=>initialConditions(snapshot))
-  const [pending,setPending]=useState<PolicyChange>()
+  const [pending,setPending]=useState<{change:EditorChange;precedence?:number}>()
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   const [omitted]=useState(()=>{const initial=initialConditions(snapshot);return !!snapshot && kinds.some(kind=>(snapshot.conditions[kind]?.length??0)!==initial[kind].length)})
@@ -114,7 +120,7 @@ function PolicyEditor({id,snapshot,onChanged,onClose}: {id:string;snapshot?:Poli
   async function save() {
     if (!pending || busy) return
     setBusy(true);setError('')
-    try {await trustApi.changeReusablePolicy(id,pending);onChanged(pending)}
+    try {await saveChange(pending.change,pending.precedence);onChanged(pending.change)}
     catch (problem) {setError(errorText(problem));setPending(undefined)}
     finally {setBusy(false)}
   }
@@ -124,15 +130,25 @@ function PolicyEditor({id,snapshot,onChanged,onClose}: {id:string;snapshot?:Poli
       event.preventDefault()
       const form=new FormData(event.currentTarget),name=String(form.get('name')).trim(),decision=String(form.get('decision'))
       if (!name || (replace && !conditions.include.length)) return
-      setError('');setPending(snapshot?{operation:'edit',policy:snapshot.policy.id,fingerprint:snapshot.fingerprint,name,decision,conditions:replace?conditions:null}
-        :{operation:'create',name,decision,conditions})
+      const precedence=scopedOrder ? Number(form.get('precedence')) : undefined
+      if (precedence!==undefined && (!Number.isInteger(precedence)||precedence<1||precedence>2147483647||
+        scopedOrder?.some(row=>row.id!==snapshot?.policy.id&&row.precedence===precedence))) {
+        setError('Use a positive precedence number not used by another policy in this app.');return
+      }
+      setError('');setPending({precedence,change:snapshot?{operation:'edit',policy:snapshot.policy.id,fingerprint:snapshot.fingerprint,name,decision,conditions:replace?conditions:null}
+        :{operation:'create',name,decision,conditions}})
     }}>
       <fieldset disabled={!!pending || busy} className="stack">
-        <legend>{t(snapshot?'Edit reusable policy':'Create reusable policy')}</legend>
+        <legend>{t(scopedOrder ? snapshot?'Edit app policy':'Create app policy' : snapshot?'Edit reusable policy':'Create reusable policy')}</legend>
         <div className="actions"><label>{t('Policy name')}<input name="name" defaultValue={snapshot?.policy.name} required maxLength={256}/></label>
           <label>{t('Policy decision')}<select name="decision" defaultValue={snapshot?.policy.decision??'allow'}>
             {choices.map(value=><option key={value} value={value}>{t(value)}</option>)}
           </select></label></div>
+        {scopedOrder && <>
+          <label>{t('Policy precedence')}<input name="precedence" type="number" min={1} max={2147483647} step={1} required defaultValue={snapshot?.policy.precedence}/></label>
+          <p>{t('Choose an unused precedence. Cloudflare evaluates Bypass and Service Auth before Allow and Block.')}</p>
+          {scopedOrder.length>0 && <ul>{scopedOrder.map(row=><li className="record-name" key={row.id}>{row.precedence} · {row.name}</li>)}</ul>}
+        </>}
         {snapshot && <label className="inline-label"><input type="checkbox" checked={replace} onChange={event=>setReplace(event.target.checked)}/>{t('Replace the policy conditions')}</label>}
         {replace && <>
           {omitted && <p>{t('Review all conditions before saving. Replacing removes any existing selectors not listed below.')}</p>}
@@ -154,7 +170,8 @@ function PolicyEditor({id,snapshot,onChanged,onClose}: {id:string;snapshot?:Poli
     </form>
     {pending && <div className="notice stack">
       <p>{t('Save {name} with decision {decision}? Changes to a linked policy can grant or block access immediately.',
-        {name:'name' in pending?pending.name:'',decision:'decision' in pending?t(pending.decision):''})}</p>
+        {name:pending.change.name,decision:t(pending.change.decision)})}</p>
+      {pending.precedence!==undefined && <p>{t('Precedence: {order}',{order:pending.precedence})}</p>}
       {replace && snapshot && <p>{t('The Include, Require and Exclude lists will be replaced with those shown in the form.')}</p>}
       <div className="actions"><Button disabled={busy} onClick={()=>void save()}>{t('Confirm')}</Button>
         <Button disabled={busy} onClick={()=>setPending(undefined)}>{t('Cancel')}</Button></div>

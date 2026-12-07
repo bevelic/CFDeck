@@ -8,6 +8,7 @@
 - Find, publish or remove a proxied CNAME for a tunnel hostname in a DNS zone owned by the same account.
 - Inspect Access destinations and create, edit or remove reusable account policies. A reusable policy can only be deleted if Cloudflare confirms it has no applications.
 - Create, edit and remove self-hosted Access apps, configure public hostnames, and link or reorder reusable policies.
+- Create, edit, reorder or delete a policy that belongs to one self-hosted Access app.
 - Export the Cloudflare BIND zone file, or review and apply proxy changes or deletions for up to 25 explicitly selected DNS records.
 - Preview a BIND file, check for conflicts and import records into unused DNS names.
 - View and change a zone’s automatic or custom SSL/TLS setting, its encryption level and Universal SSL.

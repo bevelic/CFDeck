@@ -2,6 +2,8 @@ mod access_apps;
 pub use access_apps::{AccessAppChange, ManagedAccessApp};
 mod access_policies;
 pub use access_policies::{PolicyChange, PolicySnapshot, ReusablePolicy};
+mod scoped_policies;
+pub use scoped_policies::{ScopedPolicyChange, ScopedPolicyReview};
 mod connectors;
 mod dns_binding;
 pub use dns_binding::{BindingChange, TunnelBinding};

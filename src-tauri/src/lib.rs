@@ -93,6 +93,8 @@ pub fn run() {
             commands::cf_managed_access_app_change,
             commands::cf_reusable_access_policy,
             commands::cf_reusable_access_policy_change,
+            commands::cf_scoped_access_policy,
+            commands::cf_scoped_access_policy_change,
             commands::cf_tunnel_dns_binding,
             commands::cf_tunnel_dns_binding_change,
             commands::cf_tunnel_disconnect,

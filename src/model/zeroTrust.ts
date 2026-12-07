@@ -46,6 +46,12 @@ export type PolicyChange =
   | {operation:'create';name:string;decision:string;conditions:Conditions}
   | {operation:'edit';policy:string;fingerprint:string;name:string;decision:string;conditions:Conditions|null}
   | {operation:'remove';policy:string;fingerprint:string}
+export type PolicyPosition = {id:string;name:string;precedence:number}
+export type ScopedPolicyReview = {appName:string;fingerprint:string;order:PolicyPosition[];current:{policy:{id:string;name:string;decision:string;precedence:number};conditions:PolicyRules;editable:boolean}|null}
+export type ScopedPolicyChange =
+  | {operation:'create';fingerprint:string;name:string;decision:string;conditions:Conditions;precedence:number}
+  | {operation:'edit';policy:string;fingerprint:string;name:string;decision:string;conditions:Conditions|null;precedence:number}
+  | {operation:'remove';policy:string;fingerprint:string;confirmedName:string}
 export type PolicyLink = {id:string;name:string;reusable:boolean}
 export type ManagedAccessApp = {fingerprint:string;name:string;sessionDuration:string;publicHosts:string[]|null;policies:PolicyLink[];canReplaceLinks:boolean}
 export type AccessAppInput = {name:string;sessionHours:number|null;hosts:string[]|null;reusablePolicies:string[]|null}
@@ -80,6 +86,8 @@ export const trustApi = {
   reusablePolicies: (id:string,page:number) => invoke<ListPage<ReusablePolicy>>('cf_reusable_access_policies',{id,page}),
   reusablePolicy: (id:string,policy:string) => invoke<PolicySnapshot>('cf_reusable_access_policy',{id,policy}),
   changeReusablePolicy: (id:string,change:PolicyChange) => invoke<void>('cf_reusable_access_policy_change',{id,change}),
+  scopedPolicy: (id:string,app:string,policy:string|null) => invoke<ScopedPolicyReview>('cf_scoped_access_policy',{id,app,policy}),
+  changeScopedPolicy:(id:string,app:string,change:ScopedPolicyChange) => invoke<void>('cf_scoped_access_policy_change',{id,app,change}),
   managedApp: (id:string,app:string,deletePreview:boolean) => invoke<ManagedAccessApp>('cf_managed_access_app',{id,app,deletePreview}),
   changeAccessApp: (id:string,change:AccessAppChange) => invoke<void>('cf_managed_access_app_change',{id,change}),
 }

@@ -50,6 +50,8 @@ fn main() {
         "cf_managed_access_app_change",
         "cf_reusable_access_policy",
         "cf_reusable_access_policy_change",
+        "cf_scoped_access_policy",
+        "cf_scoped_access_policy_change",
         "cf_tunnel_dns_binding",
         "cf_tunnel_dns_binding_change",
         "cf_tunnel_disconnect",

@@ -11,6 +11,7 @@ import { VirtualNetworks } from './VirtualNetworks'
 import { ConnectorDetails, TunnelDeployment } from './TunnelConnectors'
 import { TunnelDnsBinding } from './TunnelDnsBinding'
 import { ReusableAccessPolicies } from './ReusableAccessPolicies'
+import { ScopedAccessPolicy } from './ScopedAccessPolicy'
 import { AccessAppEditor, ManageAccessApp } from './AccessAppManagement'
 
 export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()=>void}) {
@@ -153,7 +154,7 @@ function Access({id,canWrite}: {id?:string;canWrite:boolean}) {
               ? app.destinations.map(destination=>destination.uri || destination.hostname || destination.cidr || destination.worker_id || destination.type)
               : [...(app.selfHostedDomains ?? []),app.domain]).filter(Boolean))).join(' · ') || t(app.type ?? 'Unknown')}</small>
           </span><Button disabled={creating} aria-expanded={selected===app.id} onClick={() => setSelected(value=>value===app.id ? '' : app.id)}>{t('View policies')}</Button></div>
-          {selected===app.id && <>{id && <AccessAppDetails id={id} app={app.id}/>}<AccessPolicies id={id} app={app.id}/>
+          {selected===app.id && <>{id && <AccessAppDetails id={id} app={app.id}/>}<AccessPolicies key={app.id} id={id} app={app.id} canWrite={canWrite && app.type==='self_hosted'}/>
             {id && canWrite && app.type==='self_hosted' && <ManageAccessApp id={id} app={app.id} appName={app.name??app.id} onChanged={changed}/>}</>}
         </div>)}
         {!list.items.length && <p>{t('No Access apps returned.')}</p>}
@@ -197,25 +198,32 @@ function AccessRuleDetails({id,app,policy}: {id:string;app:string;policy:string}
   </dl>
 }
 
-function AccessPolicies({id,app}: {id?:string;app:string}) {
+function AccessPolicies({id,app,canWrite}: {id?:string;app:string;canWrite:boolean}) {
   const {t} = useLanguage()
   const [selected,setSelected] = useState('')
   const [page,setPage] = useState(1)
+  const [manage,setManage]=useState<string|null>()
+  const [saved,setSaved]=useState(false)
   const load = useCallback(() => trustApi.policies(id!,app,page),[id,app,page])
   const query = useProviderQuery(id ? load : undefined)
   const list = id ? query.data : samplePolicies
   if (!list) return <p aria-busy="true">{t('Loading Access policies…')}</p>
   if (typeof list === 'string') return <div className="notice" role="alert">{t(list)} <Button onClick={query.refresh}>{t('Retry')}</Button></div>
   return <>
+    {saved && <p role="status">{t('Cloudflare confirmed the Access policy change.')}</p>}
+    {id && canWrite && manage===undefined && <div><Button onClick={()=>{setSaved(false);setManage(null)}}>{t('Create app policy')}</Button></div>}
+    {id && canWrite && manage!==undefined && <ScopedAccessPolicy key={manage??'new'} id={id} app={app} policy={manage} canWrite={canWrite}
+      onClose={()=>setManage(undefined)} onChanged={()=>{setManage(undefined);setSelected('');setSaved(true);query.refresh()}}/>}
     {list.items.map((policy,i) => <div key={policy.id ?? i}><div className="record">
       <span className="record-name"><strong>{policy.name ?? policy.id ?? t('Unknown')}</strong>
         <small>{t('Precedence: {order}',{order:policy.precedence ?? t('Unknown')})}</small></span>
       <span className="tag">{t(policy.decision ?? 'Unknown')}</span>
       {id && policy.id && <Button aria-expanded={selected===policy.id} onClick={()=>setSelected(current=>current === policy.id ? '' : policy.id!)}>{t('View conditions')}</Button>}
+      {id && canWrite && policy.id && manage===undefined && <Button onClick={()=>{setSaved(false);setManage(policy.id!)}}>{t('Manage app policy')}</Button>}
     </div>
       {id && policy.id && selected === policy.id && <AccessRuleDetails id={id} app={app} policy={policy.id}/>}
     </div>)}
     {!list.items.length && <p>{t('No Access policies returned.')}</p>}
-    <Pagination page={page} total={list.totalPages} count={list.items.length} onPage={setPage}/>
+    <Pagination page={page} total={list.totalPages} count={list.items.length} onPage={value=>{setManage(undefined);setSelected('');setPage(value)}}/>
   </>
 }

@@ -191,7 +191,7 @@ fn editable_app(raw: &Value) -> Result<Map<String, Value>> {
     Ok(result)
 }
 
-fn ordered_policies(raw: &Value) -> Result<Vec<&Value>> {
+pub(super) fn ordered_policies(raw: &Value) -> Result<Vec<&Value>> {
     let mut rows: Vec<_> = raw["policies"]
         .as_array()
         .ok_or_else(unsupported)?

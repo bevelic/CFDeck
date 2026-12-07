@@ -56,21 +56,21 @@ struct Condition {
     value: String,
 }
 
-fn invalid() -> AppError {
+pub(super) fn invalid() -> AppError {
     AppError::new(
         "validation",
         "Check the Access policy name, decision and conditions.",
     )
 }
 
-fn stale() -> AppError {
+pub(super) fn stale() -> AppError {
     AppError::new(
         "conflict",
         "The Access policy changed. Refresh its details.",
     )
 }
 
-fn unconfirmed() -> AppError {
+pub(super) fn unconfirmed() -> AppError {
     AppError::new(
         "unknown_outcome",
         "Cloudflare did not confirm the Access policy change. Refresh before trying again.",
@@ -146,7 +146,7 @@ impl Condition {
 }
 
 impl Conditions {
-    fn apply(self, payload: &mut Map<String, Value>) -> Result<()> {
+    pub(super) fn apply(self, payload: &mut Map<String, Value>) -> Result<()> {
         if self.include.is_empty()
             || self.include.len() + self.require.len() + self.exclude.len() > 100
         {
@@ -214,7 +214,11 @@ pub(super) fn editable_fields(raw: &Value) -> Result<Map<String, Value>> {
     Ok(fields)
 }
 
-fn write_identity(payload: &mut Map<String, Value>, name: &str, decision: &str) -> Result<()> {
+pub(super) fn write_identity(
+    payload: &mut Map<String, Value>,
+    name: &str,
+    decision: &str,
+) -> Result<()> {
     let name = name.trim();
     if name.is_empty()
         || name.len() > 256
@@ -228,7 +232,7 @@ fn write_identity(payload: &mut Map<String, Value>, name: &str, decision: &str) 
     Ok(())
 }
 
-fn confirmed(raw: &Value, expected: &Map<String, Value>) -> bool {
+pub(super) fn confirmed(raw: &Value, expected: &Map<String, Value>) -> bool {
     expected.iter().all(|(key, value)| {
         if matches!(key.as_str(), "include" | "require" | "exclude") {
             let actual = raw[key].as_array().map_or(&[][..], Vec::as_slice);

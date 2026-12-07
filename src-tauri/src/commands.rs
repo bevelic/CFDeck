@@ -304,6 +304,32 @@ pub async fn cf_reusable_access_policy_change(
 }
 
 #[tauri::command]
+pub async fn cf_scoped_access_policy(
+    vault: State<'_, Vault>,
+    id: String,
+    app: String,
+    policy: Option<String>,
+) -> Result<crate::providers::zero_trust::ScopedPolicyReview> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .scoped_policy_review(&app, policy.as_deref())
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_scoped_access_policy_change(
+    vault: State<'_, Vault>,
+    id: String,
+    app: String,
+    change: crate::providers::zero_trust::ScopedPolicyChange,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .change_scoped_policy(&app, change)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_tunnel_dns_binding(
     vault: State<'_, Vault>,
     id: String,
