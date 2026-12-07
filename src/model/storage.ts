@@ -83,4 +83,5 @@ export const storageApi = {
   verify: (target: UploadTarget, marker: string) => invoke<boolean>('r2_verify', {...target, marker}),
   abort: (target: UploadTarget, uploadId: string) => invoke<void>('r2_abort', {...target, uploadId}),
   remove: (id: string, bucket: string, targets: ObjectVersion[]) => invoke<ObjectRemoval[]>('r2_delete', {id, bucket, targets}),
+  copy: (id:string,bucket:string,source:ObjectVersion,destination:string)=>invoke<void>('r2_copy',{id,bucket,source,destination}),
 }

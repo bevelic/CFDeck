@@ -31,6 +31,7 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
   const [selectObjects,setSelectObjects]=useState(false)
   const [selectedObjects,setSelectedObjects]=useState<ObjectVersion[]>([])
   const [removed,setRemoved]=useState<ObjectRemoval[]>()
+  const [duplicate,setDuplicate]=useState<ObjectVersion>()
   const [details, setDetails] = useState<{key:string; info:ObjectInfo}>()
   const [downloading, setDownloading] = useState(false)
   const [working, setWorking] = useState(false)
@@ -79,7 +80,7 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
   }
 
   function resetSelection() {
-    setRemoval(undefined);setSelectObjects(false);setSelectedObjects([])
+    setRemoval(undefined);setSelectObjects(false);setSelectedObjects([]);setDuplicate(undefined)
   }
 
   async function copy(objectKey: string, markdown: boolean) {
@@ -185,6 +186,19 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
     finally { setWorking(false) }
   }
 
+  async function duplicateObject(destination:string) {
+    if (!duplicate||!bucket||!canWrite||busy||!destination.trim()) return
+    setWorking(true);setError('');setNotice('')
+    try {
+      await storageApi.copy(profile.id,bucket,duplicate,destination)
+      setNotice('R2 object copied.');setDuplicate(undefined);setRetry(value=>value+1)
+    } catch (problem) {
+      setError(errorText(problem))
+      if (isUnknownUpload(problem)) {setDuplicate(undefined);setRetry(value=>value+1)}
+    }
+    finally {setWorking(false)}
+  }
+
   async function download() {
     if (!details?.info.etag || busy) return
     setWorking(true); setDownloading(true); setNotice(''); setError('')
@@ -254,7 +268,7 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
       {!result && <p className="muted" aria-busy="true">{t('Loading objects…')}</p>}
       {result && 'error' in result && <p className="notice" role="alert">{t(result.error)}</p>}
       {canWrite&&!!data?.objects.some(version)&&!removal&&<div className="actions">
-        {!selectObjects?<Button disabled={busy} onClick={()=>{setSelectObjects(true);setRemoved(undefined);setPendingFile(undefined)}}>{t('Select R2 objects')}</Button>:<>
+        {!selectObjects?<Button disabled={busy||!!duplicate} onClick={()=>{setSelectObjects(true);setRemoved(undefined);setPendingFile(undefined)}}>{t('Select R2 objects')}</Button>:<>
           <Button variant="danger" disabled={busy||!selectedObjects.length} onClick={()=>setRemoval(selectedObjects)}>{t('Review deletion of {count} objects',{count:selectedObjects.length})}</Button>
           <Button disabled={busy} onClick={resetSelection}>{t('Cancel')}</Button>
           <small>{t('Choose up to 25 objects on this page.')}</small>
@@ -268,7 +282,10 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
         <span className="record-name"><strong>{object.key.slice(prefix.length) || object.key}</strong><small>{object.size.toLocaleString(language)} {t('bytes')}</small></span>
         {publicOrigin && <><Button onClick={() => void copy(object.key,false)}>{t('Copy link')}</Button><Button onClick={() => void copy(object.key,true)}>{t('Copy Markdown')}</Button></>}
         <Button disabled={busy} aria-expanded={details?.key===object.key} onClick={()=>{if (details?.key===object.key) setDetails(undefined); else void inspect(object)}}>{t('Object details')}</Button>
-        {canWrite && !selectObjects && <Button variant="danger" disabled={busy||!!removal||!version(object)} onClick={() => {
+        {canWrite && !selectObjects && !!version(object) && object.size<=maxDownloadBytes && <Button disabled={busy||!!removal||!!duplicate} onClick={()=>{
+          setDuplicate(version(object));setPendingFile(undefined);setRemoved(undefined);setError('');setNotice('')
+        }}>{t('Copy object')}</Button>}
+        {canWrite && !selectObjects && <Button variant="danger" disabled={busy||!!removal||!!duplicate||!version(object)} onClick={() => {
           const row=version(object)
           if (row) {setRemoval([row]);setRemoved(undefined);setPendingFile(undefined)}
         }}>{t('Delete')}</Button>}
@@ -286,6 +303,17 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
         <Button disabled={busy || !data.cursor || tokens.includes(data.cursor)} onClick={() => {if (data.cursor) {resetSelection();setDetails(undefined);setTokens([...tokens,data.cursor])}}}>{t('Next')}</Button>
       </div>}
       {data && !data.objects.length && !data.prefixes.length && <p className="muted">{t('No objects in this folder.')}</p>}
+      {duplicate && <form className="notice stack" onSubmit={event=>{
+        event.preventDefault();void duplicateObject(String(new FormData(event.currentTarget).get('destination')))
+      }}>
+        <strong>{t('Copy {key} in {bucket}',{key:duplicate.key,bucket})}</strong>
+        <p>{t('The copy retains the contents and supported image types. It omits other metadata and does not overwrite existing objects.')}</p>
+        <label>{t('Destination object key')}<input name="destination" required maxLength={1024} defaultValue={prefix} disabled={busy} autoComplete="off" autoCapitalize="none"/></label>
+        <div className="actions">
+          <Button type="submit" variant="default" disabled={!canWrite||busy}>{t('Create object copy')}</Button>
+          <Button disabled={busy} onClick={()=>setDuplicate(undefined)}>{t('Cancel')}</Button>
+        </div>
+      </form>}
       {removal && <div className="notice stack">
         <strong>{t('Permanently delete from {bucket}?',{bucket})}</strong>
         <ul>{removal.map(item=><li className="record-name" key={item.key}>{item.key}</li>)}</ul>

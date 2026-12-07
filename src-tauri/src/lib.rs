@@ -164,6 +164,7 @@ pub fn run() {
             commands::r2_download,
             commands::r2_put,
             commands::r2_delete,
+            commands::r2_copy,
             commands::r2_begin,
             commands::r2_part,
             commands::r2_complete,

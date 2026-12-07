@@ -114,6 +114,7 @@ fn main() {
         "r2_download",
         "r2_put",
         "r2_delete",
+        "r2_copy",
         "r2_begin",
         "r2_part",
         "r2_complete",

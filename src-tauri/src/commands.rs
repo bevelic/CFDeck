@@ -1446,3 +1446,17 @@ pub async fn r2_delete(
     let client = crate::providers::r2::R2::from_profile(&profile)?;
     client.remove_selected(&bucket, targets).await
 }
+
+#[tauri::command]
+pub async fn r2_copy(
+    vault: State<'_, Vault>,
+    id: String,
+    bucket: String,
+    source: crate::providers::r2::ObjectVersion,
+    destination: String,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    crate::providers::r2::R2::from_profile(&profile)?
+        .copy_object(&bucket, source, &destination)
+        .await
+}

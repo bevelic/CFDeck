@@ -15,7 +15,7 @@ use reqwest::{
     header::{HeaderMap, HeaderName, HeaderValue},
 };
 use serde::{Deserialize, Serialize};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 use crate::core::{
     error::{AppError, Result},
@@ -386,6 +386,148 @@ impl<'a> R2<'a> {
         output.flush().await.map_err(|_| download_io())
     }
 
+    pub async fn copy_object(
+        &self,
+        bucket: &str,
+        source: ObjectVersion,
+        destination: &str,
+    ) -> Result<()> {
+        self.require_write()?;
+        let to = r2_url(&self.origin, bucket, Some(destination), &[])?;
+        if source.key == destination || !valid_etag(&source.etag) {
+            return Err(AppError::new(
+                "validation",
+                "Choose a different destination key and refresh the source object.",
+            ));
+        }
+        let input = self.object_info(bucket, &source.key).await?;
+        if !input.etag.as_deref().is_some_and(|tag| {
+            valid_etag(tag) && tag.trim_matches('"') == source.etag.trim_matches('"')
+        }) {
+            return Err(AppError::new(
+                "conflict",
+                "The source object changed. Refresh before copying.",
+            ));
+        }
+        let size = input.size.ok_or_else(xml_error)?;
+        if size > MAX_DOWNLOAD_BYTES {
+            return Err(AppError::new(
+                "validation",
+                "CFDeck copies support objects up to 256 MiB.",
+            ));
+        }
+        match self.object_info(bucket, destination).await {
+            Err(e) if e.status == Some(404) => (),
+            Err(e) => return Err(e),
+            _ => {
+                return Err(AppError::new(
+                    "conflict",
+                    "The destination object already exists. Choose another key.",
+                ));
+            }
+        }
+        // 从同一个已校验的源版本流式下载到私有临时文件，避免 Android 为大对象分配同等大小的内存。
+        let staged = tokio::task::spawn_blocking(tempfile::tempfile)
+            .await
+            .map_err(|_| download_io())?
+            .map_err(|_| download_io())?;
+        let mut staged = tokio::fs::File::from_std(staged);
+        let tag = format!("\"{}\"", source.etag.trim_matches('"'));
+        self.download(
+            bucket,
+            &source.key,
+            &tag,
+            staged.try_clone().await.map_err(|_| download_io())?,
+        )
+        .await?;
+        if staged.metadata().await.map_err(|_| download_io())?.len() != size {
+            return Err(xml_error());
+        }
+        staged
+            .seek(std::io::SeekFrom::Start(0))
+            .await
+            .map_err(|_| download_io())?;
+        let media = input
+            .content_type
+            .as_deref()
+            .unwrap_or("application/octet-stream");
+        if size <= BLOCK_BYTES as u64 {
+            let mut bytes = vec![0; size as usize];
+            staged
+                .read_exact(&mut bytes)
+                .await
+                .map_err(|_| download_io())?;
+            let marker = uuid::Uuid::new_v4().to_string();
+            let mut headers = HeaderMap::new();
+            headers.insert(reqwest::header::CONTENT_TYPE, media_header(media));
+            headers.insert(
+                reqwest::header::IF_NONE_MATCH,
+                HeaderValue::from_static("*"),
+            );
+            headers.insert(
+                UPLOAD_MARKER,
+                marker.parse().map_err(|_| AppError::internal())?,
+            );
+            match self.request(Method::PUT, to, headers, bytes).await {
+                Ok(_) => Ok(()),
+                Err(e) if e.status.is_some_and(|v| (400..500).contains(&v)) => Err(e),
+                Err(_) => {
+                    if self
+                        .verify(bucket, destination, &marker)
+                        .await
+                        .unwrap_or(false)
+                    {
+                        Ok(())
+                    } else {
+                        Err(unknown_copy())
+                    }
+                }
+            }
+        } else {
+            let ticket = self.begin(bucket, destination, media).await?;
+            let parts = async {
+                let mut remaining = size;
+                let mut numbers = Vec::new();
+                while remaining > 0 {
+                    let size = remaining.min(BLOCK_BYTES as u64);
+                    let mut data = vec![0; size as usize];
+                    staged
+                        .read_exact(&mut data)
+                        .await
+                        .map_err(|_| download_io())?;
+                    let part_number = numbers.len() as u32 + 1;
+                    let etag = self
+                        .part(bucket, destination, &ticket.upload_id, part_number, data)
+                        .await?;
+                    numbers.push(Part { part_number, etag });
+                    remaining -= size;
+                }
+                Ok::<_, AppError>(numbers)
+            }
+            .await;
+            match parts {
+                Ok(parts) => {
+                    let saved = ticket.upload_id.clone();
+                    let result = self.complete(bucket, destination, ticket, parts).await;
+                    if result.as_ref().is_err_and(|e| e.kind != "unknown_outcome") {
+                        let _ = self.abort(bucket, destination, &saved).await;
+                    }
+                    result.map_err(|e| {
+                        if e.kind == "unknown_outcome" {
+                            unknown_copy()
+                        } else {
+                            e
+                        }
+                    })
+                }
+                Err(e) => {
+                    let _ = self.abort(bucket, destination, &ticket.upload_id).await;
+                    Err(e)
+                }
+            }
+        }
+    }
+
     pub async fn begin(&self, bucket: &str, key: &str, media_type: &str) -> Result<UploadTicket> {
         self.require_write()?;
         let url = r2_url(&self.origin, bucket, Some(key), &[("uploads", "")])?;
@@ -634,6 +776,13 @@ fn download_limit() -> AppError {
     )
 }
 
+fn unknown_copy() -> AppError {
+    AppError::new(
+        "unknown_outcome",
+        "R2 did not confirm the copy. Refresh the destination before trying again.",
+    )
+}
+
 pub fn download_io() -> AppError {
     AppError::new("file", "CFDeck could not write the downloaded file.")
 }
@@ -770,6 +919,90 @@ fn decode_xml<T: serde::de::DeserializeOwned>(bytes: &[u8], name: &str) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn object_copy_requires_the_selected_source_and_never_overwrites_destination() {
+        use tokio::{
+            io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+            net::TcpListener,
+        };
+
+        tauri::async_runtime::block_on(async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let origin = format!("http://{}/", listener.local_addr().unwrap())
+                .parse()
+                .unwrap();
+            let server = async {
+                for (method, path, status, body) in [
+                    ("HEAD", "before", 200, ""),
+                    ("HEAD", "after", 404, ""),
+                    ("GET", "before", 200, "text"),
+                    ("PUT", "after", 200, ""),
+                ] {
+                    let (socket, _) = listener.accept().await.unwrap();
+                    let mut stream = BufReader::new(socket);
+                    let mut line = String::new();
+                    stream.read_line(&mut line).await.unwrap();
+                    assert_eq!(line.trim_end(), format!("{method} /images/{path} HTTP/1.1"));
+                    let mut headers = String::new();
+                    loop {
+                        line.clear();
+                        if stream.read_line(&mut line).await.unwrap() == 0 || line == "\r\n" {
+                            break;
+                        }
+                        headers.push_str(&line.to_ascii_lowercase());
+                    }
+                    if method == "GET" {
+                        assert!(headers.contains("if-match: \"source-tag\"\r\n"));
+                    }
+                    if method == "PUT" {
+                        assert!(headers.contains("if-none-match: *\r\n"));
+                        assert!(headers.contains("content-type: image/png\r\n"));
+                        assert!(headers.contains(UPLOAD_MARKER));
+                        let mut bytes = [0; 4];
+                        stream.read_exact(&mut bytes).await.unwrap();
+                        assert_eq!(&bytes, b"text");
+                    }
+                    let size = if path == "before" { 4 } else { 0 };
+                    stream.get_mut().write_all(format!(
+                        "HTTP/1.1 {status} fixture\r\nContent-Type: image/png\r\nContent-Length: {size}\r\nETag: \"source-tag\"\r\nConnection: close\r\n\r\n{body}"
+                    ).as_bytes()).await.unwrap();
+                }
+            };
+            let check = async {
+                let credential = Credential {
+                    secret: "fixture".into(),
+                    resource: "fixture".into(),
+                    origin: None,
+                    key_id: Some("fixture".into()),
+                    bucket: None,
+                    allow_writes: true,
+                };
+                let client = R2 {
+                    client: Client::builder().no_proxy().build().unwrap(),
+                    origin,
+                    credential: &credential,
+                };
+                client
+                    .copy_object(
+                        "images",
+                        ObjectVersion {
+                            key: "before".into(),
+                            etag: "\"source-tag\"".into(),
+                        },
+                        "after",
+                    )
+                    .await
+                    .unwrap();
+            };
+            tokio::time::timeout(
+                std::time::Duration::from_secs(8),
+                futures_util::future::join(server, check),
+            )
+            .await
+            .unwrap();
+        });
+    }
 
     #[test]
     fn object_deletion_never_writes_on_a_stale_tag_or_retries_after_an_uncertain_response() {
