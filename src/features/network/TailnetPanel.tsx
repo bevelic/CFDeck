@@ -4,7 +4,7 @@ import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { SwipeRow } from '../../components/SwipeRow'
 import { errorText, providerLabels, type Profile } from '../../model/live'
-import { exitState, sampleDevices, sampleRoutes, tailnetApi, type Device, type Routes, type TailnetProvider } from '../../model/tailnet'
+import { exitRoutes, exitState, sampleDevices, sampleRoutes, tailnetApi, type Device, type Routes, type TailnetProvider } from '../../model/tailnet'
 
 type Workspace = {profile: Profile; onSettings: () => void} | {demoApproved: boolean; onDemoChange: (enabled:boolean) => void}
 
@@ -70,7 +70,7 @@ function DeviceList(workspace: Workspace & {provider: TailnetProvider}) {
             </span>
             <span className="tag">{t(device.online === true ? 'Online' : device.online === false ? 'Offline' : 'Unknown')}</span>
             {device.addresses.map(ip => <Button key={ip} aria-label={t('Copy IP {ip}',{ip})} onClick={() => void copy(ip)}><Copy size={14}/>{t(ip.includes(':') ? 'Copy IPv6' : 'Copy IPv4')}</Button>)}
-            <Button aria-expanded={selected === device.id} onClick={() => setSelected(value => value === device.id ? '' : device.id)}>{t('Exit routes')}</Button>
+            <Button aria-expanded={selected === device.id} onClick={() => setSelected(value => value === device.id ? '' : device.id)}>{t('Device routes')}</Button>
           </SwipeRow>
           {selected === device.id && <DeviceRoutes {...workspace} device={device}/>}
         </div>)}
@@ -87,7 +87,7 @@ function DeviceRoutes(workspace: Workspace & {provider: TailnetProvider; device:
   const canWrite = 'demoApproved' in workspace || workspace.profile.credentials.some(item => item.provider === provider && item.allowWrites)
   const [result,setResult] = useState<{revision:number;data:Routes|string}>()
   const [revision,setRevision] = useState(0)
-  const [pending,setPending] = useState<boolean>()
+  const [pending,setPending] = useState<{enabled:boolean;subnet?:string}>()
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
   useEffect(() => {
@@ -100,17 +100,20 @@ function DeviceRoutes(workspace: Workspace & {provider: TailnetProvider; device:
   },[id,provider,device.id,revision])
   const data = 'demoApproved' in workspace ? sampleRoutes(device.id,workspace.demoApproved) : result?.revision === revision ? result.data : undefined
   const routes = data && typeof data !== 'string' ? exitState(data) : undefined
+  const subnets = data && typeof data !== 'string'
+    ? [...new Set([...(data.advertised ?? []),...(data.approved ?? [])])].filter(route=>!exitRoutes.includes(route))
+    : []
 
   async function change() {
     if (pending === undefined || busy || !canWrite || !data || typeof data === 'string' || !data.approved) return
     setBusy(true); setError('')
     try {
-      if ('demoApproved' in workspace) workspace.onDemoChange(pending)
-      else setResult({revision,data:await tailnetApi.change(workspace.profile.id,provider,device.id,data.approved,pending)})
+      if ('demoApproved' in workspace) workspace.onDemoChange(pending.enabled)
+      else setResult({revision,data:await tailnetApi.change(workspace.profile.id,provider,device.id,data.approved,pending.enabled,pending.subnet)})
     } catch(problem) {
       const kind = typeof problem === 'object' && problem && 'kind' in problem ? String(problem.kind) : 'response'
       setError(['network','timeout','upstream','response','response_size','unknown_outcome'].includes(kind)
-        ? 'The provider did not confirm the exit route change. Refresh the device before retrying.' : errorText(problem))
+        ? 'The provider did not confirm the route change. Refresh the device before retrying.' : errorText(problem))
       setRevision(value => value+1)
     } finally { setBusy(false); setPending(undefined) }
   }
@@ -122,11 +125,23 @@ function DeviceRoutes(workspace: Workspace & {provider: TailnetProvider; device:
         <span>{t('Advertised defaults: {routes}',{routes: data.advertised ? routes.advertised.join(', ') || t('None') : t('Unknown')})}</span>
         <span>{t('Approved defaults: {routes}',{routes:data.approved ? routes.approved.join(', ') || t('None') : t('Unknown')})}</span>
         {canWrite && routes.known && (routes.advertised.length > 0 || routes.approved.length > 0) && pending === undefined &&
-          <Button onClick={() => setPending(!routes.approved.length)}>{t(routes.approved.length ? 'Revoke route' : 'Approve route')}</Button>}
+          <Button onClick={() => setPending({enabled:!routes.approved.length})}>{t(routes.approved.length ? 'Revoke route' : 'Approve route')}</Button>}
+        {typeof data !== 'string' && subnets.map(subnet=>{
+          const approved=data.approved?.includes(subnet)
+          const advertised=data.advertised?.includes(subnet)
+          return <div className="record" key={subnet}>
+            <span className="record-name"><strong>{subnet}</strong>
+              <small>{t(advertised === undefined ? 'Unknown' : advertised ? 'Advertised subnet' : 'Not advertised')}</small>
+            </span><span className="tag">{t(approved === undefined ? 'Unknown' : approved ? 'Approved' : 'Not approved')}</span>
+            {id && canWrite && routes.known && (approved || advertised) &&
+              <Button disabled={busy || !!pending} onClick={()=>setPending({enabled:!approved,subnet})}>{t(approved ? 'Revoke route' : 'Approve route')}</Button>}
+          </div>
+        })}
       </>}
     {pending !== undefined ? <>
-      <span>{t(pending ? 'Approve advertised exit routes for {name}?' : 'Revoke all exit routes for {name}?',{name:device.name})}</span>
-      <Button variant={pending ? 'default' : 'danger'} disabled={busy} onClick={() => void change()}>{t('Confirm')}</Button>
+      <span>{pending.subnet ? t(pending.enabled ? 'Approve subnet {subnet} for {name}?' : 'Revoke subnet {subnet} for {name}? This may interrupt traffic.',{name:device.name,subnet:pending.subnet})
+        : t(pending.enabled ? 'Approve advertised exit routes for {name}?' : 'Revoke all exit routes for {name}?',{name:device.name})}</span>
+      <Button variant={pending.enabled ? 'default' : 'danger'} disabled={busy} onClick={() => void change()}>{t('Confirm')}</Button>
       <Button disabled={busy} onClick={() => setPending(undefined)}>{t('Cancel')}</Button>
     </> : <Button disabled={busy} onClick={() => {setError(''); setRevision(value => value+1)}}>{t('Refresh')}</Button>}
     {error && <span role="alert">{t(error)}</span>}

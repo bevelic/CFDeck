@@ -7,6 +7,7 @@ import { changeRedirectDemo, redirectsApi, type Change, type DemoRedirects, type
 type Props = {profileId: string; writes: boolean} | {demo: DemoRedirects; onDemoChange: (state: DemoRedirects) => void}
 type Remote<T> = { key: string; data: T } | { key: string; error: string }
 type Confirm = {kind:'remove'; item:RedirectItem; list:RedirectList} | {kind:'delete'; list:RedirectList}
+  | {kind:'detach';list:RedirectList;rule:RedirectRule;revision:string}
   | {kind:'attach'; list:RedirectList} | {kind:'access'; list:RedirectList; rule:RedirectRule; revision:string; enabled:boolean}
 
 
@@ -19,7 +20,7 @@ export function RedirectPanel(props: Props) {
   const [items, setItems] = useState<Remote<RedirectItems>>()
   const [cursors, setCursors] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
-  const [form, setForm] = useState<'create' | 'add'>()
+  const [form, setForm] = useState<'create' | 'add' | 'describe'>()
   const [confirm, setConfirm] = useState<Confirm>()
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -89,7 +90,7 @@ export function RedirectPanel(props: Props) {
         const next = changeRedirectDemo(props.demo, change)
         props.onDemoChange(next)
         if (change.operation === 'createList') setList(next.lists[next.lists.length - 1]?.id ?? '')
-        setNotice(change.operation === 'attachRule' || change.operation === 'ruleAccess' ? 'Demo redirect rule updated.' : 'Demo redirect list updated.')
+        setNotice(change.operation === 'attachRule' || (change.operation === 'ruleAccess' || change.operation === 'detachRule') ? 'Demo redirect rule updated.' : 'Demo redirect list updated.')
       } else {
         const result = await redirectsApi.change(props.profileId, change)
         if (result.state === 'queued') setOp({id:result.result, status:'pending', attempt:0})
@@ -127,6 +128,7 @@ export function RedirectPanel(props: Props) {
       }}>{listRows.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       {canWrite && <Button disabled={busy || awaiting} onClick={() => {setForm('create'); setConfirm(undefined)}}>{t('Create list')}</Button>}
       {selected && canWrite && <>
+        <Button disabled={busy || awaiting} onClick={()=>{setForm('describe');setConfirm(undefined)}}>{t('Edit list description')}</Button>
         <Button disabled={busy || awaiting} onClick={() => {setForm('add'); setConfirm(undefined)}}>{t('Add redirect')}</Button>
         {selected.numItems === 0 && selected.numReferencingFilters === 0 &&
           <Button variant="danger" disabled={busy || awaiting} onClick={() => {setConfirm({kind:'delete', list:selected}); setForm(undefined)}}>{t('Delete empty list')}</Button>}
@@ -134,6 +136,8 @@ export function RedirectPanel(props: Props) {
     </div>
     {listState && 'data' in listState && !selected && <p className="muted">{t('No redirect lists returned.')}</p>}
     {selected && <>
+      {selected.description && <p className="muted">{selected.description}</p>}
+      <small>{t('{count} references reported by Cloudflare',{count:selected.numReferencingFilters})}</small>
       {ruleState && 'error' in ruleState && <p className="muted">{t('Rule bindings unavailable.')} {t(ruleState.error)}</p>}
       {ruleState && 'data' in ruleState && appliedRules.map(rule => <div key={rule.id} className="record">
         <span className="record-name">{rule.description || rule.id}</span><span className="tag">{t(rule.enabled == null ? 'Unknown' : rule.enabled ? 'Enabled' : 'Disabled')}</span>
@@ -143,6 +147,10 @@ export function RedirectPanel(props: Props) {
             setForm(undefined); setConfirm({kind:'access', list:selected, rule, revision:rule.revision, enabled:!rule.enabled})
           }}>{t(rule.enabled ? 'Pause rule' : 'Enable rule')}</Button>
           : !rule.editable && <span className="muted">{t('Manage in Cloudflare')}</span>}
+        {canWrite && rule.editable && rule.revision && <Button variant="danger" disabled={busy || awaiting} onClick={()=>{
+          if (!rule.revision) return
+          setForm(undefined);setConfirm({kind:'detach',list:selected,rule,revision:rule.revision})
+        }}>{t('Detach account rule')}</Button>}
       </div>)}
       {ruleState && 'data' in ruleState && !appliedRules.length && <div className="actions">
         <p className="muted">{t('No account rule references this list.')}</p>
@@ -167,6 +175,9 @@ export function RedirectPanel(props: Props) {
         <Button variant="default" disabled={busy || awaiting} onClick={() => void perform(confirm.kind === 'attach'
           ? {operation:'attachRule', list:confirm.list.id}
           : {operation:'ruleAccess', list:confirm.list.id, id:confirm.rule.id, revision:confirm.revision, enabled:confirm.enabled})}>{t('Confirm')}</Button>
+      </> : confirm.kind === 'detach' ? <>
+        <span>{t('Detach the CFDeck rule for {name}? The list and its entries will remain.',{name:confirm.list.name})}</span>
+        <Button variant="danger" disabled={busy || awaiting} onClick={()=>void perform({operation:'detachRule',list:confirm.list.id,id:confirm.rule.id,revision:confirm.revision})}>{t('Confirm')}</Button>
       </> : <>
         <span>{t('Confirm deletion of {name}.', {name:confirm.kind === 'delete' ? confirm.list.name : confirm.item.redirect.source_url})}</span>
         <Button variant="danger" disabled={busy || awaiting} onClick={() => void perform(confirm.kind === 'delete'
@@ -183,6 +194,14 @@ export function RedirectPanel(props: Props) {
       <label>{t('List name')}<input name="name" required maxLength={50} pattern="[a-zA-Z0-9_]+"/></label>
       <label>{t('Description')}<input name="description" maxLength={500}/></label>
       <div className="actions"><Button type="submit" variant="default" disabled={busy || awaiting}>{t('Create list')}</Button><Button type="button" onClick={() => setForm(undefined)}>{t('Cancel')}</Button></div>
+    </form>}
+    {form === 'describe' && selected && <form className="settings-form" onSubmit={event=>{
+      event.preventDefault()
+      const description=String(new FormData(event.currentTarget).get('description')).trim()
+      void perform({operation:'describe',list:selected.id,expected:selected.description ?? null,description})
+    }}>
+      <label>{t('Description')}<input name="description" defaultValue={selected.description ?? ''} maxLength={500}/></label>
+      <div className="actions"><Button type="submit" disabled={busy || awaiting}>{t('Save description')}</Button><Button type="button" onClick={()=>setForm(undefined)}>{t('Cancel')}</Button></div>
     </form>}
     {form === 'add' && selected && <form className="settings-form" onSubmit={event => {
       event.preventDefault()

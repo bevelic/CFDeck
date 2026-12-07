@@ -3,11 +3,14 @@ import { invoke } from '@tauri-apps/api/core'
 export const partBytes = 8 * 1024 * 1024
 export const maxUploadBytes = partBytes * 10_000
 export type ObjectEntry = { key: string; size: number; lastModified?: string | null; etag?: string | null }
+export type ObjectInfo = { size: number | null; contentType: string | null; lastModified: string | null; etag: string | null }
+export const maxDownloadBytes = 256 * 1024 * 1024
 export type ObjectPage = { objects: ObjectEntry[]; prefixes: string[]; cursor: string | null }
 export type IncomingFile = { file: File; source: "clipboard" | "share" | "menu-bar" }
 export type R2Domain = { domain: string; enabled: boolean; status: { ownership: string; ssl: string } }
 export type R2DomainChange =
   | { operation: 'attach'; zone: string; domain: string }
+  | { operation: 'detach'; domain: string; previous: boolean }
   | { operation: 'access'; domain: string; previous: boolean; enabled: boolean }
 
 export function servingOrigin(domain?: R2Domain) {
@@ -53,6 +56,8 @@ export const storageApi = {
   domains: (id: string, bucket: string) => invoke<R2Domain[]>('r2_domains', {id, bucket}),
   changeDomain: (id: string, bucket: string, change: R2DomainChange) => invoke<void>('r2_domain_change', {id, bucket, change}),
   list: (id: string, bucket: string, prefix: string, cursor?: string) => invoke<ObjectPage>('r2_objects', {id, bucket, prefix, cursor}),
+  info: (id: string, bucket: string, key: string) => invoke<ObjectInfo>('r2_object_info', {id, bucket, key}),
+  download: (id: string, bucket: string, key: string, etag: string) => invoke<boolean>('r2_download', {id, bucket, key, etag}),
   put: async (target: UploadTarget, file: File) => invoke<void>('r2_put', await file.arrayBuffer(), {
     headers: {...metadata(target), 'x-cfdeck-media': file.type},
   }),

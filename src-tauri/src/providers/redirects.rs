@@ -64,6 +64,16 @@ pub enum Change {
         name: String,
         description: String,
     },
+    Describe {
+        list: String,
+        expected: Option<String>,
+        description: String,
+    },
+    DetachRule {
+        list: String,
+        id: String,
+        revision: String,
+    },
     Add {
         list: String,
         redirect: Redirect,
@@ -93,6 +103,7 @@ pub enum Change {
 pub enum ChangeResult {
     Created(RedirectList),
     Deleted,
+    Updated,
     RulesUpdated,
     Queued(String),
 }
@@ -116,7 +127,7 @@ async fn redirect_list(client: &Cloudflare<'_>, id: &str) -> Result<RedirectList
         &["accounts", client.account_id(), "rules", "lists", id],
     )?)
     .await?;
-    if list.kind != "redirect" {
+    if list.id != id || list.kind != "redirect" {
         return Err(AppError::new("validation", "Select a Bulk Redirect list."));
     }
     Ok(list)
@@ -191,6 +202,49 @@ pub async fn change(client: &Cloudflare<'_>, action: Change) -> Result<ChangeRes
             )
             .await
             .map(ChangeResult::Created);
+        }
+        Change::Describe {
+            list,
+            expected,
+            description,
+        } => {
+            if description.len() > 500 || description.chars().any(char::is_control) {
+                return Err(AppError::new(
+                    "validation",
+                    "Enter a list description of up to 500 bytes.",
+                ));
+            }
+            let current = redirect_list(client, &list).await?;
+            if current.description != expected {
+                return Err(AppError::http(409, None));
+            }
+            let _: RedirectList = transport::cloudflare(
+                client
+                    .request(Method::PUT, &[base[0], base[1], base[2], base[3], &list])?
+                    .json(&json!({"description":description})),
+            )
+            .await?;
+            if redirect_list(client, &list)
+                .await
+                .is_ok_and(|item| item.description.as_deref().unwrap_or_default() == description)
+            {
+                return Ok(ChangeResult::Updated);
+            }
+            return Err(AppError::new(
+                "unknown_outcome",
+                "Cloudflare did not confirm the list change. Refresh before trying again.",
+            ));
+        }
+        Change::DetachRule { list, id, revision } => {
+            let current = redirect_list(client, &list).await?;
+            redirect_rules::change(
+                client,
+                &list,
+                &current.name,
+                RuleChange::Detach { id, revision },
+            )
+            .await?;
+            return Ok(ChangeResult::RulesUpdated);
         }
         Change::Add {
             list,

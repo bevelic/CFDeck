@@ -21,7 +21,7 @@ pub struct Address {
     verified: Option<String>,
 }
 
-#[derive(Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Action {
     #[serde(rename = "type")]
     kind: String,
@@ -29,7 +29,7 @@ pub struct Action {
     value: Vec<String>,
 }
 
-#[derive(Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Matcher {
     #[serde(rename = "type")]
     kind: String,
@@ -45,6 +45,7 @@ pub struct Rule {
     name: Option<String>,
     enabled: Option<bool>,
     source: Option<String>,
+    priority: Option<u32>,
     #[serde(default)]
     actions: Vec<Action>,
     #[serde(default)]
@@ -58,6 +59,8 @@ struct RuleInput<'a> {
     name: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    priority: Option<u32>,
     actions: [Action; 1],
     matchers: [Matcher; 1],
 }
@@ -71,7 +74,16 @@ struct RuleInput<'a> {
 pub enum Change {
     CreateAlias {
         alias: String,
+        named: Option<bool>,
         destination_id: String,
+    },
+    UpdateRule {
+        expected: Rule,
+        enabled: bool,
+        destination_id: Option<String>,
+    },
+    DeleteRule {
+        expected: Rule,
     },
     CatchAll {
         expected: Rule,
@@ -123,8 +135,7 @@ impl Cloudflare<'_> {
                     "routing",
                     "addresses",
                 ],
-            )?
-            .query(&[("verified", true)]),
+            )?,
             addresses_page,
         )?;
         let (status, rules, catch_all, addresses) = join4(
@@ -140,6 +151,42 @@ impl Cloudflare<'_> {
             catch_all,
             addresses,
         })
+    }
+
+    pub async fn email_add_address(&self, zone: &str, email: &str) -> Result<Address> {
+        self.require_write()?;
+        self.owned_zone(zone).await?;
+        if !valid_mailbox(email) {
+            return Err(AppError::new(
+                "validation",
+                "Enter a valid forwarding address.",
+            ));
+        }
+        let path = [
+            "accounts",
+            self.account_id(),
+            "email",
+            "routing",
+            "addresses",
+        ];
+        let created: Address = transport::cloudflare(
+            self.request(Method::POST, &path)?
+                .json(&serde_json::json!({"email": email})),
+        )
+        .await?;
+        validate_id(&created.id)?;
+        let current: Address = transport::cloudflare(self.request(
+            Method::GET,
+            &[path[0], path[1], path[2], path[3], path[4], &created.id],
+        )?)
+        .await?;
+        if current.id != created.id || !current.email.eq_ignore_ascii_case(email) {
+            return Err(AppError::new(
+                "unknown_outcome",
+                "Cloudflare did not confirm the forwarding address. Refresh before trying again.",
+            ));
+        }
+        Ok(current)
     }
 
     async fn verified_destination(&self, id: &str) -> Result<String> {
@@ -184,12 +231,17 @@ impl Cloudflare<'_> {
         match change {
             Change::CreateAlias {
                 alias,
+                named,
                 destination_id,
             } => {
-                if !valid_alias(&alias, &owned.name) {
+                if !if named.unwrap_or(false) {
+                    valid_named_alias(&alias, &owned.name)
+                } else {
+                    valid_alias(&alias, &owned.name)
+                } {
                     return Err(AppError::new(
                         "validation",
-                        "Generate an alias in the selected zone.",
+                        "Enter a valid alias in the selected zone.",
                     ));
                 }
                 let destination = self.verified_destination(&destination_id).await?;
@@ -197,6 +249,7 @@ impl Cloudflare<'_> {
                     enabled: true,
                     name: Some(&alias),
                     source: None,
+                    priority: None,
                     actions: [action(Some(destination))],
                     matchers: [Matcher {
                         kind: "literal".to_owned(),
@@ -219,6 +272,55 @@ impl Cloudflare<'_> {
                 .await
                 .map_err(|_| unconfirmed())?;
                 confirm(confirmed, &body)
+            }
+            Change::UpdateRule {
+                expected,
+                enabled,
+                destination_id,
+            } => {
+                let (id, current) = self
+                    .checked_forwarding_rule(zone, &owned.name, &expected)
+                    .await?;
+                let destination = match destination_id {
+                    Some(id) => action(Some(self.verified_destination(&id).await?)),
+                    None => current.actions[0].clone(),
+                };
+                let body = RuleInput {
+                    enabled,
+                    name: current.name.as_deref(),
+                    source: current.source.as_deref(),
+                    priority: current.priority,
+                    actions: [destination],
+                    matchers: [current.matchers[0].clone()],
+                };
+                let path = ["zones", zone, "email", "routing", "rules", id];
+                let _: Rule =
+                    transport::cloudflare(self.request(Method::PUT, &path)?.json(&body)).await?;
+                let observed: Rule = transport::cloudflare(self.request(Method::GET, &path)?)
+                    .await
+                    .map_err(|_| unconfirmed())?;
+                if observed.id.as_deref() != Some(id) {
+                    return Err(unconfirmed());
+                }
+                confirm(observed, &body)
+            }
+            Change::DeleteRule { expected } => {
+                let (id, _) = self
+                    .checked_forwarding_rule(zone, &owned.name, &expected)
+                    .await?;
+                let path = ["zones", zone, "email", "routing", "rules", id];
+                let deleted: Rule =
+                    transport::cloudflare(self.request(Method::DELETE, &path)?).await?;
+                if deleted.id.as_deref() != Some(id) {
+                    return Err(unconfirmed());
+                }
+                let observed =
+                    transport::cloudflare::<Rule>(self.request(Method::GET, &path)?).await;
+                if observed.is_err_and(|error| error.status == Some(404)) {
+                    Ok(deleted)
+                } else {
+                    Err(unconfirmed())
+                }
             }
             Change::CatchAll {
                 expected,
@@ -244,6 +346,7 @@ impl Cloudflare<'_> {
                     enabled,
                     name: current.name.as_deref(),
                     source: current.source.as_deref(),
+                    priority: current.priority,
                     actions: [action(destination)],
                     matchers: [Matcher {
                         kind: "all".to_owned(),
@@ -265,6 +368,30 @@ impl Cloudflare<'_> {
                 )
             }
         }
+    }
+    async fn checked_forwarding_rule<'a>(
+        &self,
+        zone: &str,
+        domain: &str,
+        expected: &'a Rule,
+    ) -> Result<(&'a str, Rule)> {
+        let id = expected
+            .id
+            .as_deref()
+            .ok_or_else(|| AppError::new("validation", "Invalid email routing rule identifier."))?;
+        validate_id(id)?;
+        let path = ["zones", zone, "email", "routing", "rules", id];
+        let current: Rule = transport::cloudflare(self.request(Method::GET, &path)?).await?;
+        if current != *expected {
+            return Err(AppError::http(409, None));
+        }
+        if !editable_forwarding_rule(&current, domain) {
+            return Err(AppError::new(
+                "validation",
+                "Manage this email rule in Cloudflare.",
+            ));
+        }
+        Ok((id, current))
     }
 }
 
@@ -311,6 +438,29 @@ fn valid_alias(value: &str, zone_name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
 }
 
+fn valid_named_alias(value: &str, zone_name: &str) -> bool {
+    if !valid_mailbox(value) {
+        return false;
+    }
+    let (local, domain) = value.split_once('@').expect("validated mailbox");
+    domain.eq_ignore_ascii_case(zone_name)
+        && local.len() <= 64
+        && local.split('.').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'+'))
+        })
+}
+
+fn editable_forwarding_rule(rule: &Rule, zone_name: &str) -> bool {
+    rule.enabled.is_some()
+        && matches!(rule.source.as_deref(), None | Some("api"))
+        && matches!(rule.actions.as_slice(), [a] if a.kind == "forward" && a.value.len() == 1 && valid_mailbox(&a.value[0]))
+        && matches!(rule.matchers.as_slice(), [m] if m.kind == "literal" && m.field.as_deref() == Some("to")
+            && m.value.as_deref().is_some_and(|mail| valid_named_alias(mail,zone_name)))
+}
+
 fn can_edit_catch_all(rule: &Rule) -> bool {
     matches!(rule.actions.as_slice(), [a] if matches!(a.kind.as_str(), "drop" | "forward"))
         && matches!(rule.matchers.as_slice(), [m] if m.kind == "all")
@@ -327,6 +477,9 @@ fn unconfirmed() -> AppError {
 
 fn confirm(rule: Rule, expected: &RuleInput<'_>) -> Result<Rule> {
     if rule.enabled != Some(expected.enabled)
+        || expected
+            .priority
+            .is_some_and(|priority| rule.priority != Some(priority))
         || rule.actions != expected.actions
         || rule.matchers != expected.matchers
     {

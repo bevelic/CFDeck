@@ -4,7 +4,7 @@ export type TailnetProvider = 'tailscale' | 'headscale'
 export type Device = {id: string;name: string;addresses: string[];online: boolean|null;lastSeen: string|null}
 export type Routes = {advertised: string[]|null;approved: string[]|null}
 
-const exitRoutes = ['0.0.0.0/0','::/0']
+export const exitRoutes = ['0.0.0.0/0','::/0']
 
 export function exitState(routes: Routes) {
   const advertised = routes.advertised?.filter(route => exitRoutes.includes(route)) ?? []
@@ -15,8 +15,8 @@ export function exitState(routes: Routes) {
 export const tailnetApi = {
   devices: (id: string, provider: TailnetProvider) => invoke<Device[]>('tailnet_devices',{id,provider}),
   routes: (id: string, provider: TailnetProvider, device: string) => invoke<Routes>('tailnet_routes',{id,provider,device}),
-  change: (id: string, provider: TailnetProvider, device: string, expected: string[], enabled: boolean) =>
-    invoke<Routes>('tailnet_exit',{id,provider,change:{device,expected,enabled}}),
+  change: (id: string, provider: TailnetProvider, device: string, expected: string[], enabled: boolean, subnet?: string) =>
+    invoke<Routes>('tailnet_exit',{id,provider,change:{device,expected,enabled,subnet}}),
 }
 
 export const sampleDevices: Record<TailnetProvider, Device[]> = {

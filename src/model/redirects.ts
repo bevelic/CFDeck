@@ -23,12 +23,14 @@ export type RedirectRule = {id: string; description?: string | null; enabled?: b
 export type RedirectItems = {items: RedirectItem[]; cursor: string | null}
 export type Change =
   | {operation:'createList'; name:string; description:string}
+  | {operation:'describe'; list:string; expected:string|null; description:string}
+  | {operation:'detachRule'; list:string; id:string; revision:string}
   | {operation:'add'; list:string; redirect:Redirect; comment?:string}
   | {operation:'remove'; list:string; item:string}
   | {operation:'deleteList'; list:string; name:string}
   | {operation:'attachRule'; list:string}
   | {operation:'ruleAccess'; list:string; id:string; revision:string; enabled:boolean}
-type ChangeResult = {state:'created'; result:RedirectList} | {state:'queued'; result:string} | {state:'deleted'} | {state:'rulesUpdated'}
+type ChangeResult = {state:'created'; result:RedirectList} | {state:'queued'; result:string} | {state:'deleted'|'updated'} | {state:'rulesUpdated'}
 
 export const redirectsApi = {
   lists: (id: string) => invoke<RedirectList[]>('cf_redirect_lists', {id}),
@@ -64,6 +66,14 @@ export function changeRedirectDemo(demo: DemoRedirects, change: Change): DemoRed
     if (demo.rules.some(rule => rule.list === target.name)) throw new Error('The resource changed or already exists.')
     return {...demo, lists:demo.lists.map(list => list.id === target.id ? {...list, numReferencingFilters:1} : list),
       rules:[...demo.rules, {id:crypto.randomUUID(), description:'CFDeck: ' + target.name, enabled:true, revision:'1', list:target.name, editable:true}]}
+  }
+  if (change.operation === 'describe') {
+    return {...demo,lists:demo.lists.map(list=>list.id === target.id ? {...list,description:change.description} : list)}
+  }
+  if (change.operation === 'detachRule') {
+    const rule = demo.rules.find(rule=>rule.id === change.id && rule.list === target.name && rule.editable)
+    if (!rule || rule.revision !== change.revision) throw new Error('The resource changed or already exists.')
+    return {...demo,rules:demo.rules.filter(item=>item.id !== rule.id),lists:demo.lists.map(list=>list.id === target.id ? {...list,numReferencingFilters:Math.max(0,list.numReferencingFilters-1)} : list)}
   }
   if (change.operation === 'ruleAccess') {
     const rule = demo.rules.find(rule => rule.id === change.id && rule.list === target.name && rule.editable)

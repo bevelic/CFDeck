@@ -4,7 +4,7 @@ import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import type { Profile } from '../../model/live'
 import { sampleApps, samplePolicies, sampleTunnel, sampleTunnels, trustApi, type Tunnel } from '../../model/zeroTrust'
-import { TunnelControls, TunnelNameForm, TunnelPrivateRoutes } from './TunnelManagement'
+import { TunnelControls, TunnelIngress, TunnelNameForm, TunnelPrivateRoutes } from './TunnelManagement'
 import { useProviderQuery } from '../../model/useProviderQuery'
 import { Pagination } from '../../components/Pagination'
 
@@ -68,9 +68,9 @@ function Tunnels({id,canWrite,onSettings}: {id?:string;canWrite:boolean;onSettin
             <small>{t(tunnel.configSrc === 'local' ? 'Local configuration' : tunnel.configSrc === 'cloudflare' ? 'Managed by Cloudflare' : 'Unknown source')}</small>
           </span><span className="tag">{t(tunnel.status ?? 'Unknown')}</span>
           <Button aria-expanded={selected===tunnel.id} onClick={() => setSelected(value => value===tunnel.id ? '' : tunnel.id)}>{t('Tunnel details')}</Button></div>
-          {selected===tunnel.id && <TunnelDetails id={id} tunnel={tunnel}/>}
+          {selected===tunnel.id && <TunnelDetails id={id} tunnel={tunnel} canWrite={canWrite}/>}
           {selected===tunnel.id && id && <>
-            <TunnelPrivateRoutes id={id} tunnel={tunnel.id}/>
+            <TunnelPrivateRoutes id={id} tunnel={tunnel.id} canWrite={canWrite}/>
             <TunnelControls id={id} tunnel={tunnel} canWrite={canWrite} onSettings={onSettings} onChanged={changed} onDeleted={()=>deleted(list.items.length)}/>
           </>}
         </div>)}
@@ -80,7 +80,7 @@ function Tunnels({id,canWrite,onSettings}: {id?:string;canWrite:boolean;onSettin
   </section>
 }
 
-function TunnelDetails({id,tunnel}: {id?:string;tunnel:Tunnel}) {
+function TunnelDetails({id,tunnel,canWrite}: {id?:string;tunnel:Tunnel;canWrite:boolean}) {
   const {t} = useLanguage()
   const load = useCallback(() => trustApi.tunnel(id!,tunnel.id),[id,tunnel.id])
   const query = useProviderQuery(id ? load : undefined)
@@ -110,6 +110,7 @@ function TunnelDetails({id,tunnel}: {id?:string;tunnel:Tunnel}) {
           {!detail.ingress.Ok.length && <p>{t('No public hostname mappings returned.')}</p>}
         </> : <p className="muted">{t(detail.ingress.Err.message)}</p>}
       </>}
+    {id && canWrite && tunnel.configSrc === 'cloudflare' && <TunnelIngress id={id} tunnel={tunnel.id} onUpdated={query.refresh}/>}
     {id && <div className="actions"><Button disabled={!detail} onClick={query.refresh}>{t('Refresh details')}</Button></div>}
   </div>
 }
@@ -132,7 +133,7 @@ function Access({id}: {id?:string}) {
           <div className="record"><ShieldCheck size={16}/><span className="record-name"><strong>{app.name || app.id}</strong>
             <small>{Array.from(new Set([...(app.selfHostedDomains ?? []),app.domain].filter(Boolean))).join(' · ') || t(app.type ?? 'Unknown')}</small>
           </span><Button aria-expanded={selected===app.id} onClick={() => setSelected(value=>value===app.id ? '' : app.id)}>{t('View policies')}</Button></div>
-          {selected===app.id && <AccessPolicies id={id} app={app.id}/>}
+          {selected===app.id && <>{id && <AccessAppDetails id={id} app={app.id}/>}<AccessPolicies id={id} app={app.id}/></>}
         </div>)}
         {!list.items.length && <p>{t('No Access apps returned.')}</p>}
         <Pagination page={page} total={list.totalPages} count={list.items.length} onPage={next=>{setSelected('');setPage(next)}}/>
@@ -140,8 +141,44 @@ function Access({id}: {id?:string}) {
   </section>
 }
 
+function AccessAppDetails({id,app}: {id:string;app:string}) {
+  const {t}=useLanguage()
+  const load=useCallback(()=>trustApi.app(id,app),[id,app])
+  const query=useProviderQuery(load)
+  const data=query.data
+  const flag=(value:boolean|null)=>t(value === null ? 'Unknown' : value ? 'Enabled' : 'Disabled')
+  return <div className="notice">
+    <h3>{t('Application settings')}</h3>
+    {!data ? <p aria-busy="true">{t('Loading application settings…')}</p>
+      : typeof data === 'string' ? <p role="alert">{t(data)} <Button onClick={query.refresh}>{t('Retry')}</Button></p>
+      : <ul>
+        <li>{t('Session duration')}: {data.sessionDuration ?? t('Unknown')}</li>
+        <li>{t('Identity providers')}: {data.allowedIdps === null ? t('Unknown') : data.allowedIdps.join(' · ') || t('None specified')}</li>
+        <li>{t('Redirect to identity provider')}: {flag(data.autoRedirectToIdentity)}</li>
+        <li>{t('Binding cookie')}: {flag(data.enableBindingCookie)}</li>
+        <li>{t('Visible in app launcher')}: {flag(data.appLauncherVisible)}</li>
+      </ul>}
+  </div>
+}
+
+function AccessRuleDetails({id,app,policy}: {id:string;app:string;policy:string}) {
+  const {t}=useLanguage()
+  const load=useCallback(()=>trustApi.policy(id,app,policy),[id,app,policy])
+  const query=useProviderQuery(load)
+  const data=query.data
+  if (!data) return <p aria-busy="true">{t('Loading policy conditions…')}</p>
+  if (typeof data === 'string') return <p role="alert">{t(data)} <Button onClick={query.refresh}>{t('Retry')}</Button></p>
+  return <dl className="notice">
+    {(['include','require','exclude'] as const).map(kind=><div key={kind}>
+      <dt>{t({include:'Include',require:'Require',exclude:'Exclude'}[kind])}</dt>
+      <dd>{data[kind] === null ? t('Unknown') : data[kind]?.map(rule=>[t(rule.kind),...rule.values].join(': ')).join(' · ') || t('None specified')}</dd>
+    </div>)}
+  </dl>
+}
+
 function AccessPolicies({id,app}: {id?:string;app:string}) {
   const {t} = useLanguage()
+  const [selected,setSelected] = useState('')
   const [page,setPage] = useState(1)
   const load = useCallback(() => trustApi.policies(id!,app,page),[id,app,page])
   const query = useProviderQuery(id ? load : undefined)
@@ -149,10 +186,13 @@ function AccessPolicies({id,app}: {id?:string;app:string}) {
   if (!list) return <p aria-busy="true">{t('Loading Access policies…')}</p>
   if (typeof list === 'string') return <div className="notice" role="alert">{t(list)} <Button onClick={query.refresh}>{t('Retry')}</Button></div>
   return <>
-    {list.items.map((policy,i) => <div className="record" key={policy.id ?? i}>
+    {list.items.map((policy,i) => <div key={policy.id ?? i}><div className="record">
       <span className="record-name"><strong>{policy.name ?? policy.id ?? t('Unknown')}</strong>
         <small>{t('Precedence: {order}',{order:policy.precedence ?? t('Unknown')})}</small></span>
       <span className="tag">{t(policy.decision ?? 'Unknown')}</span>
+      {id && policy.id && <Button aria-expanded={selected===policy.id} onClick={()=>setSelected(current=>current === policy.id ? '' : policy.id!)}>{t('View conditions')}</Button>}
+    </div>
+      {id && policy.id && selected === policy.id && <AccessRuleDetails id={id} app={app} policy={policy.id}/>}
     </div>)}
     {!list.items.length && <p>{t('No Access policies returned.')}</p>}
     <Pagination page={page} total={list.totalPages} count={list.items.length} onPage={setPage}/>

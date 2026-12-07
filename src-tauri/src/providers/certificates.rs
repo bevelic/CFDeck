@@ -38,6 +38,14 @@ pub struct CertificatePack {
     status: String,
     hosts: Vec<String>,
     certificate_authority: Option<String>,
+    certificates: Option<Vec<EdgeCertificate>>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+pub struct EdgeCertificate {
+    expires_on: Option<String>,
+    status: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -62,6 +70,9 @@ pub struct Registration {
     domain_name: String,
     expires_at: Option<String>,
     auto_renew: Option<bool>,
+    created_at: Option<String>,
+    locked: Option<bool>,
+    privacy_mode: Option<String>,
     status: Option<String>,
 }
 
@@ -98,6 +109,33 @@ pub async fn ssl(
         edge: edge.into(),
         origin: origin.into(),
     })
+}
+
+pub async fn registration(client: &Cloudflare<'_>, domain: &str) -> Result<Registration> {
+    if !super::resend::valid_domain(domain) {
+        return Err(AppError::new(
+            "validation",
+            "Enter a valid hostname without a scheme, port or path.",
+        ));
+    }
+    let result: Registration = transport::cloudflare(client.request(
+        Method::GET,
+        &[
+            "accounts",
+            client.account_id(),
+            "registrar",
+            "registrations",
+            domain,
+        ],
+    )?)
+    .await?;
+    if !result.domain_name.eq_ignore_ascii_case(domain) {
+        return Err(AppError::new(
+            "response",
+            "Cloudflare did not confirm the selected registration.",
+        ));
+    }
+    Ok(result)
 }
 
 pub async fn registrations(

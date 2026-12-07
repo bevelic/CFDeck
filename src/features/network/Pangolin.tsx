@@ -3,7 +3,7 @@ import { Cable, RotateCcw } from 'lucide-react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import type { Profile } from '../../model/live'
-import { pangolinApi,sampleResources,sampleSites } from '../../model/pangolin'
+import { pangolinApi,samplePrivateResources,sampleResources,sampleSites } from '../../model/pangolin'
 import { useProviderQuery } from '../../model/useProviderQuery'
 import { Pagination } from '../../components/Pagination'
 
@@ -26,7 +26,31 @@ export function Pangolin({profile,onSettings}: {profile?:Profile;onSettings?:()=
     <p className="muted">{t('Site connectivity, target health and authentication are reported separately. Change settings in your Pangolin dashboard.')}</p>
     <Sites id={id}/>
     <Resources id={id}/>
+    <PrivateResources id={id}/>
   </section>
+}
+
+function PrivateResources({id}: {id?:string}) {
+  const {t} = useLanguage()
+  const [page,setPage] = useState(1)
+  const load = useCallback(() => pangolinApi.privateResources(id!,page),[id,page])
+  const query = useProviderQuery(id?load:undefined)
+  const list = id ? query.data : samplePrivateResources
+  return <div className="stack">
+    <div className="panel-head"><h3>{t('Private resources')}</h3>
+      {id && <Button onClick={query.refresh}><RotateCcw size={15}/>{t('Refresh')}</Button>}</div>
+    {typeof list==='string' ? <p role="alert">{t(list)}</p>
+      : !list ? <p aria-busy="true">{t('Loading Pangolin resources…')}</p>
+      : <>
+        {list.items.map(resource => <div className="record" key={resource.siteResourceId}>
+          <span className="record-name"><strong>{resource.name}</strong>
+            <small>{[resource.mode?.toUpperCase(),resource.siteNames?.filter(Boolean).join(', ')].filter(Boolean).join(' · ') || t('Unknown')}</small></span>
+          <span className="tag">{t(resource.enabled===true?'Enabled':resource.enabled===false?'Disabled':'Unknown')}</span>
+        </div>)}
+        {!list.items.length && <p>{t('No private resources returned.')}</p>}
+        <Pagination page={page} total={list.totalPages} count={list.items.length} onPage={setPage}/>
+      </>}
+  </div>
 }
 
 function Sites({id}: {id?:string}) {

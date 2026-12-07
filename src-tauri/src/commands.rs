@@ -112,6 +112,7 @@ pub async fn cf_connect(
     account_id: String,
     token: String,
     allow_writes: bool,
+    tunnel_only: Option<bool>,
 ) -> Result<ProfileSummary> {
     let credential = Credential {
         secret: token,
@@ -132,10 +133,13 @@ pub async fn cf_connect(
         },
     };
     profile.credentials.insert(Provider::Cloudflare, credential);
-    // 先验证域名读取权限。连接失败时不创建配置，也不替换现有 Token。
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
-        .zones(1)
-        .await?;
+    // DNS 或 Tunnel 分别验证，不要求 Tunnel 专用 Token 拥有 Zone 读权限。
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    if tunnel_only.unwrap_or(false) {
+        client.tunnels(1, None, None).await?;
+    } else {
+        client.zones(1).await?;
+    }
     let key = if !app.state::<Vault>().status()?.unlocked {
         Some(crate::device_key::key(&app, true).await?)
     } else {
@@ -305,6 +309,45 @@ pub async fn cf_tunnel_private_routes(
 }
 
 #[tauri::command]
+pub async fn cf_tunnel_route_change(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+    change: crate::providers::zero_trust::RouteChange,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_route_change(&tunnel, change)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_tunnel_editable_ingress(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+) -> Result<crate::providers::zero_trust::EditableIngress> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_editable_ingress(&tunnel)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_tunnel_change_ingress(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+    revision: u64,
+    change: crate::providers::zero_trust::IngressChange,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_change_ingress(&tunnel, revision, change)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_access_apps(
     vault: State<'_, Vault>,
     id: String,
@@ -313,6 +356,31 @@ pub async fn cf_access_apps(
     let profile = vault.profile(&id)?;
     crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
         .access_apps(page)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_access_policy_detail(
+    vault: State<'_, Vault>,
+    id: String,
+    app: String,
+    policy: String,
+) -> Result<crate::providers::zero_trust::PolicyRules> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .access_policy_detail(&app, &policy)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_access_app_detail(
+    vault: State<'_, Vault>,
+    id: String,
+    app: String,
+) -> Result<crate::providers::zero_trust::AppDetail> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .access_app_detail(&app)
         .await
 }
 
@@ -354,6 +422,18 @@ pub async fn pangolin_resources(
 }
 
 #[tauri::command]
+pub async fn pangolin_private_resources(
+    vault: State<'_, Vault>,
+    id: String,
+    page: u32,
+) -> Result<crate::core::transport::Page<crate::providers::pangolin::PrivateResource>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::pangolin::Pangolin::from_profile(&profile)?
+        .private_resources(page)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_ai_neurons(
     vault: State<'_, Vault>,
     id: String,
@@ -361,6 +441,19 @@ pub async fn cf_ai_neurons(
     let profile = vault.profile(&id)?;
     crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
         .neurons_today()
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_ai_catalog(
+    vault: State<'_, Vault>,
+    id: String,
+    search: String,
+    page: u32,
+) -> Result<crate::core::transport::Page<crate::providers::workers_ai::CatalogModel>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .model_catalog(&search, page)
         .await
 }
 
@@ -414,10 +507,11 @@ pub async fn cf_gateway_analytics(
     vault: State<'_, Vault>,
     id: String,
     gateway: String,
+    range: Option<crate::providers::gateway::AnalyticsRange>,
 ) -> Result<Option<crate::providers::gateway::Analytics>> {
     let profile = vault.profile(&id)?;
     crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
-        .gateway_analytics(&gateway)
+        .gateway_analytics(&gateway, range.unwrap_or_default())
         .await
 }
 
@@ -471,6 +565,32 @@ pub async fn cf_worker_detail(
 }
 
 #[tauri::command]
+pub async fn cf_worker_versions(
+    vault: State<'_, Vault>,
+    id: String,
+    script: String,
+    page: u32,
+) -> Result<Vec<crate::providers::deployments::WorkerRelease>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .worker_versions(&script, page)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_worker_zone_routes(
+    vault: State<'_, Vault>,
+    id: String,
+    script: String,
+    zone: String,
+) -> Result<Vec<crate::providers::deployments::WorkerRoute>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .worker_zone_routes(&zone, &script)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_pages_projects(
     vault: State<'_, Vault>,
     id: String,
@@ -497,6 +617,33 @@ pub async fn cf_pages_detail(
 }
 
 #[tauri::command]
+pub async fn cf_pages_rollback(
+    vault: State<'_, Vault>,
+    id: String,
+    project: String,
+    deployment: String,
+    expected_current: String,
+) -> Result<crate::providers::deployments::PagesDeployment> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .pages_rollback(&project, &deployment, &expected_current)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_pages_domain_change(
+    vault: State<'_, Vault>,
+    id: String,
+    project: String,
+    change: crate::providers::deployments::PagesDomainChange,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .pages_domain_change(&project, change)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_pages_retry(
     vault: State<'_, Vault>,
     id: String,
@@ -507,6 +654,16 @@ pub async fn cf_pages_retry(
     crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
         .pages_retry(&project, &deployment)
         .await
+}
+
+#[tauri::command]
+pub async fn resend_message_status(
+    vault: State<'_, Vault>,
+    id: String,
+    message: String,
+) -> Result<crate::providers::resend::MessageStatus> {
+    let profile = vault.profile(&id)?;
+    crate::providers::resend::message_status(&profile, &message).await
 }
 
 #[tauri::command]
@@ -544,6 +701,19 @@ pub async fn cf_email_routing(
     let profile = vault.profile(&id)?;
     crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
         .email_routing(&zone, rules_page, addresses_page)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_email_add_address(
+    vault: State<'_, Vault>,
+    id: String,
+    zone: String,
+    email: String,
+) -> Result<crate::providers::email_routing::Address> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .email_add_address(&zone, &email)
         .await
 }
 
@@ -600,10 +770,11 @@ pub async fn cf_dns(
     id: String,
     zone: String,
     page: u32,
+    filter: Option<crate::providers::cloudflare::DnsFilter>,
 ) -> Result<crate::core::transport::Page<crate::providers::cloudflare::DnsRecord>> {
     let profile = vault.profile(&id)?;
     crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
-        .dns(&zone, page)
+        .dns(&zone, page, filter)
         .await
 }
 
@@ -631,6 +802,17 @@ pub async fn cf_ssl(
     let profile = vault.profile(&id)?;
     let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
     crate::providers::certificates::ssl(&client, &zone, edge_page, origin_page).await
+}
+
+#[tauri::command]
+pub async fn cf_registration(
+    vault: State<'_, Vault>,
+    id: String,
+    domain: String,
+) -> Result<crate::providers::certificates::Registration> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    crate::providers::certificates::registration(&client, &domain).await
 }
 
 #[tauri::command]
@@ -739,6 +921,123 @@ pub async fn r2_objects(
     let profile = vault.profile(&id)?;
     let client = crate::providers::r2::R2::from_profile(&profile)?;
     client.list(&bucket, &prefix, cursor.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn r2_object_info(
+    vault: State<'_, Vault>,
+    id: String,
+    bucket: String,
+    key: String,
+) -> Result<crate::providers::r2::ObjectInfo> {
+    let profile = vault.profile(&id)?;
+    crate::providers::r2::R2::from_profile(&profile)?
+        .object_info(&bucket, &key)
+        .await
+}
+
+#[tauri::command]
+pub async fn r2_download(
+    app: AppHandle,
+    vault: State<'_, Vault>,
+    id: String,
+    bucket: String,
+    key: String,
+    etag: String,
+) -> Result<bool> {
+    use crate::providers::r2::{R2, download_io};
+    use tauri_plugin_dialog::{DialogExt, FilePath};
+
+    static DOWNLOADS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    let _permit = DOWNLOADS
+        .try_acquire()
+        .map_err(|_| AppError::new("validation", "Another R2 download is in progress."))?;
+    let cache = app.path().app_cache_dir().map_err(|_| download_io())?;
+    tokio::fs::create_dir_all(&cache)
+        .await
+        .map_err(|_| download_io())?;
+    // 匿名临时文件在释放句柄后清理；完成前不让用户选中可能被部分写入的目标。
+    let buffer = tempfile::tempfile_in(cache).map_err(|_| download_io())?;
+    let output = buffer.try_clone().map_err(|_| download_io())?;
+    let profile = vault.profile(&id)?;
+    R2::from_profile(&profile)?
+        .download(&bucket, &key, &etag, tokio::fs::File::from_std(output))
+        .await?;
+
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_file_name(download_name(&key))
+        .save_file(move |destination| {
+            let _ = sender.send(destination);
+        });
+    let Some(destination) = receiver.await.map_err(|_| download_io())? else {
+        return Ok(false);
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Seek;
+        let mut buffer = buffer;
+        buffer.rewind().map_err(|_| download_io())?;
+        match destination {
+            FilePath::Path(path) => {
+                let parent = path.parent().ok_or_else(download_io)?;
+                let mut copy =
+                    tempfile::NamedTempFile::new_in(parent).map_err(|_| download_io())?;
+                std::io::copy(&mut buffer, &mut copy).map_err(|_| download_io())?;
+                copy.as_file().sync_all().map_err(|_| download_io())?;
+                copy.persist(path).map_err(|_| download_io())?;
+            }
+            #[cfg(target_os = "android")]
+            FilePath::Url(uri) if uri.scheme() == "content" => {
+                use std::io::Write;
+                use tauri_plugin_fs::{FsExt, OpenOptions};
+                let mut options = OpenOptions::new();
+                options.write(true).truncate(true);
+                let mut document = app
+                    .fs()
+                    .open(FilePath::Url(uri), options)
+                    .map_err(|_| download_io())?;
+                std::io::copy(&mut buffer, &mut document).map_err(|_| download_io())?;
+                document.flush().map_err(|_| download_io())?;
+            }
+            _ => return Err(download_io()),
+        }
+        Ok(true)
+    })
+    .await
+    .map_err(|_| download_io())?
+}
+
+fn download_name(key: &str) -> String {
+    let candidate: String = key
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .take(100)
+        .map(|symbol| {
+            if symbol.is_control() || "<>:\\|?*\"".contains(symbol) {
+                '_'
+            } else {
+                symbol
+            }
+        })
+        .collect();
+    let candidate = candidate.trim_matches(['.', ' ']);
+    let base = candidate
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    if candidate.is_empty() {
+        "r2-object".to_string()
+    } else if matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (base.starts_with("COM") || base.starts_with("LPT")) && base.len() == 4
+    {
+        format!("_{candidate}")
+    } else {
+        candidate.to_string()
+    }
 }
 
 struct R2Input {

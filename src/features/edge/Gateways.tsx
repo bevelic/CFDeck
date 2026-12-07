@@ -4,7 +4,7 @@ import { useLanguage } from '../../components/Language'
 import { Pagination } from '../../components/Pagination'
 import { Button } from '../../components/ui/button'
 import { useProviderQuery } from '../../model/useProviderQuery'
-import { gatewayApi, sampleGatewayAnalytics, sampleGatewayLogs, sampleGatewayRoutes, sampleGateways, summarizeGatewayLogs, type Gateway } from '../../model/gateway'
+import { gatewayApi, sampleGatewayAnalytics, sampleGatewayLogs, sampleGatewayRoutes, sampleGateways, summarizeGatewayLogs, type AnalyticsRange, type Gateway } from '../../model/gateway'
 import type { Profile } from '../../model/live'
 
 export function Gateways({ profile, onSettings }: { profile?: Profile; onSettings?: () => void }) {
@@ -46,14 +46,15 @@ function GatewayDetail({ gateway, profileId }: { gateway: Gateway; profileId?: s
   const { t, language } = useLanguage()
   const [logPage, setLogPage] = useState(1)
   const [routePage, setRoutePage] = useState(1)
+  const [range, setRange] = useState<AnalyticsRange>('today')
   const gatewayId = gateway.id
-  const loadAnalytics = useCallback(() => gatewayApi.analytics(profileId ?? '', gatewayId), [profileId, gatewayId])
+  const loadAnalytics = useCallback(() => gatewayApi.analytics(profileId ?? '', gatewayId, range), [profileId, gatewayId, range])
   const loadLogs = useCallback(() => gatewayApi.logs(profileId ?? '', gatewayId, logPage), [profileId, gatewayId, logPage])
   const loadRoutes = useCallback(() => gatewayApi.routes(profileId ?? '', gatewayId, routePage), [profileId, gatewayId, routePage])
   const analytics = useProviderQuery(profileId ? loadAnalytics : undefined)
   const logs = useProviderQuery(profileId ? loadLogs : undefined)
   const routes = useProviderQuery(profileId ? loadRoutes : undefined)
-  const totals = profileId ? analytics.data : gatewayId === 'harbor-ai' ? sampleGatewayAnalytics : null
+  const totals = profileId ? analytics.data : gatewayId === 'harbor-ai' && range === 'today' ? sampleGatewayAnalytics : null
   const logData = profileId ? logs.data : gatewayId === 'harbor-ai' ? sampleGatewayLogs : { items: [], totalPages: 1, truncated: false }
   const routeData = profileId ? routes.data : gatewayId === 'harbor-ai' ? sampleGatewayRoutes : { items: [], totalPages: 1 }
   const number = new Intl.NumberFormat(language)
@@ -61,8 +62,16 @@ function GatewayDetail({ gateway, profileId }: { gateway: Gateway; profileId?: s
   const timestamp = new Intl.DateTimeFormat(language, { timeStyle: 'medium', timeZone: 'UTC' })
 
   return <>
+    {profileId && <label className="inline-label">{t('Analytics time range')}<select value={range} onChange={event=>{
+      const option=event.target.value
+      setRange(option==='last7Days'||option==='last30Days'?option:'today')
+    }}>
+      <option value="today">{t('Today · UTC')}</option>
+      <option value="last7Days">{t('Last 7 days')}</option>
+      <option value="last30Days">{t('Last 30 days')}</option>
+    </select></label>}
     <div className="record">
-      <span className="record-name"><strong>{t('Requests today · UTC')}</strong><small>{t('Cloudflare GraphQL · sampled analytics')}</small></span>
+      <span className="record-name"><strong>{t(range==='today'?'Requests today · UTC':'Requests in selected range')}</strong><small>{t('Cloudflare GraphQL · sampled analytics')}</small></span>
       {totals === undefined ? <span className="muted" aria-busy="true">…</span>
         : typeof totals === 'string' ? <small role="status">{t(totals)}</small>
         : <strong className="mono">{totals === null ? '—' : number.format(totals.requests)}</strong>}
@@ -70,9 +79,9 @@ function GatewayDetail({ gateway, profileId }: { gateway: Gateway; profileId?: s
     </div>
     {totals && typeof totals === 'object' && <div className="record">
       <span className="record-name"><strong>{t('Gateway cache hit')} · {totals.hitRate === null ? '—' : percent.format(totals.hitRate)}</strong>
-        <small>{t('Today UTC · Cloudflare analytics may lag')}</small>
+        <small>{t(range==='today'?'Today UTC · Cloudflare analytics may lag':'Cloudflare analytics may lag')}</small>
       </span>
-      <span className="record-name"><strong>{t('Tokens today · UTC')} · {totals.tokens === null ? '—' : number.format(totals.tokens)}</strong></span>
+      <span className="record-name"><strong>{t(range==='today'?'Tokens today · UTC':'Tokens in selected range')} · {totals.tokens === null ? '—' : number.format(totals.tokens)}</strong></span>
     </div>}
     <div className="record">
       <span className="record-name"><strong>{t('Gateway rate limit')}</strong><small>{t(gateway.collectLogs === true ? 'Default log collection enabled' : gateway.collectLogs === false ? 'Default log collection disabled' : 'Log collection not reported')}</small></span>

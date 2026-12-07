@@ -45,8 +45,9 @@ export function demoR2Folder(entries: ObjectEntry[], prefix: string) {
 
 export function demoR2Domain(domains: R2Domain[], change: R2DomainChange) {
   const current = domains.find(item => item.domain === change.domain)
-  if (change.operation === 'access') {
+  if (change.operation === 'access' || change.operation === 'detach') {
     if (!current || current.enabled !== change.previous) throw new Error('The resource changed or already exists.')
+    if (change.operation === 'detach') return domains.filter(item => item.domain !== change.domain)
     return domains.map(item => item.domain === change.domain ? {...item,enabled:change.enabled} : item)
   }
   if (current) throw new Error('The resource changed or already exists.')

@@ -100,7 +100,7 @@ pub fn client(config: &ProxyConfig) -> Result<Client> {
         .map_err(|_| AppError::new("transport", "The network client could not be initialized."))
 }
 
-fn network_error(error: reqwest::Error) -> AppError {
+pub(crate) fn network_error(error: reqwest::Error) -> AppError {
     if error.is_timeout() {
         AppError::new("timeout", "The provider did not respond in time.")
     } else {

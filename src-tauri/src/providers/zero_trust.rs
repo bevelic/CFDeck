@@ -1,4 +1,8 @@
+mod ingress;
+pub use ingress::{EditableIngress, IngressChange};
 mod lifecycle;
+mod routes;
+pub use routes::RouteChange;
 
 pub use lifecycle::{DeletePreview, PrivateRoutes};
 
@@ -88,6 +92,78 @@ pub struct Policy {
     name: Option<String>,
     decision: Option<String>,
     precedence: Option<i32>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+pub struct AppDetail {
+    id: String,
+    session_duration: Option<String>,
+    allowed_idps: Option<Vec<String>>,
+    auto_redirect_to_identity: Option<bool>,
+    enable_binding_cookie: Option<bool>,
+    app_launcher_visible: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct FullPolicy {
+    id: String,
+    include: Option<Vec<serde_json::Value>>,
+    require: Option<Vec<serde_json::Value>>,
+    exclude: Option<Vec<serde_json::Value>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyRules {
+    include: Option<Vec<Selector>>,
+    require: Option<Vec<Selector>>,
+    exclude: Option<Vec<Selector>>,
+}
+
+#[derive(Serialize)]
+struct Selector {
+    kind: String,
+    values: Vec<String>,
+}
+
+fn selector_overview(rules: Option<Vec<serde_json::Value>>) -> Option<Vec<Selector>> {
+    Some(
+        rules?
+            .iter()
+            .map(|rule| {
+                let Some((kind, data)) = rule
+                    .as_object()
+                    .and_then(|map| (map.len() == 1).then(|| map.iter().next()).flatten())
+                else {
+                    return Selector {
+                        kind: "unknown".to_owned(),
+                        values: Vec::new(),
+                    };
+                };
+                // 将匹配条件与引用交给用户核对。未来未知字段以及凭据的原始负载不下发。
+                let fields: &[&str] = match kind.as_str() {
+                    "email" => &["email"],
+                    "email_domain" => &["domain"],
+                    "ip" => &["ip"],
+                    "geo" => &["country_code"],
+                    "group" | "ip_list" | "email_list" | "service_token" | "device_posture"
+                    | "login_method" => &["id", "identity_provider_id"],
+                    _ => &[],
+                };
+                let values = fields
+                    .iter()
+                    .filter_map(|field| data[*field].as_str())
+                    .filter(|value| !value.chars().any(char::is_control))
+                    .map(|value| value.chars().take(160).collect())
+                    .collect();
+                Selector {
+                    kind: kind.chars().take(80).collect(),
+                    values,
+                }
+            })
+            .collect(),
+    )
 }
 
 fn valid_uuid(id: &str) -> Result<()> {
@@ -202,6 +278,51 @@ impl Cloudflare<'_> {
             &["accounts", self.account_id(), "access", "apps"],
         )?;
         transport::cloudflare_page(paginate(request, page)?).await
+    }
+
+    pub async fn access_app_detail(&self, app: &str) -> Result<AppDetail> {
+        valid_uuid(app)?;
+        let result: AppDetail = transport::cloudflare(self.request(
+            Method::GET,
+            &["accounts", self.account_id(), "access", "apps", app],
+        )?)
+        .await?;
+        if result.id != app {
+            return Err(AppError::new(
+                "response",
+                "Cloudflare did not confirm the selected Access resource.",
+            ));
+        }
+        Ok(result)
+    }
+
+    pub async fn access_policy_detail(&self, app: &str, policy: &str) -> Result<PolicyRules> {
+        valid_uuid(app)?;
+        valid_uuid(policy)?;
+        let raw: FullPolicy = transport::cloudflare(self.request(
+            Method::GET,
+            &[
+                "accounts",
+                self.account_id(),
+                "access",
+                "apps",
+                app,
+                "policies",
+                policy,
+            ],
+        )?)
+        .await?;
+        if raw.id != policy {
+            return Err(AppError::new(
+                "response",
+                "Cloudflare did not confirm the selected Access resource.",
+            ));
+        }
+        Ok(PolicyRules {
+            include: selector_overview(raw.include),
+            require: selector_overview(raw.require),
+            exclude: selector_overview(raw.exclude),
+        })
     }
 
     pub async fn access_policies(&self, app: &str, page: u32) -> Result<Page<Policy>> {

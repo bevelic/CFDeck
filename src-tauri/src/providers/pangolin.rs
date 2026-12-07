@@ -34,6 +34,16 @@ pub struct Site {
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PrivateResource {
+    site_resource_id: u64,
+    name: String,
+    mode: Option<String>,
+    enabled: Option<bool>,
+    site_names: Option<Vec<String>>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Target {
     target_id: u64,
     port: Option<u16>,
@@ -196,6 +206,21 @@ impl<'a> Pangolin<'a> {
             total_pages: pages(data.pagination, page),
         })
     }
+
+    pub async fn private_resources(&self, page: u32) -> Result<Page<PrivateResource>> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Data {
+            site_resources: Vec<PrivateResource>,
+            pagination: Option<Pagination>,
+        }
+        // 仅保留清单字段，不向 WebView 传私网目标地址或访问控制配置。
+        let data: Data = self.read("private-resources", page).await?;
+        Ok(Page {
+            items: data.site_resources,
+            total_pages: pages(data.pagination, page),
+        })
+    }
 }
 
 fn pages(p: Option<Pagination>, requested: u32) -> Option<u32> {
@@ -213,6 +238,18 @@ fn unsupported() -> AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn private_inventory_does_not_publish_internal_addresses() {
+        let row: PrivateResource = serde_json::from_value(serde_json::json!({
+            "siteResourceId": 3, "name": "Storage", "enabled": true, "mode": "host",
+            "siteNames": ["lab"], "destination": "192.0.2.5", "siteAddresses": ["192.0.2.4"],
+        }))
+        .unwrap();
+        let value = serde_json::to_value(row).unwrap();
+        assert_eq!(value["siteNames"][0], "lab");
+        assert!(!value.to_string().contains("192.0.2."));
+    }
 
     #[test]
     fn distinguishes_no_authentication_from_a_server_omitting_auth_fields() {

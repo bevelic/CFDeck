@@ -30,7 +30,7 @@ export const live = {
     invoke<Profile>('profile_credential', { id, provider, credential }),
   proxy: (id: string, config: Proxy) => invoke<Profile>('profile_proxy', { id, config }),
   probe: (id: string) => invoke<Probe[]>('profile_probe', { id }),
-  connectCloudflare: (input: { id?: string; accountId: string; token: string; allowWrites: boolean }) =>
+  connectCloudflare: (input: { id?: string; accountId: string; token: string; allowWrites: boolean; tunnelOnly?: boolean }) =>
     invoke<Profile>('cf_connect', input),
   setCloudflareWrites: (id: string, enabled: boolean) => invoke<Profile>('cf_set_writes', { id, enabled }),
 }

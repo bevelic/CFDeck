@@ -41,6 +41,9 @@ pub struct DnsRecord {
     proxiable: Option<bool>,
     priority: Option<u16>,
     modified_on: Option<String>,
+    data: Option<serde_json::Value>,
+    comment: Option<String>,
+    tags: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -70,7 +73,14 @@ pub struct DnsInput {
     name: String,
     #[serde(rename = "type")]
     kind: RecordType,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     content: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data: Option<DnsData>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    comment: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tags: Option<Vec<String>>,
     ttl: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     priority: Option<u16>,
@@ -86,6 +96,85 @@ enum RecordType {
     Cname,
     Txt,
     Mx,
+    Caa,
+    Srv,
+    Https,
+    Svcb,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(untagged)]
+enum DnsData {
+    Caa {
+        flags: u8,
+        tag: String,
+        value: String,
+    },
+    Srv {
+        priority: u16,
+        weight: u16,
+        port: u16,
+        target: String,
+    },
+    Service {
+        priority: u16,
+        target: String,
+        value: String,
+    },
+}
+
+#[derive(Deserialize)]
+pub struct DnsFilter {
+    search: Option<String>,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    proxied: Option<bool>,
+}
+
+fn valid_tags(tags: &[String]) -> bool {
+    tags.len() <= 10
+        && tags.iter().all(|tag| {
+            tag.split_once(':').is_some_and(|(name, value)| {
+                !name.is_empty()
+                    && !value.trim().is_empty()
+                    && tag.len() <= 100
+                    && !value.chars().any(char::is_control)
+                    && name
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+            })
+        })
+}
+
+fn valid_rr_data(kind: &RecordType, data: Option<&DnsData>, content: &str) -> bool {
+    let text = |value: &str| value.len() <= 4096 && !value.chars().any(char::is_control);
+    let host = |target: &str| target == "." || valid_name(target.trim_end_matches('.'), false);
+    match (kind, data) {
+        (RecordType::Caa, Some(DnsData::Caa { tag, value, .. })) => {
+            content.is_empty()
+                && !tag.is_empty()
+                && tag.len() <= 15
+                && tag.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                && text(value)
+        }
+        (RecordType::Srv, Some(DnsData::Srv { target, .. })) => content.is_empty() && host(target),
+        (
+            RecordType::Https | RecordType::Svcb,
+            Some(DnsData::Service {
+                priority,
+                target,
+                value,
+            }),
+        ) => {
+            content.is_empty()
+                && host(target)
+                && text(value)
+                && (*priority != 0 || (target != "." && value.is_empty()))
+        }
+        (RecordType::Caa | RecordType::Srv | RecordType::Https | RecordType::Svcb, _) => false,
+        (_, None) => true,
+        _ => false,
+    }
 }
 
 impl DnsInput {
@@ -109,6 +198,12 @@ impl DnsInput {
             || self.content.len() > 4096
             || self.content.chars().any(char::is_control)
             || !valid_ttl(self.ttl)
+            || !valid_rr_data(&self.kind, self.data.as_ref(), &self.content)
+            || self
+                .comment
+                .as_ref()
+                .is_some_and(|comment| comment.len() > 500 || comment.chars().any(char::is_control))
+            || self.tags.as_ref().is_some_and(|tags| !valid_tags(tags))
             || (self.kind == RecordType::Mx) != self.priority.is_some()
             || (self.proxied.is_some()
                 && !matches!(
@@ -248,11 +343,42 @@ impl<'a> Cloudflare<'a> {
         transport::cloudflare_page(paginate(request, page)?).await
     }
 
-    pub async fn dns(&self, zone: &str, page: u32) -> Result<transport::Page<DnsRecord>> {
+    pub async fn dns(
+        &self,
+        zone: &str,
+        page: u32,
+        filter: Option<DnsFilter>,
+    ) -> Result<transport::Page<DnsRecord>> {
         self.owned_zone(zone).await?;
-        let request = self
+        let mut request = self
             .request(Method::GET, &["zones", zone, "dns_records"])?
             .query(&[("order", "name"), ("direction", "asc")]);
+        if let Some(filter) = filter {
+            if let Some(search) = filter
+                .search
+                .as_deref()
+                .map(str::trim)
+                .filter(|query| !query.is_empty())
+            {
+                if search.len() > 253 || search.chars().any(char::is_control) {
+                    return Err(AppError::new("validation", "Enter a shorter DNS search."));
+                }
+                request = request.query(&[("name.contains", search)]);
+            }
+            if let Some(kind) = filter.kind.filter(|kind| !kind.is_empty()) {
+                if kind.len() > 16
+                    || !kind
+                        .bytes()
+                        .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
+                {
+                    return Err(AppError::new("validation", "Invalid DNS record type."));
+                }
+                request = request.query(&[("type", kind)]);
+            }
+            if let Some(proxied) = filter.proxied {
+                request = request.query(&[("proxied", proxied)]);
+            }
+        }
         transport::cloudflare_page(paginate(request, page)?).await
     }
 
@@ -349,6 +475,10 @@ impl RecordType {
             Self::Cname => "CNAME",
             Self::Txt => "TXT",
             Self::Mx => "MX",
+            Self::Caa => "CAA",
+            Self::Srv => "SRV",
+            Self::Https => "HTTPS",
+            Self::Svcb => "SVCB",
         }
     }
 }
@@ -383,6 +513,9 @@ mod tests {
             name: name.into(),
             kind,
             content: content.into(),
+            data: None,
+            comment: None,
+            tags: None,
             ttl: 300,
             priority: None,
             proxied: None,
@@ -416,6 +549,23 @@ mod tests {
         txt.validate("example.test").unwrap();
         assert_eq!(txt.content, " value ");
         assert!(serde_json::to_value(txt).unwrap().get("proxied").is_none());
+    }
+
+    #[test]
+    fn structured_record_writes_data_without_read_only_content() {
+        let mut record = input("@", RecordType::Https, "");
+        record.data = Some(DnsData::Service {
+            priority: 1,
+            target: ".".to_owned(),
+            value: "alpn=h2".to_owned(),
+        });
+        record.validate("example.test").unwrap();
+        let body = serde_json::to_value(&record).unwrap();
+        assert_eq!(body["data"]["priority"], 1);
+        assert!(body.get("content").is_none());
+        record.kind = RecordType::Srv;
+        assert!(record.validate("example.test").is_err());
+        assert!(!valid_tags(&["bad name:test".to_owned()]));
     }
 
     #[test]

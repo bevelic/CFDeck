@@ -12,9 +12,11 @@ type Route = { id: string; name: string; deployment: { versionId: string } | nul
   type: string; outputs: { fallback: { elementId: string } | null }; properties: { provider: string | null; model: string | null } | null
 }[] }
 
+export type AnalyticsRange = 'today' | 'last7Days' | 'last30Days'
+
 export const gatewayApi = {
   list: (id: string, page: number) => invoke<ListPage<Gateway>>('cf_gateways', { id, page }),
-  analytics: (id: string, gateway: string) => invoke<GatewayAnalytics | null>('cf_gateway_analytics', { id, gateway }),
+  analytics: (id: string, gateway: string, range: AnalyticsRange = 'today') => invoke<GatewayAnalytics | null>('cf_gateway_analytics', { id, gateway, range }),
   logs: (id: string, gateway: string, page: number) => invoke<Logs>('cf_gateway_logs', { id, gateway, page }),
   routes: (id: string, gateway: string, page: number) => invoke<ListPage<Route>>('cf_gateway_routes', { id, gateway, page }),
 }

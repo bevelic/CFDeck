@@ -1,6 +1,6 @@
 export type Page = 'overview' | 'domains' | 'network' | 'tools' | 'ai' | 'settings'
 export type Mode = 'demo' | 'live'
-export type RecordType = 'A' | 'AAAA' | 'CNAME' | 'TXT' | 'MX'
+export type RecordType = 'A' | 'AAAA' | 'CNAME' | 'TXT' | 'MX' | 'CAA' | 'SRV' | 'HTTPS' | 'SVCB'
 export type DnsRecord = {
   id: string
   type: RecordType

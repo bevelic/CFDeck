@@ -3,7 +3,7 @@ import { useLanguage } from '../../components/Language'
 import { Pagination } from '../../components/Pagination'
 import { Button } from '../../components/ui/button'
 import { errorText } from '../../model/live'
-import { trustApi, type Tunnel, type TunnelDeletePreview } from '../../model/zeroTrust'
+import { trustApi, type IngressChange, type RouteChange, type RouteKind, type Tunnel, type TunnelDeletePreview } from '../../model/zeroTrust'
 import { useProviderQuery } from '../../model/useProviderQuery'
 
 function changeError(problem: unknown) {
@@ -40,31 +40,129 @@ export function TunnelNameForm({id,tunnel,onSaved,onCancel}: {id:string;tunnel?:
   </form>
 }
 
-export function TunnelPrivateRoutes({id,tunnel}: {id:string;tunnel:string}) {
+export function TunnelPrivateRoutes({id,tunnel,canWrite}: {id:string;tunnel:string;canWrite:boolean}) {
   const {t} = useLanguage()
   const [open,setOpen] = useState(false)
   const [page,setPage] = useState(1)
   const load = useCallback(()=>trustApi.privateRoutes(id,tunnel,page),[id,tunnel,page])
   const query = useProviderQuery(open ? load : undefined)
   const routes = query.data
+  const [kind,setKind] = useState<RouteKind>('cidr')
+  const [pending,setPending] = useState<RouteChange>()
+  const [busy,setBusy] = useState(false)
+  const [error,setError] = useState('')
+  const [note,setNote] = useState('')
+  async function save() {
+    if (!pending || !canWrite || busy) return
+    setBusy(true);setError('');setNote('')
+    try {
+      await trustApi.changeRoute(id,tunnel,pending)
+      setPending(undefined);setNote('Private route change confirmed.')
+    } catch (problem) {
+      setPending(undefined);setError(errorText(problem))
+    } finally {setBusy(false);query.refresh()}
+  }
   return <details onToggle={event=>setOpen(event.currentTarget.open)}>
     <summary>{t('Private routes')}</summary>
     {open && (!routes ? <p aria-busy="true">{t('Loading private routes…')}</p>
       : typeof routes === 'string' ? <p className="notice" role="alert">{t(routes)} <Button onClick={query.refresh}>{t('Retry')}</Button></p>
       : <>
-        <p className="muted">{t('Remove or move these private routes in Cloudflare before deleting the tunnel.')}</p>
+        <p className="muted">{t('Move or remove private routes before deleting a tunnel. Changing a route can interrupt traffic.')}</p>
         {[routes.cidr,routes.hostnames].map((list,index)=><div key={index}>
           <h3>{t(index === 0 ? 'Private CIDR routes' : 'Private hostname routes')}</h3>
           {!list.items.length && <p>{t('No routes on this page.')}</p>}
           {list.items.map(row=><div className="record" key={row.id}><span className="record-name">
             <strong>{row.network ?? row.hostname ?? row.id}</strong>
             {row.virtualNetworkId && <small>{t('Virtual network')}: {row.virtualNetworkId}</small>}
-          </span></div>)}
+          </span>
+            {canWrite && (row.network || row.hostname) && <Button variant="danger" disabled={busy || !!pending} onClick={()=>setPending({
+              operation:'remove',kind:index === 0 ? 'cidr' : 'hostname',route:row.id,expectedTarget:(row.network ?? row.hostname)!,expectedNetwork:row.virtualNetworkId,
+            })}>{t('Remove route')}</Button>}
+          </div>)}
         </div>)}
         <Pagination page={page} total={routes.cidr.totalPages != null && routes.hostnames.totalPages != null
           ? Math.max(routes.cidr.totalPages,routes.hostnames.totalPages) : null}
-          count={Math.max(routes.cidr.items.length,routes.hostnames.items.length)} onPage={setPage}/>
+          count={Math.max(routes.cidr.items.length,routes.hostnames.items.length)} onPage={next=>{if (!busy && !pending) setPage(next)}}/>
+        {canWrite && !pending && <form className="actions" onSubmit={event=>{
+          event.preventDefault()
+          const form = new FormData(event.currentTarget)
+          setPending({operation:'add',kind,target:String(form.get('target')).trim(),virtualNetwork:String(form.get('network') ?? '').trim()||null})
+        }}>
+          <label>{t('Route type')}<select value={kind} onChange={event=>setKind(event.target.value === 'cidr' ? 'cidr' : 'hostname')}>
+            <option value="cidr">CIDR</option><option value="hostname">{t('Private hostname')}</option>
+          </select></label>
+          <label>{t(kind === 'cidr' ? 'Network CIDR' : 'Private hostname')}<input key={kind} name="target" required placeholder={kind === 'cidr' ? '192.0.2.0/24' : 'nas.example.com'}/></label>
+          {kind === 'cidr' && <label>{t('Virtual network ID (optional)')}<input name="network" maxLength={36}/></label>}
+          <Button type="submit" disabled={busy}>{t('Review new route')}</Button>
+        </form>}
+        {pending && <div className="notice">
+          <p>{t(pending.operation === 'add' ? 'Route private traffic for {target} through this tunnel?' : 'Remove the private route for {target}? This may interrupt traffic.',{target:pending.operation === 'add' ? pending.target : pending.expectedTarget})}</p>
+          <Button variant={pending.operation === 'remove' ? 'danger' : 'default'} disabled={busy} onClick={()=>void save()}>{t('Confirm')}</Button>
+          <Button disabled={busy} onClick={()=>setPending(undefined)}>{t('Cancel')}</Button>
+        </div>}
+        {error && <p role="alert">{t(error)}</p>}{note && <p role="status">{t(note)}</p>}
       </>)}
+  </details>
+}
+
+export function TunnelIngress({id,tunnel,onUpdated}: {id:string;tunnel:string;onUpdated:()=>void}) {
+  const {t} = useLanguage()
+  const [open,setOpen] = useState(false)
+  const [editing,setEditing] = useState<number>()
+  const [draft,setDraft] = useState<{name:string;revision:number;change:IngressChange}>()
+  const [busy,setBusy] = useState(false)
+  const [error,setError] = useState('')
+  const load = useCallback(()=>trustApi.ingress(id,tunnel),[id,tunnel])
+  const query = useProviderQuery(open ? load : undefined)
+  const data = query.data
+  async function save() {
+    if (!draft || busy) return
+    setBusy(true);setError('')
+    try { await trustApi.changeIngress(id,tunnel,draft.revision,draft.change); onUpdated() }
+    catch (problem) {setError(changeError(problem))}
+    finally {setBusy(false);setDraft(undefined);setEditing(undefined);query.refresh()}
+  }
+  return <details onToggle={event=>setOpen(event.currentTarget.open)}>
+    <summary>{t('Manage public hostnames')}</summary>
+    {open && <>
+      <p>{t('These settings control traffic after it reaches the tunnel. Configure public DNS and Access separately.')}</p>
+      {error && <p role="alert">{t(error)}</p>}
+      {!data ? <p aria-busy="true">{t('Loading public hostname mappings…')}</p>
+        : typeof data === 'string' ? <p role="alert">{t(data)} <Button onClick={query.refresh}>{t('Retry')}</Button></p>
+        : <>
+          {data.rows.map(row=><div key={row.index} className="record">
+            <span className="record-name"><strong>{row.hostname}</strong><small>{row.path || '/'} · {row.service ?? t('Unknown')}</small></span>
+            <Button disabled={busy || !!draft} onClick={()=>setEditing(edit=>edit === row.index ? undefined : row.index)}>{t('Change origin')}</Button>
+            <Button variant="danger" disabled={busy || !!draft} onClick={()=>setDraft({name:row.hostname,revision:data.revision,change:{operation:'remove',index:row.index}})}>{t('Remove mapping')}</Button>
+            {editing === row.index && !draft && <form className="actions" onSubmit={event=>{
+              event.preventDefault()
+              const service=String(new FormData(event.currentTarget).get('origin')).trim()
+              if (service) setDraft({name:row.hostname,revision:data.revision,change:{operation:'changeOrigin',index:row.index,service}})
+            }}>
+              <label>{t('Origin service')}<input defaultValue={row.service ?? ''} name="origin" maxLength={256} required/></label>
+              <Button type="submit">{t('Review change')}</Button><Button type="button" onClick={()=>setEditing(undefined)}>{t('Cancel')}</Button>
+            </form>}
+          </div>)}
+          {!draft && editing === undefined && <form className="actions" onSubmit={event=>{
+            event.preventDefault()
+            const form=new FormData(event.currentTarget)
+            const hostname=String(form.get('hostname')).trim()
+            const service=String(form.get('origin')).trim()
+            if (hostname && service) setDraft({name:hostname,revision:data.revision,change:{operation:'add',hostname,service}})
+          }}>
+            <label>{t('Public hostname')}<input name="hostname" required maxLength={253} placeholder="app.example.com"/></label>
+            <label>{t('Origin service')}<input name="origin" required maxLength={256} placeholder="http://localhost:8080"/></label>
+            <Button type="submit">{t('Review new hostname mapping')}</Button>
+          </form>}
+        </>}
+      {draft && <div className="notice">
+        <p>{t(draft.change.operation === 'remove' ? 'Remove the mapping for {hostname}? DNS and Access settings will remain.' : 'Route {hostname} to {service}? This changes where public traffic is sent.',{
+          hostname:draft.name,service:draft.change.operation === 'remove' ? '' : draft.change.service,
+        })}</p>
+        <Button variant={draft.change.operation === 'remove' ? 'danger' : 'default'} disabled={busy} onClick={()=>void save()}>{t('Confirm')}</Button>
+        <Button disabled={busy} onClick={()=>setDraft(undefined)}>{t('Cancel')}</Button>
+      </div>}
+    </>}
   </details>
 }
 
@@ -124,6 +222,9 @@ export function TunnelControls({id,tunnel,canWrite,onSettings,onChanged,onDelete
           <li>{t('Private hostname routes')}: {flag(preview.impact.hostnameRoutes)}</li>
           <li>{t('Public hostname mappings')}: {preview.impact.publicHostnames === null ? t('Not visible or could not check')
             : preview.impact.publicHostnames.join(' · ') || t('None returned')}</li>
+          <li>{t('Visible DNS aliases')}: {preview.impact.dnsAliases.join(' · ') || t(preview.impact.dnsPartial ? 'Could not check' : 'None returned')}
+            {preview.impact.dnsPartial && preview.impact.dnsAliases.length > 0 && <> · {t('Partial results')}</>}</li>
+          <li>{t('Possible Access applications')}: {preview.impact.accessCandidates.join(' · ') || t('No matches in the checked data')}</li>
         </ul>
         <p>{t('Deletion is permanent. DNS records and Access apps are left in place. Check those settings and any local ingress before deleting.')}</p>
         {canWrite && !preview.confirmation && <p>{t('Deletion requires an inactive or down tunnel, no connectors, and verified absence of private routes.')}</p>}

@@ -1,6 +1,7 @@
 use futures_util::future::join;
 use reqwest::{Method, RequestBuilder};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use super::cloudflare::Cloudflare;
 use crate::core::{
@@ -40,6 +41,28 @@ pub struct WorkerDomain {
     enabled: Option<bool>,
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+pub struct WorkerRelease {
+    id: String,
+    number: Option<u64>,
+    metadata: Option<ReleaseMetadata>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+struct ReleaseMetadata {
+    created_on: Option<String>,
+    source: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct WorkerRoute {
+    id: String,
+    pattern: String,
+    script: Option<String>,
+}
+
 #[derive(Serialize)]
 pub struct WorkerDetail {
     deployments: Result<Vec<WorkerDeployment>>,
@@ -53,6 +76,7 @@ pub struct Project {
     subdomain: Option<String>,
     production_branch: Option<String>,
     latest_deployment: Option<PagesDeployment>,
+    canonical_deployment: Option<PagesDeployment>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -71,11 +95,26 @@ pub struct PagesDeployment {
     is_skipped: Option<bool>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
 pub struct PagesDomain {
     name: String,
     status: Option<String>,
 }
+
+#[derive(Deserialize)]
+#[serde(tag = "operation", rename_all = "camelCase")]
+pub enum PagesDomainChange {
+    Attach { name: String },
+    RetryValidation { expected: PagesDomain },
+    Detach { expected: PagesDomain },
+}
+
+#[derive(Deserialize)]
+struct CanonicalPagesDeployment {
+    name: String,
+    canonical_deployment: Option<PagesDeployment>,
+}
+static PAGES_WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Serialize)]
 pub struct PagesDetail {
@@ -105,6 +144,44 @@ fn paginate(request: RequestBuilder, page: u32, per_page: u32) -> Result<Request
 }
 
 impl Cloudflare<'_> {
+    pub async fn worker_versions(&self, script: &str, page: u32) -> Result<Vec<WorkerRelease>> {
+        validate_name(script)?;
+        #[derive(Deserialize)]
+        struct Versions {
+            items: Vec<WorkerRelease>,
+        }
+        let result: Versions = transport::cloudflare(paginate(
+            self.request(
+                Method::GET,
+                &[
+                    "accounts",
+                    self.account_id(),
+                    "workers",
+                    "scripts",
+                    script,
+                    "versions",
+                ],
+            )?,
+            page,
+            15,
+        )?)
+        .await?;
+        Ok(result.items)
+    }
+
+    pub async fn worker_zone_routes(&self, zone: &str, script: &str) -> Result<Vec<WorkerRoute>> {
+        validate_name(script)?;
+        self.owned_zone(zone).await?;
+        let routes: Vec<WorkerRoute> = transport::cloudflare(
+            self.request(Method::GET, &["zones", zone, "workers", "routes"])?,
+        )
+        .await?;
+        Ok(routes
+            .into_iter()
+            .filter(|route| route.script.as_deref() == Some(script))
+            .collect())
+    }
+
     pub async fn workers(&self) -> Result<Vec<Worker>> {
         transport::cloudflare(self.request(
             Method::GET,
@@ -203,6 +280,175 @@ impl Cloudflare<'_> {
         })
     }
 
+    pub async fn pages_domain_change(
+        &self,
+        project: &str,
+        change: PagesDomainChange,
+    ) -> Result<()> {
+        self.require_write()?;
+        validate_name(project)?;
+        let _guard = PAGES_WRITE
+            .try_lock()
+            .map_err(|_| AppError::new("busy", "Another Pages change is in progress."))?;
+        let base = [
+            "accounts",
+            self.account_id(),
+            "pages",
+            "projects",
+            project,
+            "domains",
+        ];
+        let unknown = || {
+            AppError::new(
+                "unknown_outcome",
+                "Cloudflare did not confirm the Pages domain change. Refresh before trying again.",
+            )
+        };
+        match change {
+            PagesDomainChange::Attach { name } => {
+                let name = name.trim().trim_end_matches('.').to_ascii_lowercase();
+                if !super::resend::valid_domain(&name) || name.parse::<std::net::IpAddr>().is_ok() {
+                    return Err(AppError::new(
+                        "validation",
+                        "Enter a valid hostname without a scheme, port or path.",
+                    ));
+                }
+                let target = [&base[..], &[name.as_str()]].concat();
+                match transport::cloudflare::<PagesDomain>(self.request(Method::GET, &target)?)
+                    .await
+                {
+                    Err(error) if error.status == Some(404) => {}
+                    Err(error) => return Err(error),
+                    Ok(_) => return Err(AppError::http(409, None)),
+                }
+                let created: PagesDomain = transport::cloudflare(
+                    self.request(Method::POST, &base)?
+                        .json(&json!({"name": name})),
+                )
+                .await?;
+                let observed: PagesDomain =
+                    transport::cloudflare(self.request(Method::GET, &target)?)
+                        .await
+                        .map_err(|_| unknown())?;
+                if created.name == name && observed.name == name {
+                    Ok(())
+                } else {
+                    Err(unknown())
+                }
+            }
+            change => {
+                let (expected, detach) = match change {
+                    PagesDomainChange::RetryValidation { expected } => (expected, false),
+                    PagesDomainChange::Detach { expected } => (expected, true),
+                    PagesDomainChange::Attach { .. } => unreachable!(),
+                };
+                if !super::resend::valid_domain(&expected.name)
+                    || expected.name.parse::<std::net::IpAddr>().is_ok()
+                {
+                    return Err(AppError::new(
+                        "validation",
+                        "Enter a valid hostname without a scheme, port or path.",
+                    ));
+                }
+                let target = [&base[..], &[expected.name.as_str()]].concat();
+                let current: PagesDomain =
+                    transport::cloudflare(self.request(Method::GET, &target)?).await?;
+                if current != expected || (!detach && current.status.as_deref() == Some("active")) {
+                    return Err(AppError::http(409, None));
+                }
+                let method = if detach {
+                    Method::DELETE
+                } else {
+                    Method::PATCH
+                };
+                let _: Value = transport::cloudflare(self.request(method, &target)?).await?;
+                let observed =
+                    transport::cloudflare::<PagesDomain>(self.request(Method::GET, &target)?).await;
+                if detach
+                    && observed
+                        .as_ref()
+                        .is_err_and(|error| error.status == Some(404))
+                    || !detach && observed.is_ok_and(|item| item.name == expected.name)
+                {
+                    Ok(())
+                } else {
+                    Err(unknown())
+                }
+            }
+        }
+    }
+
+    pub async fn pages_rollback(
+        &self,
+        project: &str,
+        deployment: &str,
+        expected_current: &str,
+    ) -> Result<PagesDeployment> {
+        self.require_write()?;
+        validate_name(project)?;
+        for id in [deployment, expected_current] {
+            uuid::Uuid::parse_str(id)
+                .map_err(|_| AppError::new("validation", "Invalid Pages deployment identifier."))?;
+        }
+        let _guard = PAGES_WRITE
+            .try_lock()
+            .map_err(|_| AppError::new("busy", "Another Pages change is in progress."))?;
+        let project_path = ["accounts", self.account_id(), "pages", "projects", project];
+        let target_path = [&project_path[..], &["deployments", deployment]].concat();
+        let (project_info, target) = join(
+            transport::cloudflare::<CanonicalPagesDeployment>(
+                self.request(Method::GET, &project_path)?,
+            ),
+            transport::cloudflare::<PagesDeployment>(self.request(Method::GET, &target_path)?),
+        )
+        .await;
+        let project_info = project_info?;
+        let target = target?;
+        if !rollback_candidate(&target)
+            || target.id != deployment
+            || project_info.name != project
+            || expected_current == deployment
+            || project_info
+                .canonical_deployment
+                .as_ref()
+                .map(|item| item.id.as_str())
+                != Some(expected_current)
+        {
+            return Err(AppError::new(
+                "conflict",
+                "The current production version changed or the selected deployment cannot be rolled back to.",
+            ));
+        }
+        let result = transport::cloudflare::<PagesDeployment>(
+            self.request(Method::POST, &[&target_path[..], &["rollback"]].concat())?,
+        )
+        .await;
+        if let Err(error) = result
+            && error
+                .status
+                .is_some_and(|status| (400..500).contains(&status))
+        {
+            return Err(error);
+        }
+        let current = transport::cloudflare::<CanonicalPagesDeployment>(
+            self.request(Method::GET, &project_path)?,
+        )
+        .await;
+        if current.is_ok_and(|item| {
+            item.name == project
+                && item
+                    .canonical_deployment
+                    .is_some_and(|item| item.id == deployment)
+        }) {
+            Ok(target)
+        } else {
+            Err(AppError::new(
+                "unknown_outcome",
+                "Cloudflare did not confirm the rollback. Refresh the production deployment before trying again.",
+            ))
+        }
+    }
+
     pub async fn pages_retry(&self, project: &str, deployment: &str) -> Result<PagesDeployment> {
         self.require_write()?;
         validate_name(project)?;
@@ -228,6 +474,15 @@ impl Cloudflare<'_> {
         // Pages 接受重试并返回部署对象；构建完成由后续读取确认。
         transport::cloudflare(self.request(Method::POST, &[&base[..], &["retry"]].concat())?).await
     }
+}
+
+fn rollback_candidate(deployment: &PagesDeployment) -> bool {
+    deployment.is_skipped != Some(true)
+        && deployment.environment.as_deref() == Some("production")
+        && deployment
+            .latest_stage
+            .as_ref()
+            .is_some_and(|stage| stage.name == "deploy" && stage.status == "success")
 }
 
 fn retryable(deployment: &PagesDeployment) -> bool {

@@ -5,7 +5,7 @@ import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { SwipeRow } from '../../components/SwipeRow'
 import { fuzzy } from '../../demo/scenario'
-import { canProxy, isEditable, recordTypes, type DnsChange, type DnsInput, type DnsRow } from '../../model/dns'
+import { canProxy, isEditable, isStructured, recordTypes, type DnsChange, type DnsData, type DnsInput, type DnsRow } from '../../model/dns'
 import { errorText } from '../../model/live'
 import type { RecordType, Zone } from '../../model/types'
 
@@ -50,13 +50,13 @@ export function DnsPanel({ zone, rows, demo, writes, change, endSearch, onSettin
       {editable && <Button variant="default" disabled={busy} onClick={() => edit('new')}><Plus size={15}/>{t('Add record')}</Button>}
     </div>
     {endSearch && <div className="notice"><span>{t('Showing a record from search.')}</span><Button onClick={endSearch}>{t('Show all records')}</Button></div>}
-    <div className="actions dns-filters">
+    {demo && <div className="actions dns-filters">
       <label className="inline-label">{t('Filter loaded records')}<input type="search" value={filter} onChange={event => setFilter(event.target.value)}/></label>
       <label className="inline-label">{t('Type')}<select value={typeFilter} onChange={event => setTypeFilter(event.target.value)}>
         <option value="">{t('All types')}</option>
         {[...new Set([...recordTypes, ...rows.map(row => row.type)])].map(type => <option key={type}>{type}</option>)}
       </select></label>
-    </div>
+    </div>}
     {!editable && <div className="actions domain-write-help"><p className="muted">{t('To edit records, use a token with DNS Write and allow changes in Settings.')}</p>
       {onSettings && <Button variant="ghost" onClick={onSettings}>{t('Profile settings')}</Button>}</div>}
     {visible.length === 0 && <p className="muted">{t('No matching DNS records.')}</p>}
@@ -65,12 +65,14 @@ export function DnsPanel({ zone, rows, demo, writes, change, endSearch, onSettin
       const toggle = () => void perform({ operation: 'proxy', id: row.id, revision: row.modifiedOn ?? '', enabled: !proxied })
       return <SwipeRow key={row.id} className="record dns-row" onRight={row.proxiable && actionsFor(row) && !busy ? toggle : undefined}>
         <span className="tag">{row.type}</span>
-        <span className="record-name"><strong>{row.name}</strong><small>{row.content ?? t('Structured record')} · TTL {row.ttl === 1 ? t('Auto') : row.ttl}</small></span>
+        <span className="record-name"><strong>{row.name}</strong><small>{row.content || t('Structured record')} · TTL {row.ttl === 1 ? t('Auto') : row.ttl}</small>
+          {(row.comment || !!row.tags?.length) && <small>{[row.comment,...(row.tags ?? [])].filter(Boolean).join(' · ')}</small>}
+        </span>
         <div className="actions">
           {row.proxiable && actionsFor(row)
             ? <Button variant={proxied ? 'default' : 'outline'} aria-pressed={Boolean(proxied)} disabled={busy} onClick={toggle}><Cloud size={15}/>{t(proxied ? 'Proxied' : 'DNS only')}</Button>
             : <span className="tag">{t(proxied ? 'Proxied' : 'DNS only')}</span>}
-          {actionsFor(row) && isEditable(row.type) && row.content != null && <Button disabled={busy} onClick={() => edit({row})}>{t('Edit')}</Button>}
+          {actionsFor(row) && isEditable(row.type) && (isStructured(row.type) ? row.data != null : row.content != null) && <Button disabled={busy} onClick={() => edit({row})}>{t('Edit')}</Button>}
           {actionsFor(row) && <Button variant="danger" disabled={busy} onClick={() => edit({row, delete: true})}>{t('Delete')}</Button>}
         </div>
       </SwipeRow>
@@ -101,10 +103,25 @@ function DnsForm({ row, busy, submit }: { row?: DnsRow; busy: boolean; submit: (
   const [type, setType] = useState<RecordType>(row && isEditable(row.type) ? row.type : 'A')
   const [proxied, setProxied] = useState(Boolean(row?.proxied))
   const isProxied = canProxy(type) && proxied
+  const read = (key:string, fallback:string|number='') => {
+    const value = row?.data?.[key]
+    return typeof value === 'number' || typeof value === 'string' ? value : fallback
+  }
   return <form className="settings-form dns-form" onSubmit={event => {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
+    const value = (key:string) => String(fields.get(key) ?? '')
+    const number = (key:string) => Number(value(key))
+    let data: DnsData|undefined
+    if (type === 'CAA') data={flags:number('flags'),tag:value('tag').trim(),value:value('value')}
+    if (type === 'SRV') data={priority:number('data-priority'),weight:number('weight'),port:number('port'),target:value('target').trim()}
+    if (type === 'HTTPS' || type === 'SVCB') data={priority:number('data-priority'),target:value('target').trim(),value:value('value')}
+    const comment = value('comment')
+    const tags = [...new Set(value('tags').split(/\r?\n/).map(tag=>tag.trim()).filter(Boolean))]
     submit({
+      data,
+      comment: comment !== (row?.comment ?? '') ? comment : undefined,
+      tags: JSON.stringify(tags) !== JSON.stringify(row?.tags ?? []) ? tags : undefined,
       type, name: String(fields.get('name') ?? ''), content: String(fields.get('content') ?? ''),
       ttl: isProxied ? 1 : Number(fields.get('ttl')),
       priority: type === 'MX' ? Number(fields.get('priority')) : undefined,
@@ -114,7 +131,22 @@ function DnsForm({ row, busy, submit }: { row?: DnsRow; busy: boolean; submit: (
     <label>{t('Type')}<select value={type} disabled={!!row || busy} onChange={event => setType(event.target.value as RecordType)}>{recordTypes.map(item => <option key={item}>{item}</option>)}</select></label>
     <label>{t('Record name')}<input name="name" maxLength={254} defaultValue={row?.name ?? '@'} required disabled={busy}/></label>
     <p className="muted">{t('Enter a full domain name inside this zone, or @ for the apex.')}</p>
-    <label>{t('Record content')}<input name="content" maxLength={4096} defaultValue={row?.content ?? ''} required disabled={busy}/></label>
+    {!isStructured(type) && <label>{t('Record content')}<input name="content" maxLength={4096} defaultValue={row?.content ?? ''} required disabled={busy}/></label>}
+    {type === 'CAA' && <div className="stack">
+      <label>{t('CAA flags')}<input name="flags" type="number" min={0} max={255} defaultValue={read('flags',0)} required disabled={busy}/></label>
+      <label>{t('CAA property')}<input name="tag" maxLength={15} defaultValue={read('tag','issue')} required disabled={busy}/></label>
+      <label>{t('CAA value')}<input name="value" maxLength={4096} defaultValue={read('value')} disabled={busy}/></label>
+    </div>}
+    {(type === 'SRV' || type === 'HTTPS' || type === 'SVCB') && <div className="stack">
+      <label>{t('Priority')}<input name="data-priority" type="number" min={0} max={65535} defaultValue={read('priority',1)} required disabled={busy}/></label>
+      <label>{t('Target hostname')}<input name="target" maxLength={253} defaultValue={read('target',type === 'SRV' ? '' : '.')} required disabled={busy}/></label>
+      {type === 'SRV' ? <>
+        <label>{t('Weight')}<input name="weight" type="number" min={0} max={65535} defaultValue={read('weight',0)} required disabled={busy}/></label>
+        <label>{t('Port')}<input name="port" type="number" min={0} max={65535} defaultValue={read('port',0)} required disabled={busy}/></label>
+      </> : <label>{t('Service parameters')}<input name="value" maxLength={4096} defaultValue={read('value')} placeholder={'alpn="h3,h2"'} disabled={busy}/></label>}
+    </div>}
+    <label>{t('DNS comment (optional)')}<input name="comment" maxLength={500} defaultValue={row?.comment ?? ''} disabled={busy}/></label>
+    <label>{t('DNS tags (name:value, one per line)')}<textarea name="tags" rows={3} maxLength={1010} defaultValue={row?.tags?.join('\n') ?? ''} disabled={busy}/></label>
     <label>{t('TTL in seconds (1 for Auto)')}<input name="ttl" type="number" min={1} max={86400} defaultValue={row?.ttl ?? 1} disabled={busy || isProxied} required/></label>
     {type === 'MX' && <label>{t('MX priority')}<input name="priority" type="number" min={0} max={65535} defaultValue={row?.priority ?? 10} required disabled={busy}/></label>}
     {canProxy(type) && row?.proxiable !== false && <label className="inline-label"><input type="checkbox" checked={proxied} disabled={busy} onChange={event => setProxied(event.target.checked)}/>{t('Proxied')}</label>}

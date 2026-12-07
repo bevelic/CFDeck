@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -16,9 +16,7 @@ import { DemoR2 } from './features/tools/DemoR2'
 import { ShareInbox, useAndroidShare } from './features/tools/ShareInbox'
 import { Resend } from './features/tools/Resend'
 import { TailnetPanel } from './features/network/TailnetPanel'
-import { ZeroTrust } from './features/network/ZeroTrust'
 import { Pangolin } from './features/network/Pangolin'
-import { Deployments } from './features/edge/Deployments'
 import { Gateways } from './features/edge/Gateways'
 import { WorkersAi } from './features/edge/WorkersAi'
 import type { DemoMail } from './model/emailRouting'
@@ -36,6 +34,9 @@ import { desktopNative, macMenuBar, readClipboardImage, readMenuBarFile, setNati
 import { errorText } from './model/live'
 import type { Mode, Page } from './model/types'
 import { sampleGatewayAnalytics } from './model/gateway'
+
+const Deployments = lazy(() => import('./features/edge/Deployments').then(module => ({default:module.Deployments})))
+const ZeroTrust = lazy(() => import('./features/network/ZeroTrust').then(module => ({default:module.ZeroTrust})))
 
 const shortcutPreference = 'cfdeck.desktop.globalShortcut'
 
@@ -319,7 +320,7 @@ function App() {
           {domainView === 'redirects' && <RedirectPanel demo={redirectDemo} onDemoChange={setRedirectDemo}/>}
         </div> : page === 'network' ? <div className="stack">
           <TailnetPanel demoApproved={demo.approved} onDemoChange={approved => setDemo(state => ({...state,approved}))}/>
-          <ZeroTrust/>
+          <Suspense fallback={<p aria-busy="true">{t('Loading Cloudflare tunnels…')}</p>}><ZeroTrust/></Suspense>
           <Pangolin/>
         </div> : page === 'tools' ? <div className="stack">
           <DemoR2 demo={demo} update={next => setDemo(state => ({...state,...next}))}
@@ -327,7 +328,7 @@ function App() {
           <EmailRouting aliasTarget={aliasTarget} demo={demoMail} onDemoChange={setDemoMail}/>
           <Resend demo={demoSent} onDemoSend={sent => setDemoSent(items => [sent, ...items])}/>
         </div> : <div className="stack">
-          <Deployments demo={demoDeployments} onDemoRetry={deployment=>setDemoDeployments(items=>[deployment,...items])}/>
+          <Suspense fallback={<p aria-busy="true">{t('Loading deployment tools…')}</p>}><Deployments demo={demoDeployments} onDemoRetry={deployment=>setDemoDeployments(items=>[deployment,...items])}/></Suspense>
           <Gateways/>
           <WorkersAi/>
         </div>}

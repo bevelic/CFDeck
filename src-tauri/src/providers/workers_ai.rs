@@ -5,12 +5,18 @@ use zeroize::Zeroizing;
 
 use crate::core::{
     error::{AppError, Result},
-    transport,
+    transport::{self, Page},
 };
 
 use super::{cloudflare::Cloudflare, graphql::utc_window};
 
 pub const AUDIO_LIMIT: usize = 2 * 1024 * 1024;
+
+#[derive(Serialize, Deserialize)]
+pub struct CatalogModel {
+    name: String,
+    description: Option<String>,
+}
 
 // totalNeurons 是推理分析中的实际计量字段。不能用 Token 或请求次数替代。
 const NEURONS_QUERY: &str = "query ($account: string!, $from: Time!, $to: Time!) { viewer { accounts(filter: { accountTag: $account }) { usage: aiInferenceAdaptiveGroups(limit: 1, filter: { datetime_geq: $from, datetime_leq: $to }) { sum { totalNeurons } } } } }";
@@ -116,6 +122,28 @@ impl TryFrom<Embedding> for EmbeddingResult {
 }
 
 impl Cloudflare<'_> {
+    pub async fn model_catalog(&self, search: &str, page: u32) -> Result<Page<CatalogModel>> {
+        let search = search.trim();
+        if search.len() > 100
+            || search.chars().any(char::is_control)
+            || !(1..=50_000).contains(&page)
+        {
+            return Err(AppError::new(
+                "validation",
+                "Enter a model search of up to 100 UTF-8 bytes.",
+            ));
+        }
+        transport::cloudflare_page(
+            self.request(
+                Method::GET,
+                &["accounts", self.account_id(), "ai", "models", "search"],
+            )?
+            .query(&[("page", page), ("per_page", 15)])
+            .query(&[("search", search)]),
+        )
+        .await
+    }
+
     pub async fn neurons_today(&self) -> Result<DailyNeurons> {
         let (from, to) = utc_window()?;
         let count = parse_neurons(

@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import type { ListPage } from './dns'
 
 export const freeDailyNeurons = 10000
 export const audioLimit = 2 * 1024 * 1024
@@ -8,6 +9,7 @@ export type Transcript = { text: string }
 
 export const workerAiApi = {
   neurons: (id: string) => invoke<{ day: string; count: number | null }>('cf_ai_neurons', { id }),
+  catalog: (id:string,search:string,page:number) => invoke<ListPage<{name:string;description:string|null}>>('cf_ai_catalog',{id,search,page}),
   embed: (id: string, text: string) => invoke<Embedding>('cf_ai_embed', { id, text }),
   transcribe: async (id: string, audio: File) => invoke<Transcript>('cf_ai_transcribe', await audio.arrayBuffer(), {
     headers: { 'x-cfdeck-profile': id },

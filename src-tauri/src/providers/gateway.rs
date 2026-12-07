@@ -1,14 +1,17 @@
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::core::{
     error::{AppError, Result},
     transport::{self, Page},
 };
 
-use super::{cloudflare::Cloudflare, graphql::utc_window};
+use super::{
+    cloudflare::Cloudflare,
+    graphql::{utc_window, wire_time},
+};
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all(serialize = "camelCase"))]
@@ -108,8 +111,27 @@ struct ElementProperties {
 
 const PAGE_SIZE: u32 = 25;
 const LOG_PAGE_SIZE: u32 = 20;
-// 只读当日总量，不读取提示词、响应或用户维度。cachedRequests 是网关响应缓存。
-const TODAY_QUERY: &str = "query ($account: string!, $gateway: string!, $from: Time!, $to: Time!) { viewer { accounts(filter: { accountTag: $account }) { requests: aiGatewayRequestsAdaptiveGroups(limit: 1, filter: { gateway: $gateway, datetime_geq: $from, datetime_leq: $to }) { count sum { cachedRequests totalTokens } } } } }";
+// 只读区间总量，不读取提示词、响应或用户维度。cachedRequests 是网关响应缓存。
+const ANALYTICS_QUERY: &str = "query ($account: string!, $gateway: string!, $from: Time!, $to: Time!) { viewer { accounts(filter: { accountTag: $account }) { requests: aiGatewayRequestsAdaptiveGroups(limit: 1, filter: { gateway: $gateway, datetime_geq: $from, datetime_leq: $to }) { count sum { cachedRequests totalTokens } } } } }";
+
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AnalyticsRange {
+    #[default]
+    Today,
+    Last7Days,
+    Last30Days,
+}
+
+impl AnalyticsRange {
+    fn start(self, now: OffsetDateTime) -> OffsetDateTime {
+        match self {
+            Self::Today => now.date().midnight().assume_utc(),
+            Self::Last7Days => now - Duration::days(7),
+            Self::Last30Days => now - Duration::days(30),
+        }
+    }
+}
 
 #[derive(Deserialize)]
 struct AnalyticsAccount {
@@ -188,12 +210,17 @@ impl Cloudflare<'_> {
             .await
     }
 
-    pub async fn gateway_analytics(&self, gateway: &str) -> Result<Option<Analytics>> {
+    pub async fn gateway_analytics(
+        &self,
+        gateway: &str,
+        range: AnalyticsRange,
+    ) -> Result<Option<Analytics>> {
         gateway_name(gateway)?;
-        let (from, to) = utc_window()?;
+        let now = OffsetDateTime::now_utc();
+        let (from, to) = (wire_time(range.start(now))?, wire_time(now)?);
         parse_analytics(
             self.account_graph(
-                TODAY_QUERY,
+                ANALYTICS_QUERY,
                 json!({ "account": self.account_id(), "gateway": gateway, "from": from, "to": to }),
             )
             .await?,

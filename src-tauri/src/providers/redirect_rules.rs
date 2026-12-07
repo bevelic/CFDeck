@@ -137,6 +137,10 @@ pub async fn rules(client: &Cloudflare<'_>) -> Result<Vec<RuleSummary>> {
 
 pub enum RuleChange {
     Attach,
+    Detach {
+        id: String,
+        revision: String,
+    },
     Access {
         id: String,
         revision: String,
@@ -191,6 +195,41 @@ pub async fn change(
                     }))
             };
             (req, true, None)
+        }
+        RuleChange::Detach { id, revision } => {
+            validate_id(&id)?;
+            let set = set.ok_or_else(|| AppError::http(409, None))?;
+            let current = set
+                .rules
+                .iter()
+                .find(|rule| rule.id == id)
+                .ok_or_else(|| AppError::http(409, None))?;
+            if !current.managed(list, &reference) || current.version.as_deref() != Some(&revision) {
+                return Err(AppError::http(409, None));
+            }
+            let _: Value = transport::cloudflare(client.request(
+                Method::DELETE,
+                &[
+                    "accounts",
+                    client.account_id(),
+                    "rulesets",
+                    &set.id,
+                    "rules",
+                    &id,
+                ],
+            )?)
+            .await?;
+            if entrypoint(client).await.is_ok_and(|observed| {
+                observed.is_some_and(|state| {
+                    state.id == set.id && !state.rules.iter().any(|rule| rule.id == id)
+                })
+            }) {
+                return Ok(());
+            }
+            return Err(AppError::new(
+                "unknown_outcome",
+                "Cloudflare did not confirm the rule change. Refresh before trying again.",
+            ));
         }
         RuleChange::Access {
             id,

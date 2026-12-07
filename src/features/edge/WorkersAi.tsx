@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useCallback, useState, type FormEvent } from 'react'
 import { Button } from '../../components/ui/button'
 import { useLanguage } from '../../components/Language'
 import { errorText, type Profile } from '../../model/live'
 import { audioLimit, freeDailyNeurons, localNeuronStore, recordNeurons, utcDay, workerAiApi, type Embedding, type Transcript } from '../../model/workersAi'
 import { useDailyNeurons } from '../../model/useDailyNeurons'
+import { useProviderQuery } from '../../model/useProviderQuery'
+import { Pagination } from '../../components/Pagination'
 
 type Run = { kind: 'embed'; text: string } | { kind: 'whisper'; audio?: File }
 type Result = { kind: 'embed'; data: Embedding } | { kind: 'whisper'; data: Transcript }
@@ -98,7 +100,40 @@ export function WorkersAi({ profile, onSettings }: { profile?: Profile; onSettin
       <Button onClick={() => void copyResult()}>{t(result.kind === 'embed' ? 'Copy vector' : 'Copy transcription')}</Button>
     </div>}
     {notice && <p className="notice" role="status">{t(notice)}</p>}
+    {profile && credential && <ModelCatalog profileId={profile.id}/>}
   </section>
+}
+
+function ModelCatalog({profileId}: {profileId:string}) {
+  const {t}=useLanguage()
+  const [open,setOpen]=useState(false)
+  const [search,setSearch]=useState('')
+  const [page,setPage]=useState(1)
+  const load=useCallback(()=>workerAiApi.catalog(profileId,search,page),[profileId,search,page])
+  const query=useProviderQuery(open?load:undefined)
+  const data=query.data
+  return <div className="stack">
+    <div className="panel-head"><h3>{t('Workers AI model catalog')}</h3>
+      <Button aria-expanded={open} onClick={()=>setOpen(value=>!value)}>{t(open?'Close':'Browse models')}</Button></div>
+    {open && <>
+      <form className="actions" onSubmit={event=>{
+        event.preventDefault()
+        const value=String(new FormData(event.currentTarget).get('model')??'').trim()
+        setPage(1);setSearch(value)
+        if (value===search && page===1) query.refresh()
+      }}>
+        <label className="inline-label">{t('Search models')}<input name="model" defaultValue={search} maxLength={100}/></label>
+        <Button type="submit">{t('Search')}</Button>
+      </form>
+      <p className="muted">{t('Browse the catalog without running a model. This app can run the two models in the debugger above.')}</p>
+      {typeof data==='string' ? <p role="alert">{t(data)}</p> : data ? <>
+        {data.items.map(model=><div className="record" key={model.name}><span className="record-name"><strong>{model.name}</strong>
+          {model.description&&<small>{model.description}</small>}</span></div>)}
+        {!data.items.length && <p>{t('No matching models returned.')}</p>}
+        <Pagination page={page} total={data.totalPages} count={data.items.length} pageSize={15} onPage={setPage}/>
+      </> : <p aria-busy="true">{t('Loading model catalog…')}</p>}
+    </>}
+  </div>
 }
 
 function Allowance({ profile, demo }: { profile?: Profile; demo: boolean }) {

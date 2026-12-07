@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Mail, RotateCcw } from 'lucide-react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
+import { useProviderQuery } from '../../model/useProviderQuery'
 import { errorText, type Profile } from '../../model/live'
 import { demoResend, resendApi, type MailInput, type ResendOverview, type SentSummary } from '../../model/resend'
 
@@ -22,9 +23,12 @@ export function Resend(workspace: Workspace) {
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [selected,setSelected] = useState('')
   const [accepted, setAccepted] = useState('')
   const [pending, setPending] = useState<{input: MailInput; created: number; tried: boolean; uncertain: boolean}>()
   const id = profile?.id
+  const statusLoad = useCallback(()=>resendApi.status(id!,selected),[id,selected])
+  const statusQuery = useProviderQuery(id && observe && selected ? statusLoad : undefined)
   const logCursor = logCursors[logCursors.length-1]
   const mailCursor = mailCursors[mailCursors.length-1]
   const key = JSON.stringify([id, logCursor, mailCursor, revision])
@@ -40,7 +44,7 @@ export function Resend(workspace: Workspace) {
   }, [id,key,logCursor,mailCursor,observe])
 
   function refresh() {
-    setLogCursors([]); setMailCursors([]); setRevision(value => value+1)
+    setSelected('');setLogCursors([]); setMailCursors([]); setRevision(value => value+1)
   }
 
   async function send() {
@@ -119,11 +123,21 @@ export function Resend(workspace: Workspace) {
         }) : <p role="alert">{t(data.usage.Err.message)}</p>}
         <h3>{t('Sent messages')}</h3>
         {'Ok' in data.sent ? <>
-          {data.sent.Ok.items.map(item => <div className="record" key={item.id}><Mail size={15}/><span className="record-name">
+          {data.sent.Ok.items.map(item => <div key={item.id}><div className="record"><Mail size={15}/><span className="record-name">
             <strong>{item.id}</strong><small>{date(item.createdAt)} · {t('{count} recipient(s)',{count:item.recipientCount})}</small>
-          </span><span className="tag">{t(item.lastEvent ?? 'Unknown')}</span></div>)}
+          </span><span className="tag">{t(item.lastEvent ?? 'Unknown')}</span>
+            {id && <Button aria-expanded={selected===item.id} onClick={()=>setSelected(current=>current === item.id ? '' : item.id)}>{t('Check message status')}</Button>}
+          </div>
+          {selected === item.id && <div className="notice">
+            {!statusQuery.data ? <p aria-busy="true">{t('Checking Resend…')}</p> : typeof statusQuery.data === 'string'
+              ? <p role="alert">{t(statusQuery.data)}</p>
+              : <p>{t('Status')}: {t(statusQuery.data.lastEvent ?? 'Unknown')} · {date(statusQuery.data.createdAt)}
+                {statusQuery.data.scheduledAt && <> · {t('Scheduled for {date}',{date:date(statusQuery.data.scheduledAt)})}</>}</p>}
+            <Button onClick={statusQuery.refresh}>{t('Refresh')}</Button>
+          </div>}
+          </div>)}
           {!data.sent.Ok.items.length && <p>{t('No sent messages returned.')}</p>}
-          <CursorButtons cursors={mailCursors} cursor={data.sent.Ok.cursor} change={setMailCursors}/>
+          <CursorButtons cursors={mailCursors} cursor={data.sent.Ok.cursor} change={next=>{setSelected('');setMailCursors(next)}}/>
         </> : <p role="alert">{t(data.sent.Err.message)}</p>}
         <h3>{t('API request logs')}</h3>
         {'Ok' in data.logs ? <>

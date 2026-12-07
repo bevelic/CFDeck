@@ -35,6 +35,10 @@ pub enum Change {
         zone: String,
         domain: String,
     },
+    Detach {
+        domain: String,
+        previous: bool,
+    },
     Access {
         domain: String,
         previous: bool,
@@ -145,6 +149,9 @@ pub async fn change(profile: &Profile, bucket: &str, change: Change) -> Result<(
                 .json(&json!({"domain": domain, "enabled": true, "zoneId": zone, "minTLS": "1.2"}));
             (domain, true, write)
         }
+        Change::Detach { domain, previous } => {
+            return detach(&client, bucket, &domain, previous).await;
+        }
         Change::Access {
             domain,
             previous,
@@ -174,6 +181,43 @@ pub async fn change(profile: &Profile, bucket: &str, change: Change) -> Result<(
         transport::cloudflare::<Domain>(request(&client, Method::GET, bucket, Some(&domain))?)
             .await;
     if observed.is_ok_and(|item| item.domain == domain && item.enabled == enabled) {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            "unknown_outcome",
+            "Cloudflare did not confirm the domain change. Refresh before trying again.",
+        ))
+    }
+}
+
+async fn detach(
+    client: &Cloudflare<'_>,
+    bucket: &str,
+    raw_domain: &str,
+    previous: bool,
+) -> Result<()> {
+    let domain = domain_name(raw_domain)?;
+    let current: Domain =
+        transport::cloudflare(request(client, Method::GET, bucket, Some(&domain))?).await?;
+    if current.domain != domain || current.enabled != previous {
+        return Err(AppError::http(409, None));
+    }
+    let result =
+        transport::cloudflare::<Value>(request(client, Method::DELETE, bucket, Some(&domain))?)
+            .await;
+    if let Err(error) = result
+        && error
+            .status
+            .is_some_and(|status| (400..500).contains(&status) && status != 404)
+    {
+        return Err(error);
+    }
+    // 回读桶的完整域名列表。只有目标域名不再出现，才确认解绑。
+    if fetch(client, bucket).await.is_ok_and(|items| {
+        !items
+            .iter()
+            .any(|item| item.domain.eq_ignore_ascii_case(&domain))
+    }) {
         Ok(())
     } else {
         Err(AppError::new(

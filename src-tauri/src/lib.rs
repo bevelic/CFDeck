@@ -14,13 +14,15 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     let builder = builder
         .plugin(native_desktop::shortcut_plugin())
         .plugin(tauri_plugin_clipboard_manager::init());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(native_share::plugin());
+    let builder = builder
+        .plugin(native_share::plugin())
+        .plugin(tauri_plugin_fs::init());
     builder
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -63,14 +65,17 @@ pub fn run() {
             commands::cf_dns_change,
             commands::cf_ssl,
             commands::cf_registrations,
+            commands::cf_registration,
             commands::cf_redirect_lists,
             commands::cf_redirect_items,
             commands::cf_redirect_rules,
             commands::cf_redirect_change,
             commands::cf_redirect_status,
             commands::cf_email_routing,
+            commands::cf_email_add_address,
             commands::cf_email_change,
             commands::resend_observe,
+            commands::resend_message_status,
             commands::resend_send,
             commands::tailnet_devices,
             commands::tailnet_routes,
@@ -83,11 +88,18 @@ pub fn run() {
             commands::cf_tunnel_create,
             commands::cf_tunnel_rename,
             commands::cf_tunnel_private_routes,
+            commands::cf_tunnel_route_change,
+            commands::cf_tunnel_editable_ingress,
+            commands::cf_tunnel_change_ingress,
             commands::cf_access_apps,
             commands::cf_access_policies,
+            commands::cf_access_app_detail,
+            commands::cf_access_policy_detail,
             commands::pangolin_sites,
             commands::pangolin_resources,
+            commands::pangolin_private_resources,
             commands::cf_ai_neurons,
+            commands::cf_ai_catalog,
             commands::cf_ai_embed,
             commands::cf_ai_transcribe,
             commands::cf_gateways,
@@ -96,9 +108,13 @@ pub fn run() {
             commands::cf_gateway_routes,
             commands::cf_workers,
             commands::cf_worker_detail,
+            commands::cf_worker_versions,
+            commands::cf_worker_zone_routes,
             commands::cf_pages_projects,
             commands::cf_pages_detail,
             commands::cf_pages_retry,
+            commands::cf_pages_domain_change,
+            commands::cf_pages_rollback,
             native::native_locale,
             native::native_global_shortcut,
             native::native_clipboard_png,
@@ -120,6 +136,8 @@ pub fn run() {
             commands::r2_domains,
             commands::r2_domain_change,
             commands::r2_objects,
+            commands::r2_object_info,
+            commands::r2_download,
             commands::r2_put,
             commands::r2_delete,
             commands::r2_begin,

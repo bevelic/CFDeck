@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 
 export type MailInput = {from: string; to: string; subject: string; text: string; requestId: string}
 export type SentSummary = {id: string; createdAt: string; lastEvent: string | null; recipientCount: number}
+export type MessageStatus = {id:string;createdAt:string;lastEvent:string|null;scheduledAt:string|null}
 type UsagePeriod = {used: number; limit: number | null; sent: number; received: number; resetsAt: string | null}
 type Log = {id: string; endpoint: string; method: string; responseStatus: number; createdAt: string}
 type Result<T> = {Ok: T} | {Err: {message: string}}
@@ -15,6 +16,7 @@ export type ResendOverview = {
 export const resendApi = {
   overview: (id: string, logCursor?: string, mailCursor?: string) =>
     invoke<ResendOverview>('resend_observe',{id,logCursor,mailCursor}),
+  status: (id:string,message:string) => invoke<MessageStatus>('resend_message_status',{id,message}),
   send: (id: string, input: MailInput) => invoke<{id: string}>('resend_send',{id,input}),
 }
 

@@ -36,8 +36,8 @@ export function R2Domains({bucket, matching, canWrite, busy, demo, fetchZones, c
     setWorking(true); setMessage(undefined)
     try {
       await changeDomain(draft)
-      if (draft.operation === 'access' && !draft.enabled && selected === draft.domain) select('')
-      setMessage({text:demo ? 'Sample domain updated.' : 'Custom domain settings updated. Ownership and TLS can take time to activate.'})
+      if ((draft.operation === 'detach' || (draft.operation === 'access' && !draft.enabled)) && selected === draft.domain) select('')
+      setMessage({text:draft.operation === 'detach' ? 'Custom domain detached.' : demo ? 'Sample domain updated.' : 'Custom domain settings updated. Ownership and TLS can take time to activate.'})
     } catch (problem) {
       setMessage({text:errorText(problem), error:true})
     } finally {setWorking(false); setDraft(undefined); refresh()}
@@ -69,6 +69,7 @@ export function R2Domains({bucket, matching, canWrite, busy, demo, fetchZones, c
           {canWrite && <Button disabled={frozen || !!draft} onClick={() => {setMessage(undefined); setDraft({operation:'access', domain:domain.domain, previous:domain.enabled, enabled:!domain.enabled})}}>
             {t(domain.enabled ? 'Disable public access' : 'Enable public access')}
           </Button>}
+          {canWrite && <Button variant="danger" disabled={frozen || !!draft} onClick={() => {setMessage(undefined); setDraft({operation:'detach',domain:domain.domain,previous:domain.enabled})}}>{t('Detach custom domain')}</Button>}
         </div>)}
       </>}
     {matching && open && canWrite && Array.isArray(result) && <>
@@ -90,7 +91,7 @@ export function R2Domains({bucket, matching, canWrite, busy, demo, fetchZones, c
       </div>}
     </>}
     {draft && <div className="notice">
-      <p>{t(draft.operation === 'access' && !draft.enabled ? 'Disable public access to {bucket} at {domain}?' : 'Make existing and future objects in {bucket} publicly accessible at {domain}?', {bucket,domain:draft.domain})}</p>
+      <p>{t(draft.operation === 'detach' ? 'Detach {domain} from {bucket}? Links at this hostname may stop working. Objects remain in the bucket.' : draft.operation === 'access' && !draft.enabled ? 'Disable public access to {bucket} at {domain}?' : 'Make existing and future objects in {bucket} publicly accessible at {domain}?', {bucket,domain:draft.domain})}</p>
       <Button variant="danger" disabled={frozen} onClick={() => void confirm()}>{t('Confirm')}</Button>
       <Button disabled={working} onClick={() => setDraft(undefined)}>{t('Cancel')}</Button>
     </div>}

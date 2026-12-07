@@ -13,7 +13,7 @@ const PREVIEW_TTL: Duration = Duration::from_secs(120);
 const PREVIEW_LIMIT: usize = 64;
 static PREVIEWS: LazyLock<Mutex<HashMap<Uuid, Pending>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
-static MUTATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(super) static MUTATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +25,9 @@ struct Impact {
     cidr_routes: Option<bool>,
     hostname_routes: Option<bool>,
     public_hostnames: Option<Vec<String>>,
+    dns_aliases: Vec<String>,
+    dns_partial: bool,
+    access_candidates: Vec<String>,
 }
 
 impl Impact {
@@ -90,6 +93,17 @@ fn unknown_delete() -> AppError {
     )
 }
 
+fn hostname_matches(pattern: &str, host: &str) -> bool {
+    let pattern = pattern.trim_end_matches('.').to_ascii_lowercase();
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    !host.is_empty()
+        && (host == pattern
+            || pattern.strip_prefix("*.").is_some_and(|suffix| {
+                host.strip_suffix(suffix)
+                    .is_some_and(|prefix| prefix.len() > 1 && prefix.ends_with('.'))
+            }))
+}
+
 fn require_exact_name(raw: &str) -> Result<&str> {
     let name = raw.trim();
     if name.is_empty() || name.len() > 128 || name.chars().any(char::is_control) {
@@ -102,7 +116,7 @@ fn require_exact_name(raw: &str) -> Result<&str> {
 }
 
 impl Cloudflare<'_> {
-    fn tunnel_request(
+    pub(super) fn tunnel_request(
         &self,
         method: Method,
         tunnel: &str,
@@ -125,7 +139,7 @@ impl Cloudflare<'_> {
         )
     }
 
-    async fn verified_tunnel(&self, tunnel: &str) -> Result<Tunnel> {
+    pub(super) async fn verified_tunnel(&self, tunnel: &str) -> Result<Tunnel> {
         let result: Tunnel =
             transport::cloudflare(self.tunnel_request(Method::GET, tunnel, &[])?).await?;
         if result.id != tunnel
@@ -161,7 +175,7 @@ impl Cloudflare<'_> {
 
     async fn impact(&self, tunnel: &str) -> Result<Impact> {
         let target = self.verified_tunnel(tunnel).await?;
-        let ((connectors, cidr), (hostname, public)) = join(
+        let ((connectors, cidr), (hostname, (public, (dns_aliases, dns_partial)))) = join(
             join(
                 transport::cloudflare::<Vec<Connector>>(self.tunnel_request(
                     Method::GET,
@@ -172,22 +186,32 @@ impl Cloudflare<'_> {
             ),
             join(
                 self.has_route(tunnel, &["zerotrust", "routes", "hostname"]),
-                async {
-                    if target.config_src.as_deref() == Some("cloudflare") {
-                        self.ingress(tunnel).await.ok().map(|rules| {
-                            let mut names: Vec<_> =
-                                rules.into_iter().map(|rule| rule.hostname).collect();
-                            names.sort_unstable();
-                            names.dedup();
-                            names
-                        })
-                    } else {
-                        None
-                    }
-                },
+                join(
+                    async {
+                        if target.config_src.as_deref() == Some("cloudflare") {
+                            self.ingress(tunnel).await.ok().map(|rules| {
+                                let mut names: Vec<_> =
+                                    rules.into_iter().map(|rule| rule.hostname).collect();
+                                names.sort_unstable();
+                                names.dedup();
+                                names
+                            })
+                        } else {
+                            None
+                        }
+                    },
+                    self.tunnel_dns_aliases(tunnel),
+                ),
             ),
         )
         .await;
+        let known_hosts: Vec<_> = public
+            .iter()
+            .flatten()
+            .chain(dns_aliases.iter())
+            .map(String::as_str)
+            .collect();
+        let access_candidates = self.tunnel_access_candidates(&known_hosts).await;
         Ok(Impact {
             name: target.name,
             status: target.status,
@@ -196,7 +220,84 @@ impl Cloudflare<'_> {
             cidr_routes: cidr.ok(),
             hostname_routes: hostname.ok(),
             public_hostnames: public,
+            dns_aliases,
+            dns_partial,
+            access_candidates,
         })
+    }
+
+    async fn tunnel_dns_aliases(&self, tunnel: &str) -> (Vec<String>, bool) {
+        const MAX_ZONES: usize = 8;
+        let Ok(zones) = self.zones(1).await else {
+            return (Vec::new(), true);
+        };
+        let mut partial =
+            zones.items.len() > MAX_ZONES || zones.total_pages.is_some_and(|count| count > 1);
+        let target = format!("{tunnel}.cfargotunnel.com");
+        let work = zones.items.iter().take(MAX_ZONES).map(|zone| async {
+            let request = self
+                .request(Method::GET, &["zones", &zone.id, "dns_records"])?
+                .query(&[
+                    ("type", "CNAME"),
+                    ("content.exact", target.as_str()),
+                    ("page", "1"),
+                    ("per_page", "50"),
+                ]);
+            transport::cloudflare_page::<super::super::cloudflare::DnsRecord>(request).await
+        });
+        let mut aliases = Vec::new();
+        for result in futures_util::future::join_all(work).await {
+            match result {
+                Ok(page) => {
+                    partial |= page
+                        .total_pages
+                        .map_or(page.items.len() >= 50, |count| count > 1);
+                    aliases.extend(
+                        page.items
+                            .into_iter()
+                            .filter(|record| record.kind == "CNAME")
+                            .map(|record| record.name),
+                    );
+                }
+                Err(_) => partial = true,
+            }
+        }
+        aliases.sort_unstable();
+        aliases.dedup();
+        (aliases, partial)
+    }
+
+    async fn tunnel_access_candidates(&self, hosts: &[&str]) -> Vec<String> {
+        if hosts.is_empty() {
+            return Vec::new();
+        }
+        let Ok(page) = self.access_apps(1).await else {
+            return Vec::new();
+        };
+        let mut apps: Vec<_> = page
+            .items
+            .into_iter()
+            .filter_map(|app| {
+                app.domain
+                    .iter()
+                    .chain(app.self_hosted_domains.iter().flatten())
+                    .any(|domain| {
+                        let candidate = domain
+                            .trim_start_matches("https://")
+                            .trim_start_matches("http://")
+                            .split('/')
+                            .next()
+                            .unwrap_or_default();
+                        hosts.iter().any(|host| {
+                            hostname_matches(candidate, host) || hostname_matches(host, candidate)
+                        })
+                    })
+                    .then(|| app.name.filter(|name| !name.is_empty()).unwrap_or(app.id))
+            })
+            .collect();
+        apps.sort_unstable();
+        apps.dedup();
+        apps
     }
 
     pub async fn tunnel_delete_preview(
@@ -410,10 +511,14 @@ pub struct PrivateRoutes {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all(serialize = "camelCase"))]
 pub struct Route {
-    id: String,
-    network: Option<String>,
-    hostname: Option<String>,
-    virtual_network_id: Option<String>,
+    pub(super) id: String,
+    pub(super) network: Option<String>,
+    pub(super) hostname: Option<String>,
+    pub(super) virtual_network_id: Option<String>,
+    #[serde(skip_serializing)]
+    pub(super) tunnel_id: Option<String>,
+    #[serde(skip_serializing)]
+    pub(super) deleted_at: Option<String>,
 }
 
 #[cfg(test)]
@@ -429,7 +534,17 @@ mod tests {
             cidr_routes: Some(false),
             hostname_routes: Some(false),
             public_hostnames: None,
+            dns_aliases: Vec::new(),
+            dns_partial: true,
+            access_candidates: Vec::new(),
         }
+    }
+
+    #[test]
+    fn access_candidates_respect_hostname_boundaries() {
+        assert!(hostname_matches("*.Example.NET", "host.example.net."));
+        assert!(!hostname_matches("*.example.net", "badexample.net"));
+        assert!(!hostname_matches("*.example.net", "example.net"));
     }
 
     #[test]
@@ -548,6 +663,9 @@ mod tests {
                     assert!(!deleted);
                     deleted = true;
                     ("502 Bad Gateway", Value::Null)
+                } else if path == "/client/v4/zones" {
+                    assert_eq!(method, "GET");
+                    ("403 Forbidden", Value::Null)
                 } else {
                     assert_eq!(method, "GET");
                     let result = if path.ends_with("/cfd_tunnel") {
@@ -614,7 +732,7 @@ mod tests {
         });
         stop.store(true, Ordering::Relaxed);
         let requests = server.join().unwrap();
-        assert_eq!(requests.len(), 10);
+        assert_eq!(requests.len(), 12);
         assert_eq!(
             requests
                 .iter()

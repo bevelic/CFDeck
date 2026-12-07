@@ -64,6 +64,7 @@ pub struct ExitChange {
     pub device: String,
     pub enabled: bool,
     pub expected: Vec<String>,
+    pub subnet: Option<String>,
 }
 
 pub struct Tailnet<'a> {
@@ -215,7 +216,10 @@ impl<'a> Tailnet<'a> {
         }
         self.verify_membership(&change.device).await?;
         let before = self.read_routes(&change.device).await?;
-        let target = exit_patch(&before, &change.expected, change.enabled)?;
+        let target = match change.subnet.as_deref() {
+            Some(subnet) => subnet_patch(&before, &change.expected, subnet, change.enabled)?,
+            None => exit_patch(&before, &change.expected, change.enabled)?,
+        };
         let path = if self.provider == Provider::Tailscale {
             ["device", change.device.as_str(), "routes"]
         } else {
@@ -269,8 +273,44 @@ fn routes_set(routes: &[String]) -> BTreeSet<&str> {
 fn unconfirmed() -> AppError {
     AppError::new(
         "unknown_outcome",
-        "The provider did not confirm the exit route change. Refresh the device before retrying.",
+        "The provider did not confirm the route change. Refresh the device before retrying.",
     )
+}
+
+fn subnet_patch(
+    current: &Routes,
+    expected: &[String],
+    subnet: &str,
+    enabled: bool,
+) -> Result<Vec<String>> {
+    let (Some(advertised), Some(approved)) = (&current.advertised, &current.approved) else {
+        return Err(AppError::new(
+            "unsupported",
+            "This server did not return a complete route list.",
+        ));
+    };
+    if routes_set(approved) != routes_set(expected) {
+        return Err(AppError::http(409, None));
+    }
+    let valid = subnet.split_once('/').is_some_and(|(ip, prefix)| {
+        match (ip.parse::<IpAddr>(), prefix.parse::<u8>()) {
+            (Ok(IpAddr::V4(_)), Ok(prefix)) => (1..=32).contains(&prefix),
+            (Ok(IpAddr::V6(_)), Ok(prefix)) => (1..=128).contains(&prefix),
+            _ => false,
+        }
+    });
+    if !valid || (enabled && !advertised.iter().any(|current| current == subnet)) {
+        return Err(AppError::new(
+            "validation",
+            "Choose a subnet advertised by this device.",
+        ));
+    }
+    let mut next = approved.clone();
+    next.retain(|route| route != subnet);
+    if enabled {
+        next.push(subnet.to_owned());
+    }
+    Ok(next)
 }
 
 fn exit_patch(current: &Routes, expected: &[String], enabled: bool) -> Result<Vec<String>> {
@@ -309,6 +349,21 @@ fn exit_patch(current: &Routes, expected: &[String], enabled: bool) -> Result<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn subnet_approval_keeps_exit_routes_and_rejects_unadvertised_destinations() {
+        let routes = Routes {
+            advertised: Some(vec!["192.0.2.0/24".into()]),
+            approved: Some(vec!["0.0.0.0/0".into()]),
+        };
+        let expected = routes.approved.as_ref().unwrap();
+        assert_eq!(
+            subnet_patch(&routes, expected, "192.0.2.0/24", true).unwrap(),
+            ["0.0.0.0/0", "192.0.2.0/24"]
+        );
+        assert!(subnet_patch(&routes, expected, "198.51.100.0/24", true).is_err());
+        assert!(subnet_patch(&routes, expected, "0.0.0.0/0", false).is_err());
+    }
 
     #[test]
     fn preserves_subnets_checks_concurrency_and_never_approves_unadvertised_exit_routes() {

@@ -6,12 +6,16 @@ export type Worker = {id:string;modifiedOn:string|null;lastDeployedFrom:string|n
 type WorkerDeployment = {id:string;createdOn:string|null;source:string|null;versions:{versionId:string;percentage:number|null}[]}
 type WorkerDomain = {hostname:string;enabled:boolean|null;environment:string|null}
 type WorkerDetail = {deployments:Outcome<WorkerDeployment[]>;domains:Outcome<WorkerDomain[]>}
+type WorkerRelease = {id:string;number:number|null;metadata:{createdOn:string|null;source:string|null}|null}
+type WorkerRoute = {id:string;pattern:string;script:string|null}
 export type PagesDeployment = {
   id:string;environment:string|null;createdOn:string|null;latestStage:{name:string;status:string}|null;isSkipped:boolean|null
 }
-type PagesDomain = {name:string;status:string|null}
-type Project = {name:string;subdomain:string|null;productionBranch:string|null;latestDeployment:PagesDeployment|null}
+export type PagesDomain = {name:string;status:string|null}
+type Project = {name:string;subdomain:string|null;productionBranch:string|null;latestDeployment:PagesDeployment|null;canonicalDeployment:PagesDeployment|null}
 type PagesDetail = {deployments:Outcome<ListPage<PagesDeployment>>;domains:Outcome<ListPage<PagesDomain>>}
+
+export type PagesDomainChange = {operation:'attach';name:string} | {operation:'detach'|'retryValidation';expected:PagesDomain}
 
 export function stageLabel(deployment: PagesDeployment | null) {
   if (!deployment) return 'Unknown'
@@ -28,9 +32,13 @@ export function retryable(deployment:PagesDeployment) {
 export const deployApi = {
   workers: (id:string) => invoke<Worker[]>('cf_workers',{id}),
   worker: (id:string,script:string) => invoke<WorkerDetail>('cf_worker_detail',{id,script}),
+  versions: (id:string,script:string,page:number) => invoke<WorkerRelease[]>('cf_worker_versions',{id,script,page}),
+  workerRoutes: (id:string,script:string,zone:string) => invoke<WorkerRoute[]>('cf_worker_zone_routes',{id,script,zone}),
   projects: (id:string,page:number) => invoke<ListPage<Project>>('cf_pages_projects',{id,page}),
   pages: (id:string,project:string,deploymentPage:number,domainPage:number) =>
     invoke<PagesDetail>('cf_pages_detail',{id,project,deploymentPage,domainPage}),
+  domainChange: (id:string,project:string,change:PagesDomainChange) => invoke<void>('cf_pages_domain_change',{id,project,change}),
+  rollback: (id:string,project:string,deployment:string,expectedCurrent:string) => invoke<PagesDeployment>('cf_pages_rollback',{id,project,deployment,expectedCurrent}),
   retry: (id:string,project:string,deployment:string) => invoke<PagesDeployment>('cf_pages_retry',{id,project,deployment}),
 }
 
@@ -45,7 +53,7 @@ export const sampleDeployment: PagesDeployment = {
 }
 export function sampleProjects(retries: PagesDeployment[]): ListPage<Project> {
   return {totalPages:1,items:[{name:'harbor-web',subdomain:'harbor-web.pages.test',
-    productionBranch:'main',latestDeployment:retries[0] ?? sampleDeployment}]}
+    productionBranch:'main',latestDeployment:retries[0] ?? sampleDeployment,canonicalDeployment:null}]}
 }
 export function samplePages(retries: PagesDeployment[]): PagesDetail {
   return {

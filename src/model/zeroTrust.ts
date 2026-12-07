@@ -12,11 +12,22 @@ export type AccessPolicy = {id:string|null;name:string|null;decision:string|null
 
 export type TunnelDeletePreview = {
   confirmation: string|null; checkedAt: number; account: string
-  impact: {name:string;status:string|null;configSource:string|null;connectors:number|null;cidrRoutes:boolean|null;hostnameRoutes:boolean|null;publicHostnames:string[]|null}
+  impact: {name:string;status:string|null;configSource:string|null;connectors:number|null;cidrRoutes:boolean|null;hostnameRoutes:boolean|null;publicHostnames:string[]|null;dnsAliases:string[];dnsPartial:boolean;accessCandidates:string[]}
 }
+export type IngressChange =
+  | {operation:'add';hostname:string;service:string}
+  | {operation:'changeOrigin';index:number;service:string}
+  | {operation:'remove';index:number}
+export type IngressRows = {revision:number;rows:{index:number;hostname:string;path:string|null;service:string|null}[]}
 export type PrivateRoute = {id:string;network:string|null;hostname:string|null;virtualNetworkId:string|null}
+export type RouteKind = 'cidr' | 'hostname'
+export type RouteChange =
+  | {operation:'add';kind:RouteKind;target:string;virtualNetwork:string|null}
+  | {operation:'remove';kind:RouteKind;route:string;expectedTarget:string;expectedNetwork:string|null}
 export type PrivateRoutes = {cidr:ListPage<PrivateRoute>;hostnames:ListPage<PrivateRoute>}
 
+type AppDetail = {sessionDuration:string|null;allowedIdps:string[]|null;autoRedirectToIdentity:boolean|null;enableBindingCookie:boolean|null;appLauncherVisible:boolean|null}
+type PolicyRules = Record<'include'|'require'|'exclude',{kind:string;values:string[]}[]|null>
 export const trustApi = {
   tunnels: (id:string,page:number, name?:string, status?:string) => invoke<ListPage<Tunnel>>('cf_tunnels',{id,page,name:name || null,status:status || null}),
   tunnel: (id:string,tunnel:string) => invoke<TunnelDetail>('cf_tunnel_detail',{id,tunnel}),
@@ -25,8 +36,13 @@ export const trustApi = {
   deleted: (id:string,tunnel:string) => invoke<boolean>('cf_tunnel_deleted',{id,tunnel}),
   create: (id:string,name:string) => invoke<Tunnel>('cf_tunnel_create',{id,name}),
   rename: (id:string,tunnel:string,previous:string,name:string) => invoke<Tunnel>('cf_tunnel_rename',{id,tunnel,previous,name}),
+  ingress: (id:string,tunnel:string) => invoke<IngressRows>('cf_tunnel_editable_ingress',{id,tunnel}),
+  changeIngress: (id:string,tunnel:string,revision:number,change:IngressChange) => invoke<void>('cf_tunnel_change_ingress',{id,tunnel,revision,change}),
   privateRoutes: (id:string,tunnel:string,page:number) => invoke<PrivateRoutes>('cf_tunnel_private_routes',{id,tunnel,page}),
+  changeRoute: (id:string,tunnel:string,change:RouteChange) => invoke<void>('cf_tunnel_route_change',{id,tunnel,change}),
   apps: (id:string,page:number) => invoke<ListPage<AccessApp>>('cf_access_apps',{id,page}),
+  app: (id:string,app:string) => invoke<AppDetail>('cf_access_app_detail',{id,app}),
+  policy: (id:string,app:string,policy:string) => invoke<PolicyRules>('cf_access_policy_detail',{id,app,policy}),
   policies: (id:string,app:string,page:number) => invoke<ListPage<AccessPolicy>>('cf_access_policies',{id,app,page}),
 }
 

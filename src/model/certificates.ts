@@ -3,18 +3,19 @@ import type { ListPage } from './dns'
 import type { RemoteError } from './types'
 
 type Observation<T> = { state: 'available'; result: T } | { state: 'unavailable'; result: RemoteError }
-export type CertificatePack = { id: string; type: string; status: string; hosts: string[]; certificateAuthority?: string | null }
+export type CertificatePack = { id: string; type: string; status: string; hosts: string[]; certificateAuthority?: string | null; certificates?: {expiresOn:string|null;status:string|null}[]|null }
 export type OriginCertificate = { id?: string | null; hostnames?: string[] | null; expiresOn?: string | null; requestType?: string | null }
 export type Ssl = {
   universal: Observation<{ enabled?: boolean | null }>
   edge: Observation<ListPage<CertificatePack>>
   origin: Observation<ListPage<OriginCertificate>>
 }
-export type Registration = { domainName: string; expiresAt?: string | null; autoRenew?: boolean | null; status?: string | null }
+export type Registration = { domainName: string; expiresAt?: string | null; autoRenew?: boolean | null; locked?:boolean|null;privacyMode?:string|null;createdAt?:string|null;status?: string | null }
 export type Registrations = { items: Registration[]; cursor: string | null }
 
 export const certificateApi = {
   ssl: (id: string, zone: string, edgePage: number, originPage: number) => invoke<Ssl>('cf_ssl', {id, zone, edgePage, originPage}),
+  registration: (id:string,domain:string) => invoke<Registration>('cf_registration',{id,domain}),
   registrations: (id: string, cursor?: string) => invoke<Registrations>('cf_registrations', {id, cursor}),
 }
 

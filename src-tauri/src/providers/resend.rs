@@ -197,6 +197,35 @@ pub async fn observe(
     Overview { usage, logs, sent }
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+pub struct MessageStatus {
+    id: String,
+    created_at: String,
+    last_event: Option<String>,
+    scheduled_at: Option<String>,
+}
+
+pub async fn message_status(profile: &Profile, message: &str) -> Result<MessageStatus> {
+    uuid::Uuid::parse_str(message)
+        .map_err(|_| AppError::new("validation", "Invalid Resend message identifier."))?;
+    // 白名单投影，正文、主题、收件人不会经 IPC 返回。
+    let status: MessageStatus = transport::json(request(
+        profile,
+        Provider::ResendObserve,
+        Method::GET,
+        &["emails", message],
+    )?)
+    .await?;
+    if status.id != message {
+        return Err(AppError::new(
+            "response",
+            "Resend did not return the selected message.",
+        ));
+    }
+    Ok(status)
+}
+
 pub(crate) fn valid_domain(value: &str) -> bool {
     value.len() <= 253
         && value.contains('.')

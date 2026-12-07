@@ -14,6 +14,7 @@ use reqwest::{
     header::{HeaderMap, HeaderName, HeaderValue},
 };
 use serde::{Deserialize, Serialize};
+use tokio::io::AsyncWriteExt;
 
 use crate::core::{
     error::{AppError, Result},
@@ -28,6 +29,7 @@ const URI_ESCAPE: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC
     .remove(b'~');
 const MAX_OBJECT_KEY: usize = 1024;
 pub const BLOCK_BYTES: usize = 8 * 1024 * 1024;
+pub const MAX_DOWNLOAD_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_PARTS: usize = 10_000;
 const UPLOAD_MARKER: &str = "x-amz-meta-cfdeck-upload";
 
@@ -195,14 +197,12 @@ impl<'a> R2<'a> {
                 time: SystemTime::now(),
             },
         )?;
-        transport::checked(
-            self.client
-                .request(method, url)
-                .headers(headers)
-                .body(body)
-                .send()
-                .await,
-        )
+        let download = method == Method::GET && headers.contains_key(reqwest::header::IF_MATCH);
+        let mut request = self.client.request(method, url).headers(headers).body(body);
+        if download {
+            request = request.timeout(std::time::Duration::from_secs(180));
+        }
+        transport::checked(request.send().await)
     }
 
     fn require_write(&self) -> Result<()> {
@@ -249,6 +249,84 @@ impl<'a> R2<'a> {
             .request(Method::DELETE, url, HeaderMap::new(), Vec::new())
             .await?;
         Ok(())
+    }
+
+    pub async fn object_info(&self, bucket: &str, key: &str) -> Result<ObjectInfo> {
+        let url = r2_url(&self.origin, bucket, Some(key), &[])?;
+        let response = self
+            .request(Method::HEAD, url, HeaderMap::new(), Vec::new())
+            .await?;
+        let header = |name: HeaderName| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned)
+        };
+        Ok(ObjectInfo {
+            size: header(reqwest::header::CONTENT_LENGTH).and_then(|value| value.parse().ok()),
+            etag: header(reqwest::header::ETAG),
+            last_modified: header(reqwest::header::LAST_MODIFIED),
+            content_type: header(reqwest::header::CONTENT_TYPE),
+        })
+    }
+
+    pub async fn download(
+        &self,
+        bucket: &str,
+        key: &str,
+        etag: &str,
+        mut output: tokio::fs::File,
+    ) -> Result<()> {
+        let url = r2_url(&self.origin, bucket, Some(key), &[])?;
+        let mut headers = HeaderMap::new();
+        // 用强 ETag 绑定用户刚查看的对象，拒绝通配符和多值 If-Match。
+        if !etag
+            .strip_prefix('"')
+            .and_then(|tag| tag.strip_suffix('"'))
+            .is_some_and(|tag| {
+                !tag.is_empty()
+                    && tag.len() <= 128
+                    && tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            })
+        {
+            return Err(AppError::new(
+                "validation",
+                "Refresh object details before downloading.",
+            ));
+        }
+        headers.insert(
+            reqwest::header::IF_MATCH,
+            HeaderValue::from_str(etag).map_err(|_| {
+                AppError::new("validation", "Refresh object details before downloading.")
+            })?,
+        );
+        let mut response = self.request(Method::GET, url, headers, Vec::new()).await?;
+        if response.status() != reqwest::StatusCode::OK {
+            return Err(AppError::new(
+                "response",
+                "R2 did not return the complete object.",
+            ));
+        }
+        let expected = response.content_length();
+        if expected.is_some_and(|size| size > MAX_DOWNLOAD_BYTES) {
+            return Err(download_limit());
+        }
+        let mut bytes = 0u64;
+        while let Some(chunk) = response.chunk().await.map_err(transport::network_error)? {
+            bytes += chunk.len() as u64;
+            if bytes > MAX_DOWNLOAD_BYTES {
+                return Err(download_limit());
+            }
+            output.write_all(&chunk).await.map_err(|_| download_io())?;
+        }
+        if expected.is_some_and(|size| size != bytes) {
+            return Err(AppError::new(
+                "response",
+                "R2 did not return the complete object.",
+            ));
+        }
+        output.flush().await.map_err(|_| download_io())
     }
 
     pub async fn begin(&self, bucket: &str, key: &str, media_type: &str) -> Result<UploadTicket> {
@@ -459,6 +537,26 @@ impl<'a> R2<'a> {
             },
         })
     }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ObjectInfo {
+    size: Option<u64>,
+    etag: Option<String>,
+    last_modified: Option<String>,
+    content_type: Option<String>,
+}
+
+fn download_limit() -> AppError {
+    AppError::new(
+        "validation",
+        "CFDeck downloads support objects up to 256 MiB.",
+    )
+}
+
+pub fn download_io() -> AppError {
+    AppError::new("file", "CFDeck could not write the downloaded file.")
 }
 
 #[derive(Deserialize, Serialize)]

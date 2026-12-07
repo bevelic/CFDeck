@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import type { ListPage } from './dns'
 
 export type PangolinSite = {siteId:number;name:string;online:boolean|null;type:string|null}
+type PrivateResource = {siteResourceId:number;name:string;mode:string|null;enabled:boolean|null;siteNames:string[]|null}
 type Target = {targetId:number;port:number|null;siteName:string|null;enabled:boolean|null;healthStatus:string|null;hcEnabled:boolean|null}
 export type PangolinResource = {
   resourceId:number;name:string;fullDomain:string|null;mode:string|null;enabled:boolean|null;
@@ -11,8 +12,12 @@ export type PangolinResource = {
 export const pangolinApi = {
   sites:(id:string,page:number) => invoke<ListPage<PangolinSite>>('pangolin_sites',{id,page}),
   resources:(id:string,page:number) => invoke<ListPage<PangolinResource>>('pangolin_resources',{id,page}),
+  privateResources:(id:string,page:number) => invoke<ListPage<PrivateResource>>('pangolin_private_resources',{id,page}),
 }
 
+export const samplePrivateResources: ListPage<PrivateResource> = {totalPages:1,items:[
+  {siteResourceId:1,name:'Lab storage',mode:'host',enabled:true,siteNames:['private-lan']},
+]}
 export const sampleSites: ListPage<PangolinSite> = {totalPages:1,items:[
   {siteId:1,name:'harbor-relay',online:true,type:'newt'},
   {siteId:2,name:'private-lan',online:null,type:'local'},

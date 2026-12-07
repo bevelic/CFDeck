@@ -1,15 +1,22 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { RecordType, Zone } from './types'
 
-export const recordTypes = ['A', 'AAAA', 'CNAME', 'TXT', 'MX'] as const
+export const recordTypes = ['A', 'AAAA', 'CNAME', 'TXT', 'MX', 'CAA', 'SRV', 'HTTPS', 'SVCB'] as const
 export const isEditable = (value: string): value is RecordType => recordTypes.some(type => type === value)
 export const canProxy = (type: string) => type === 'A' || type === 'AAAA' || type === 'CNAME'
+
+export type DnsData = {flags:number;tag:string;value:string} | {priority:number;weight:number;port:number;target:string} | {priority:number;target:string;value:string}
+export type DnsFilter = {search?:string;type?:string;proxied?:boolean}
+export const isStructured = (type:string) => type === 'CAA' || type === 'SRV' || type === 'HTTPS' || type === 'SVCB'
 
 export type DnsInput = {
   type: RecordType
   name: string
   content: string
   ttl: number
+  data?: DnsData
+  comment?: string
+  tags?: string[]
   priority?: number
   proxied?: boolean
 }
@@ -20,6 +27,9 @@ export type DnsRow = {
   name: string
   content?: string | null
   ttl: number
+  data?: Record<string,unknown> | null
+  comment?: string | null
+  tags?: string[] | null
   proxied?: boolean | null
   proxiable?: boolean | null
   priority?: number | null
@@ -52,7 +62,7 @@ export function demoChange(rows: DnsRow[], zone: Zone, change: DnsChange) {
 export const dnsApi = {
   zones: (id: string, page: number) => invoke<ListPage<Zone>>('cf_zones', { id, page }),
   record: (id: string, zone: string, record: string) => invoke<DnsRow>('cf_record', {id, zone, record}),
-  records: (id: string, zone: string, page: number) => invoke<ListPage<DnsRow>>('cf_dns', { id, zone, page }),
+  records: (id: string, zone: string, page: number, filter?:DnsFilter) => invoke<ListPage<DnsRow>>('cf_dns', { id, zone, page, filter }),
   change: (id: string, zone: string, change: DnsChange) => invoke<DnsRow | null>('cf_dns_change', { id, zone, change }),
 }
 

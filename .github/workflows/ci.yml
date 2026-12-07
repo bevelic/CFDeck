@@ -28,6 +28,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
+      - run: node scripts/check-workspace-commands.mjs
       - run: pnpm test
       - run: pnpm build
 

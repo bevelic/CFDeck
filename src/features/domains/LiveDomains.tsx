@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { fuzzy } from '../../demo/scenario'
-import { dnsApi, type DnsRow, type DomainTarget, type ListPage } from '../../model/dns'
+import { dnsApi, recordTypes, type DnsFilter, type DnsRow, type DomainTarget, type ListPage } from '../../model/dns'
 import { errorText, type Profile } from '../../model/live'
 import type { Zone } from '../../model/types'
 import { DnsPanel } from './DnsPanel'
@@ -72,28 +72,49 @@ export function LiveDomains({ profile, onSettings, target }: {profile: Profile; 
 function Records({ profileId, zone, writes, recordId, endSearch, onSettings }: { profileId: string; zone: Zone; writes: boolean; recordId?: string; endSearch: () => void; onSettings: () => void }) {
   const { t } = useLanguage()
   const [page, setPage] = useState(1)
+  const [filter,setFilter] = useState<DnsFilter>({})
   const [retry, setRetry] = useState(0)
   const [load, setLoad] = useState<Load<DnsRow>>()
-  const key = `${profileId}:${zone.id}:${recordId ?? page}:${retry}`
+  const key = JSON.stringify([profileId,zone.id,recordId ?? page,retry,filter])
   const result = load?.key === key ? load : undefined
   const records = result && 'data' in result ? result.data : undefined
   useEffect(() => {
     let active = true
-    const request = recordId ? dnsApi.record(profileId, zone.id, recordId).then(row => ({items:[row], totalPages:1})) : dnsApi.records(profileId, zone.id, page)
+    const request = recordId ? dnsApi.record(profileId, zone.id, recordId).then(row => ({items:[row], totalPages:1})) : dnsApi.records(profileId, zone.id, page, filter)
     void request.then(
       data => { if (active) setLoad({key, data}) },
       problem => { if (active) setLoad({key, error:errorText(problem)}) },
     )
     return () => { active = false }
-  }, [key, page, profileId, recordId, zone.id])
+  }, [filter, key, page, profileId, recordId, zone.id])
 
   return <>
+    {!recordId && <form className="actions dns-filters" onSubmit={event=>{
+      event.preventDefault()
+      const form = new FormData(event.currentTarget)
+      const proxy = String(form.get('proxy'))
+      setPage(1);setFilter({search:String(form.get('name')).trim(),type:String(form.get('type')),proxied:proxy ? proxy === 'yes' : undefined})
+    }}>
+      <label>{t('DNS name contains')}<input name="name" type="search" maxLength={253}/></label>
+      <label>{t('Type')}<select name="type">
+        <option value="">{t('All types')}</option>
+        {[...new Set([...recordTypes,'CERT','DNSKEY','DS','LOC','NAPTR','NS','OPENPGPKEY','PTR','SMIMEA','SSHFP','TLSA','URI'])].sort().map(type=><option key={type}>{type}</option>)}
+      </select></label>
+      <label>{t('Proxy status')}<select name="proxy"><option value="">{t('All statuses')}</option><option value="yes">{t('Proxied')}</option><option value="no">{t('DNS only')}</option></select></label>
+      <Button type="submit">{t('Filter DNS records')}</Button>
+    </form>}
+
     {!result && <section className="panel" aria-busy="true">{t('Loading records…')}</section>}
     {result && 'error' in result && <section className="panel"><p className="notice" role="alert">{t(result.error)}</p><Button onClick={() => setRetry(value => value + 1)}>{t('Retry')}</Button>{recordId && <Button onClick={endSearch}>{t('Show all records')}</Button>}</section>}
     {records && <>
       <DnsPanel zone={zone} rows={records.items} writes={writes} endSearch={recordId ? endSearch : undefined} onSettings={onSettings} change={async change => {
         const updated = await dnsApi.change(profileId, zone.id, change)
-        // 如果只刷新了另一页，不把当前操作的结果写入该页。
+        if (!recordId) {
+          if (change.operation === 'delete' && page > 1 && records.items.length === 1) setPage(page - 1)
+          setRetry(value => value + 1)
+          return
+        }
+        // 搜索定位仅显示当前记录，按实际写入结果更新。
         setLoad(previous => {
           if (previous?.key !== key || !('data' in previous)) return previous
           const items = previous.data.items

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { RefreshCw, ShieldCheck, Unplug } from 'lucide-react'
 import { Button } from '../../components/ui/button'
@@ -13,13 +13,14 @@ import { R2Browser } from '../tools/R2Browser'
 import { EmailRouting } from '../tools/EmailRouting'
 import { Resend } from '../tools/Resend'
 import { TailnetPanel } from '../network/TailnetPanel'
-import { ZeroTrust } from '../network/ZeroTrust'
 import { Pangolin } from '../network/Pangolin'
-import { Deployments } from '../edge/Deployments'
 import { Gateways } from '../edge/Gateways'
 import { WorkersAi } from '../edge/WorkersAi'
 import { clearNeuronSnapshot } from '../../model/workersAi'
 import { ConnectCloudflare } from './ConnectCloudflare'
+
+const Deployments = lazy(() => import('../edge/Deployments').then(module => ({default:module.Deployments})))
+const ZeroTrust = lazy(() => import('../network/ZeroTrust').then(module => ({default:module.ZeroTrust})))
 
 const resourceLabel: Record<Provider, string> = {
   cloudflare: 'Cloudflare account ID', r2: 'Cloudflare account ID',
@@ -230,9 +231,9 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
     })}
     onDemo={newWorkspace && page === 'settings' ? onDemo : undefined}
     onMigrate={newWorkspace && legacy ? () => { setError(''); setImporting(true) } : undefined}
-    onConnected={connected => {
+    onConnected={(connected,tunnelOnly) => {
       setProfiles(items => items.some(item => item.id === connected.id) ? items.map(item => item.id === connected.id ? connected : item) : [...items, connected])
-      setSelected(connected.id); setState('ready'); setAdvanced(false); onNavigate('domains')
+      setSelected(connected.id); setState('ready'); setAdvanced(false); onNavigate(tunnelOnly ? 'network' : 'domains')
     }}
   />
 
@@ -260,13 +261,13 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
     {state === 'ready' && page === 'overview' && profile && <LiveOverview key={profile.id} profile={profile} onNavigate={onNavigate}/>}
     {state === 'ready' && page === 'domains' && profile && <LiveDomains key={profile.id + ':' + (targeted ? domainTarget?.sequence : '')} profile={profile} onSettings={onSettings} target={targeted ? domainTarget : undefined}/>}
     {state === 'ready' && page === 'ai' && profile && <div className="stack" key={profile.id}>
-      <Deployments profile={profile} onSettings={onSettings}/>
+      <Suspense fallback={<p aria-busy="true">{t('Loading deployment tools…')}</p>}><Deployments profile={profile} onSettings={onSettings}/></Suspense>
       <Gateways profile={profile} onSettings={onSettings}/>
       <WorkersAi profile={profile} onSettings={onSettings}/>
     </div>}
     {state === 'ready' && page === 'network' && profile && <div className="stack" key={profile.id}>
       <TailnetPanel profile={profile} onSettings={onSettings}/>
-      <ZeroTrust profile={profile} onSettings={onSettings}/>
+      <Suspense fallback={<p aria-busy="true">{t('Loading Cloudflare tunnels…')}</p>}><ZeroTrust profile={profile} onSettings={onSettings}/></Suspense>
       <Pangolin profile={profile} onSettings={onSettings}/>
     </div>}
     {state === 'ready' && page === 'tools' && profile && <div className="stack" key={profile.id}>
