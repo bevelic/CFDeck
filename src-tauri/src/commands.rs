@@ -230,6 +230,58 @@ pub async fn cf_tunnel_detail(
 }
 
 #[tauri::command]
+pub async fn cf_tunnel_connector(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+    connector: String,
+) -> Result<crate::providers::zero_trust::Connector> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_connector(&tunnel, &connector)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_tunnel_disconnect(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+    connector: String,
+    expected_run_at: Option<String>,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_disconnect(&tunnel, &connector, expected_run_at.as_deref())
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_tunnel_deployment_token(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+) -> Result<String> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_deployment_token(&tunnel)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_tunnel_rotate_token(
+    vault: State<'_, Vault>,
+    id: String,
+    tunnel: String,
+    expected_name: String,
+) -> Result<String> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .tunnel_rotate_token(&tunnel, &expected_name)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_tunnel_delete_preview(
     vault: State<'_, Vault>,
     id: String,

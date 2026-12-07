@@ -8,6 +8,7 @@ import { TunnelControls, TunnelIngress, TunnelNameForm, TunnelPrivateRoutes } fr
 import { useProviderQuery } from '../../model/useProviderQuery'
 import { Pagination } from '../../components/Pagination'
 import { VirtualNetworks } from './VirtualNetworks'
+import { ConnectorDetails, TunnelDeployment } from './TunnelConnectors'
 
 export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()=>void}) {
   const {t} = useLanguage()
@@ -19,7 +20,7 @@ export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()
   }
   const canWrite=profile?.credentials.some(item => item.provider === 'cloudflare' && item.allowWrites) ?? false
   return <div className="stack">
-    <Tunnels id={id} canWrite={canWrite} onSettings={onSettings}/>
+    <Tunnels key={id} id={id} canWrite={canWrite} onSettings={onSettings}/>
     {id && <VirtualNetworks id={id} canWrite={canWrite}/>}
     <Access id={id}/>
   </div>
@@ -102,6 +103,7 @@ function TunnelDetails({id,tunnel,canWrite}: {id?:string;tunnel:Tunnel;canWrite:
               {connection.coloName ?? t('Unknown')}
             </span>)}
             {!connector.connections?.length && <span className="tag">{t(connector.connections ? 'No edge connections' : 'Unknown')}</span>}
+            {id && connector.id && <ConnectorDetails id={id} tunnel={tunnel.id} connector={connector.id} canWrite={canWrite} onChanged={query.refresh}/>}
           </div>)}
           {!detail.connectors.Ok.length && <p>{t('No connectors returned.')}</p>}
         </> : <p role="alert">{t(detail.connectors.Err.message)}</p>}
@@ -114,6 +116,7 @@ function TunnelDetails({id,tunnel,canWrite}: {id?:string;tunnel:Tunnel;canWrite:
         </> : <p className="muted">{t(detail.ingress.Err.message)}</p>}
       </>}
     {id && canWrite && tunnel.configSrc === 'cloudflare' && <TunnelIngress id={id} tunnel={tunnel.id} onUpdated={query.refresh}/>}
+    {id && canWrite && tunnel.configSrc === 'cloudflare' && <TunnelDeployment id={id} tunnel={tunnel}/>}
     {id && <div className="actions"><Button disabled={!detail} onClick={query.refresh}>{t('Refresh details')}</Button></div>}
   </div>
 }

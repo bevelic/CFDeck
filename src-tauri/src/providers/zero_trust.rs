@@ -1,3 +1,4 @@
+mod connectors;
 mod ingress;
 pub use ingress::{EditableIngress, IngressChange};
 mod lifecycle;
@@ -62,6 +63,8 @@ pub struct Connector {
     id: Option<String>,
     version: Option<String>,
     run_at: Option<String>,
+    arch: Option<String>,
+    config_version: Option<u64>,
     #[serde(rename(deserialize = "conns"))]
     connections: Option<Vec<Connection>>,
 }
@@ -71,6 +74,7 @@ pub struct Connector {
 pub struct Connection {
     id: Option<String>,
     colo_name: Option<String>,
+    opened_at: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -257,12 +261,8 @@ impl Cloudflare<'_> {
     }
 
     pub async fn tunnel_detail(&self, tunnel: &str) -> Result<TunnelDetail> {
-        valid_uuid(tunnel)?;
-        let tunnels = ["accounts", self.account_id(), "cfd_tunnel", tunnel];
-        let tunnel_info: Tunnel =
-            transport::cloudflare(self.request(Method::GET, &tunnels)?).await?;
-        let links = self.request(Method::GET, &[&tunnels[..], &["connections"]].concat())?;
-        let (connectors, ingress) = join(transport::cloudflare(links), async {
+        let tunnel_info = self.verified_tunnel(tunnel).await?;
+        let (connectors, ingress) = join(self.tunnel_connectors(tunnel), async {
             if tunnel_info.config_src.as_deref() == Some("local") {
                 Err(local_config())
             } else {

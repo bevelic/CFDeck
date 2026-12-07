@@ -3,8 +3,8 @@ import type { ListPage } from './dns'
 
 type Outcome<T> = {Ok:T}|{Err:{message:string}}
 export type Tunnel = {id:string;name:string;status:string|null;configSrc:string|null}
-type EdgeLink = {id:string|null;coloName:string|null}
-type Connector = {id:string|null;version:string|null;runAt:string|null;connections:EdgeLink[]|null}
+type EdgeLink = {id:string|null;coloName:string|null;openedAt?:string|null}
+export type Connector = {id:string|null;version:string|null;runAt:string|null;connections:EdgeLink[]|null;arch?:string|null;configVersion?:number|null}
 type Mapping = {hostname:string;path:string|null;service:string|null}
 export type TunnelDetail = {connectors:Outcome<Connector[]>;ingress:Outcome<Mapping[]>}
 export type AccessApp = {id:string;name:string|null;domain:string|null;type:string|null;selfHostedDomains:string[]|null}
@@ -38,6 +38,10 @@ type PolicyRules = Record<'include'|'require'|'exclude',{kind:string;values:stri
 export const trustApi = {
   tunnels: (id:string,page:number, name?:string, status?:string) => invoke<ListPage<Tunnel>>('cf_tunnels',{id,page,name:name || null,status:status || null}),
   tunnel: (id:string,tunnel:string) => invoke<TunnelDetail>('cf_tunnel_detail',{id,tunnel}),
+  connector: (id:string,tunnel:string,connector:string) => invoke<Connector>('cf_tunnel_connector',{id,tunnel,connector}),
+  disconnect: (id:string,tunnel:string,connector:string,expectedRunAt:string|null) => invoke<void>('cf_tunnel_disconnect',{id,tunnel,connector,expectedRunAt}),
+  deploymentToken: (id:string,tunnel:string) => invoke<string>('cf_tunnel_deployment_token',{id,tunnel}),
+  rotateToken: (id:string,tunnel:string,expectedName:string) => invoke<string>('cf_tunnel_rotate_token',{id,tunnel,expectedName}),
   previewDelete: (id:string,tunnel:string) => invoke<TunnelDeletePreview>('cf_tunnel_delete_preview',{id,tunnel}),
   delete: (id:string,tunnel:string,confirmation:string,acknowledge:boolean) => invoke<void>('cf_tunnel_delete',{id,tunnel,confirmation,acknowledge}),
   deleted: (id:string,tunnel:string) => invoke<boolean>('cf_tunnel_deleted',{id,tunnel}),
