@@ -3,7 +3,8 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, 'codex/release-candidate']
+    # Stable tags run this workflow through Release, once per release commit.
+    branches: ['codex/release-candidate']
   workflow_call:
   workflow_dispatch:
 

@@ -1,8 +1,8 @@
 # Building and publishing CFDeck
 
-The **CI** workflow checks the frontend on Ubuntu and runs Rust lint and tests on macOS arm64 and Windows x64. Run **CI** manually to build packages for all three targets without access to release signing secrets. These workflow artifacts are for build validation. The Android candidate is unsigned and cannot be installed as is.
+The **CI** workflow checks the frontend on Ubuntu and runs Rust lint and tests on the standard macOS runner and Windows x64, with an additional Apple Silicon compile check. It runs on pull requests and candidate builds. Run **CI** manually to build packages for all three targets without access to release signing secrets. These workflow artifacts are for build validation. The Android candidate is unsigned and cannot be installed as is.
 
-The **Release** workflow starts when a stable version tag is pushed. It checks versions, runs CI, builds the installers, and uploads them with SHA256SUMS to a draft. It verifies the uploaded file hashes before publishing. It does not replace assets in a published release.
+The **Release** workflow starts when a stable version tag is pushed. It runs CI and builds the installers in parallel. Only after both pass does it upload the installers and SHA256SUMS to a draft. It verifies the uploaded file hashes before publishing. It does not replace assets in a published release.
 
 ## Signing policy
 
