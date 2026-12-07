@@ -7,6 +7,9 @@ use crate::core::{
     transport::{self, Page},
 };
 
+mod public;
+pub use public::{Domain, PublicChange, PublicDetail};
+
 #[derive(Deserialize)]
 struct Envelope<T> {
     success: bool,
@@ -49,6 +52,7 @@ pub struct Target {
     port: Option<u16>,
     site_name: Option<String>,
     enabled: Option<bool>,
+    #[serde(alias = "hcHealth")]
     health_status: Option<String>,
     hc_enabled: Option<bool>,
 }
@@ -65,7 +69,9 @@ struct ResourceResponse {
     targets: Option<Vec<Target>>,
     sso: Option<bool>,
     whitelist: Option<bool>,
+    email_whitelist_enabled: Option<bool>,
     mtls: Option<bool>,
+    mtls_enabled: Option<bool>,
     #[serde(default, deserialize_with = "credential_present")]
     password_id: Option<bool>,
     #[serde(default, deserialize_with = "credential_present")]
@@ -98,8 +104,8 @@ impl From<ResourceResponse> for Resource {
     fn from(row: ResourceResponse) -> Self {
         let methods = [
             row.sso,
-            row.whitelist,
-            row.mtls,
+            row.email_whitelist_enabled.or(row.whitelist),
+            row.mtls_enabled.or(row.mtls),
             row.password_id,
             row.pincode_id,
             row.header_auth_id,

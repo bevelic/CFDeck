@@ -14,7 +14,6 @@ import { commandRank, freshDemo, fuzzy, zones } from './demo/scenario'
 import { EmailRouting } from './features/tools/EmailRouting'
 import { ShareInbox, useAndroidShare } from './features/tools/ShareInbox'
 import { TailnetPanel } from './features/network/TailnetPanel'
-import { Pangolin } from './features/network/Pangolin'
 import { Gateways } from './features/edge/Gateways'
 import { WorkersAi } from './features/edge/WorkersAi'
 import type { DemoMail } from './model/emailRouting'
@@ -32,6 +31,7 @@ import type { Mode, Page } from './model/types'
 import { sampleGatewayAnalytics } from './model/gateway'
 
 const Deployments = lazy(() => import('./features/edge/Deployments').then(module => ({default:module.Deployments})))
+const Pangolin = lazy(() => import('./features/network/Pangolin').then(module => ({default:module.Pangolin})))
 const ZeroTrust = lazy(() => import('./features/network/ZeroTrust').then(module => ({default:module.ZeroTrust})))
 const DemoR2 = lazy(() => import('./features/tools/DemoR2').then(module => ({default:module.DemoR2})))
 const Resend = lazy(() => import('./features/tools/Resend').then(module => ({default:module.Resend})))
@@ -322,7 +322,7 @@ function App() {
         </div> : page === 'network' ? <div className="stack">
           <TailnetPanel demoApproved={demo.approved} onDemoChange={approved => setDemo(state => ({...state,approved}))}/>
           <Suspense fallback={<p aria-busy="true">{t('Loading Cloudflare tunnels…')}</p>}><ZeroTrust/></Suspense>
-          <Pangolin/>
+          <Suspense fallback={<p aria-busy="true">{t('Loading Pangolin resources…')}</p>}><Pangolin/></Suspense>
         </div> : page === 'tools' ? <div className="stack">
           <Suspense fallback={<p aria-busy="true">{t('Loading objects…')}</p>}>
             <DemoR2 demo={demo} update={next => setDemo(state => ({...state,...next}))}

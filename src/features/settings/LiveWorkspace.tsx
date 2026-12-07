@@ -11,7 +11,6 @@ import { LiveOverview } from '../overview/LiveOverview'
 import { R2Browser } from '../tools/R2Browser'
 import { EmailRouting } from '../tools/EmailRouting'
 import { TailnetPanel } from '../network/TailnetPanel'
-import { Pangolin } from '../network/Pangolin'
 import { Gateways } from '../edge/Gateways'
 import { WorkersAi } from '../edge/WorkersAi'
 import { clearNeuronSnapshot } from '../../model/workersAi'
@@ -19,6 +18,7 @@ import { ConnectCloudflare } from './ConnectCloudflare'
 
 const Deployments = lazy(() => import('../edge/Deployments').then(module => ({default:module.Deployments})))
 const Resend = lazy(() => import('../tools/Resend').then(module => ({default:module.Resend})))
+const Pangolin = lazy(() => import('../network/Pangolin').then(module => ({default:module.Pangolin})))
 const ZeroTrust = lazy(() => import('../network/ZeroTrust').then(module => ({default:module.ZeroTrust})))
 const LiveDomains = lazy(() => import('../domains/LiveDomains').then(module => ({default:module.LiveDomains})))
 
@@ -87,7 +87,7 @@ function ProfileSettings({ profile, onChange, onRemove }: {
           <label>{t('Public HTTPS origin (optional)')}<input name="origin" type="url" placeholder="https://assets.example" autoComplete="off" defaultValue={profile.credentials.find(item => item.provider === 'r2')?.origin ?? ''}/></label>
         </>}
         <label>{t(provider === 'cloudflare' ? 'Cloudflare API token' : provider === 'r2' ? 'Secret access key' : 'API credential')}<input name="secret" type="password" required maxLength={4096} autoComplete="off"/></label>
-        {provider !== 'resend_observe' && provider !== 'pangolin' && <label className="inline-label"><input name="writes" type="checkbox"/>{t('Allow explicitly confirmed writes')}</label>}
+        {provider !== 'resend_observe' && <label className="inline-label"><input name="writes" type="checkbox"/>{t('Allow explicitly confirmed writes')}</label>}
         <Button type="submit" variant="default" disabled={busy}>{t('Save credential')}</Button>
       </form>
       {profile.credentials.map(item => <div className="record" key={item.provider}>
@@ -271,7 +271,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
     {state === 'ready' && page === 'network' && profile && <div className="stack" key={profile.id}>
       <TailnetPanel profile={profile} onSettings={onSettings}/>
       <Suspense fallback={<p aria-busy="true">{t('Loading Cloudflare tunnels…')}</p>}><ZeroTrust profile={profile} onSettings={onSettings}/></Suspense>
-      <Pangolin profile={profile} onSettings={onSettings}/>
+      <Suspense fallback={<p aria-busy="true">{t('Loading Pangolin resources…')}</p>}><Pangolin profile={profile} onSettings={onSettings}/></Suspense>
     </div>}
     {state === 'ready' && page === 'tools' && profile && <div className="stack" key={profile.id}>
       <R2Browser profile={profile} onSettings={onSettings} incomingFile={incomingFile} onIncomingConsumed={onIncomingConsumed}/>

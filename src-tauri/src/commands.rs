@@ -642,6 +642,42 @@ pub async fn pangolin_resources(
 }
 
 #[tauri::command]
+pub async fn pangolin_domains(
+    vault: State<'_, Vault>,
+    id: String,
+) -> Result<Vec<crate::providers::pangolin::Domain>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::pangolin::Pangolin::from_profile(&profile)?
+        .domains()
+        .await
+}
+
+#[tauri::command]
+pub async fn pangolin_public_detail(
+    vault: State<'_, Vault>,
+    id: String,
+    resource: u64,
+    page: u32,
+) -> Result<crate::providers::pangolin::PublicDetail> {
+    let profile = vault.profile(&id)?;
+    crate::providers::pangolin::Pangolin::from_profile(&profile)?
+        .public_detail(resource, page)
+        .await
+}
+
+#[tauri::command]
+pub async fn pangolin_public_change(
+    vault: State<'_, Vault>,
+    id: String,
+    change: crate::providers::pangolin::PublicChange,
+) -> Result<Option<crate::providers::pangolin::Resource>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::pangolin::Pangolin::from_profile(&profile)?
+        .public_change(change)
+        .await
+}
+
+#[tauri::command]
 pub async fn pangolin_private_resources(
     vault: State<'_, Vault>,
     id: String,
