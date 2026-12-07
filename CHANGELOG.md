@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.1.0] - 2026-12-08
 
 - Search tunnel names and public hostnames from the command palette and open results in the matching account.
 
