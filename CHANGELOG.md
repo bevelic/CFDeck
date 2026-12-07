@@ -21,7 +21,7 @@
 - Schedule Resend emails, review a new send time or cancel a pending message with a schedule management credential.
 - Inspect, rename and remove Tailscale and Headscale devices. Approve or revoke individual advertised subnet routes. View Access app and policy details and Pangolin private resources.
 - Create, rename, pause or remove a Pangolin public HTTP resource. Manage its backend targets and retain existing health check settings during edits.
-- Manage Pages custom domains and roll back production to a selected successful deployment. Inspect Worker version bindings and zone routes, and review a rollback before sending all traffic to a recently deployed version. Browse the Workers AI catalog and select a date range for AI Gateway analytics.
+- Manage Pages custom domains and roll back production to a selected successful deployment. Inspect Worker version bindings and zone routes, and review a rollback before sending all traffic to a recently deployed version. Browse the Workers AI catalog and select a date range for AI Gateway analytics. See cache, rate limit and retry settings, fallback destinations, and route version and deployment history.
 
 ## [1.0.1]
 

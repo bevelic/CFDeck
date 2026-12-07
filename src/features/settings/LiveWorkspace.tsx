@@ -11,11 +11,11 @@ import { LiveOverview } from '../overview/LiveOverview'
 import { R2Browser } from '../tools/R2Browser'
 import { EmailRouting } from '../tools/EmailRouting'
 import { TailnetPanel } from '../network/TailnetPanel'
-import { Gateways } from '../edge/Gateways'
 import { WorkersAi } from '../edge/WorkersAi'
 import { clearNeuronSnapshot } from '../../model/workersAi'
 import { ConnectCloudflare } from './ConnectCloudflare'
 
+const Gateways = lazy(() => import('../edge/Gateways').then(module => ({default:module.Gateways})))
 const Deployments = lazy(() => import('../edge/Deployments').then(module => ({default:module.Deployments})))
 const Resend = lazy(() => import('../tools/Resend').then(module => ({default:module.Resend})))
 const Pangolin = lazy(() => import('../network/Pangolin').then(module => ({default:module.Pangolin})))
@@ -265,7 +265,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
     </Suspense>}
     {state === 'ready' && page === 'ai' && profile && <div className="stack" key={profile.id}>
       <Suspense fallback={<p aria-busy="true">{t('Loading deployment tools…')}</p>}><Deployments profile={profile} onSettings={onSettings}/></Suspense>
-      <Gateways profile={profile} onSettings={onSettings}/>
+      <Suspense fallback={<p aria-busy="true">{t('Loading AI gateways…')}</p>}><Gateways profile={profile} onSettings={onSettings}/></Suspense>
       <WorkersAi profile={profile} onSettings={onSettings}/>
     </div>}
     {state === 'ready' && page === 'network' && profile && <div className="stack" key={profile.id}>

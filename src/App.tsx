@@ -14,7 +14,6 @@ import { commandRank, freshDemo, fuzzy, zones } from './demo/scenario'
 import { EmailRouting } from './features/tools/EmailRouting'
 import { ShareInbox, useAndroidShare } from './features/tools/ShareInbox'
 import { TailnetPanel } from './features/network/TailnetPanel'
-import { Gateways } from './features/edge/Gateways'
 import { WorkersAi } from './features/edge/WorkersAi'
 import type { DemoMail } from './model/emailRouting'
 import type { SentSummary } from './model/resend'
@@ -30,6 +29,7 @@ import { errorText } from './model/live'
 import type { Mode, Page } from './model/types'
 import { sampleGatewayAnalytics } from './model/gateway'
 
+const Gateways = lazy(() => import('./features/edge/Gateways').then(module => ({default:module.Gateways})))
 const Deployments = lazy(() => import('./features/edge/Deployments').then(module => ({default:module.Deployments})))
 const Pangolin = lazy(() => import('./features/network/Pangolin').then(module => ({default:module.Pangolin})))
 const ZeroTrust = lazy(() => import('./features/network/ZeroTrust').then(module => ({default:module.ZeroTrust})))
@@ -332,7 +332,7 @@ function App() {
           <Suspense fallback={<p aria-busy="true">{t('Loading Resend…')}</p>}><Resend demo={demoSent} onDemoSend={sent => setDemoSent(items => [sent, ...items])}/></Suspense>
         </div> : <div className="stack">
           <Suspense fallback={<p aria-busy="true">{t('Loading deployment tools…')}</p>}><Deployments demo={demoDeployments} onDemoRetry={deployment=>setDemoDeployments(items=>[deployment,...items])}/></Suspense>
-          <Gateways/>
+          <Suspense fallback={<p aria-busy="true">{t('Loading AI gateways…')}</p>}><Gateways/></Suspense>
           <WorkersAi/>
         </div>}
       </main>

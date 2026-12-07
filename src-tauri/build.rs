@@ -89,6 +89,7 @@ fn main() {
         "cf_gateway_analytics",
         "cf_gateway_logs",
         "cf_gateway_routes",
+        "cf_gateway_history",
         "cf_workers",
         "cf_worker_detail",
         "cf_worker_versions",

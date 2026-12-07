@@ -132,6 +132,7 @@ pub fn run() {
             commands::cf_gateway_analytics,
             commands::cf_gateway_logs,
             commands::cf_gateway_routes,
+            commands::cf_gateway_history,
             commands::cf_workers,
             commands::cf_worker_detail,
             commands::cf_worker_versions,

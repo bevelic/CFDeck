@@ -20,6 +20,12 @@ pub struct Gateway {
     collect_logs: Option<bool>,
     rate_limiting_limit: Option<u32>,
     rate_limiting_interval: Option<u32>,
+    rate_limiting_technique: Option<String>,
+    cache_ttl: Option<u64>,
+    cache_invalidate_on_update: Option<bool>,
+    retry_max_attempts: Option<u32>,
+    retry_delay: Option<u32>,
+    retry_backoff: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -80,14 +86,17 @@ pub struct Route {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all(serialize = "camelCase"))]
-struct Deployment {
+pub struct Deployment {
     version_id: String,
+    deployment_id: Option<String>,
+    created_at: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
 struct Element {
     #[serde(rename = "type")]
     kind: String,
+    id: Option<String>,
     outputs: Outputs,
     properties: Option<ElementProperties>,
 }
@@ -107,6 +116,61 @@ struct Link {
 struct ElementProperties {
     provider: Option<String>,
     model: Option<String>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HistoryKind {
+    Versions,
+    Deployments,
+}
+
+#[derive(Deserialize)]
+struct HistoryEnvelope {
+    success: bool,
+    data: HistoryResponse,
+}
+
+#[derive(Deserialize)]
+struct HistoryResponse {
+    page: u32,
+    per_page: u32,
+    versions: Option<Vec<RouteVersion>>,
+    deployments: Option<Vec<Deployment>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind", content = "items")]
+pub enum HistoryBatch {
+    Versions(Vec<RouteVersion>),
+    Deployments(Vec<Deployment>),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+pub struct RouteVersion {
+    version_id: String,
+    created_at: Option<String>,
+    #[serde(deserialize_with = "active_flag", default)]
+    active: Option<bool>,
+    is_valid: Option<bool>,
+}
+
+fn active_flag<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<bool>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Flag {
+        Text(String),
+        Bool(bool),
+    }
+    Ok(match Option::<Flag>::deserialize(deserializer)? {
+        Some(Flag::Bool(flag)) => Some(flag),
+        Some(Flag::Text(value)) if value == "true" => Some(true),
+        Some(Flag::Text(value)) if value == "false" => Some(false),
+        _ => None,
+    })
 }
 
 const PAGE_SIZE: u32 = 25;
@@ -274,6 +338,66 @@ impl Cloudflare<'_> {
         })
     }
 
+    pub async fn gateway_history(
+        &self,
+        gateway: &str,
+        route: &str,
+        kind: HistoryKind,
+        page: u32,
+    ) -> Result<HistoryBatch> {
+        gateway_name(gateway)?;
+        if route.is_empty()
+            || route.len() > 128
+            || !route
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        {
+            return Err(AppError::new(
+                "validation",
+                "The gateway route identifier is invalid.",
+            ));
+        }
+        if !(1..=2000).contains(&page) {
+            return Err(AppError::new("validation", "Invalid page number."));
+        }
+        let tail = match kind {
+            HistoryKind::Versions => "versions",
+            HistoryKind::Deployments => "deployments",
+        };
+        let request = self
+            .request(
+                Method::GET,
+                &[
+                    "accounts",
+                    self.account_id(),
+                    "ai-gateway",
+                    "gateways",
+                    gateway,
+                    "routes",
+                    route,
+                    tail,
+                ],
+            )?
+            .query(&[("page", page), ("per_page", PAGE_SIZE)]);
+        let response: HistoryEnvelope = transport::json(request).await?;
+        if !response.success || response.data.page != page || response.data.per_page != PAGE_SIZE {
+            return Err(unexpected());
+        }
+        // 只传版本元数据；版本 data 可能包含完整路由和敏感配置，留在供应商端。
+        match kind {
+            HistoryKind::Versions => response
+                .data
+                .versions
+                .map(HistoryBatch::Versions)
+                .ok_or_else(unexpected),
+            HistoryKind::Deployments => response
+                .data
+                .deployments
+                .map(HistoryBatch::Deployments)
+                .ok_or_else(unexpected),
+        }
+    }
+
     pub async fn gateway_routes(&self, gateway: &str, page: u32) -> Result<Page<Route>> {
         gateway_name(gateway)?;
         let request = self
@@ -328,6 +452,20 @@ mod tests {
         assert!(safe.contains("elementId"));
         assert!(safe.contains("v1"));
         assert!(!safe.contains("private"));
+    }
+
+    #[test]
+    fn version_history_reports_active_without_returning_route_data() {
+        let data:HistoryEnvelope=serde_json::from_value(json!({"success":true,"data":{"page":1,"per_page":25,"versions":[
+            {"version_id":"v42","active":"true","is_valid":true,"created_at":"2026-12-07T01:00:00Z","data":"private configuration"},
+            {"version_id":"v41","active":"unknown","data":"private alternate"}
+        ]}})).unwrap();
+        let safe =
+            serde_json::to_value(HistoryBatch::Versions(data.data.versions.unwrap())).unwrap();
+        assert_eq!(safe["items"][0]["active"], true);
+        assert_eq!(safe["items"][0]["isValid"], true);
+        assert!(safe["items"][1]["active"].is_null());
+        assert!(!safe.to_string().contains("private"));
     }
 
     #[test]

@@ -798,6 +798,21 @@ pub async fn cf_gateway_routes(
 }
 
 #[tauri::command]
+pub async fn cf_gateway_history(
+    vault: State<'_, Vault>,
+    id: String,
+    gateway: String,
+    route: String,
+    kind: crate::providers::gateway::HistoryKind,
+    page: u32,
+) -> Result<crate::providers::gateway::HistoryBatch> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .gateway_history(&gateway, &route, kind, page)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_workers(
     vault: State<'_, Vault>,
     id: String,

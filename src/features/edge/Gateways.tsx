@@ -4,7 +4,7 @@ import { useLanguage } from '../../components/Language'
 import { Pagination } from '../../components/Pagination'
 import { Button } from '../../components/ui/button'
 import { useProviderQuery } from '../../model/useProviderQuery'
-import { gatewayApi, sampleGatewayAnalytics, sampleGatewayLogs, sampleGatewayRoutes, sampleGateways, summarizeGatewayLogs, type AnalyticsRange, type Gateway } from '../../model/gateway'
+import { gatewayApi, sampleGatewayAnalytics, sampleGatewayLogs, sampleGatewayRoutes, sampleGateways, summarizeGatewayLogs, type AnalyticsRange, type Gateway, type HistoryKind, type RouteDeployment } from '../../model/gateway'
 import type { Profile } from '../../model/live'
 
 export function Gateways({ profile, onSettings }: { profile?: Profile; onSettings?: () => void }) {
@@ -46,6 +46,7 @@ function GatewayDetail({ gateway, profileId }: { gateway: Gateway; profileId?: s
   const { t, language } = useLanguage()
   const [logPage, setLogPage] = useState(1)
   const [routePage, setRoutePage] = useState(1)
+  const [opened,setOpened]=useState<string>()
   const [range, setRange] = useState<AnalyticsRange>('today')
   const gatewayId = gateway.id
   const loadAnalytics = useCallback(() => gatewayApi.analytics(profileId ?? '', gatewayId, range), [profileId, gatewayId, range])
@@ -86,8 +87,19 @@ function GatewayDetail({ gateway, profileId }: { gateway: Gateway; profileId?: s
     <div className="record">
       <span className="record-name"><strong>{t('Gateway rate limit')}</strong><small>{t(gateway.collectLogs === true ? 'Default log collection enabled' : gateway.collectLogs === false ? 'Default log collection disabled' : 'Log collection not reported')}</small></span>
       <span className="mono">{gateway.rateLimitingLimit && gateway.rateLimitingInterval
-        ? t('{count} requests / {seconds}s', { count: gateway.rateLimitingLimit, seconds: gateway.rateLimitingInterval }) : '—'}</span>
+        ? t('{count} requests / {seconds}s', { count: gateway.rateLimitingLimit, seconds: gateway.rateLimitingInterval }) : '—'}
+        {gateway.rateLimitingTechnique && ' · '+t(gateway.rateLimitingTechnique)}</span>
     </div>
+    <div className="record">
+      <span className="record-name"><strong>{t('Default cache TTL')}</strong>
+        <small>{t(gateway.cacheInvalidateOnUpdate===true?'Cache invalidation on update enabled':gateway.cacheInvalidateOnUpdate===false?'Cache invalidation on update disabled':'Cache invalidation not reported')}</small></span>
+      <span className="mono">{gateway.cacheTtl==null?'—':t('{seconds} seconds',{seconds:number.format(gateway.cacheTtl)})}</span>
+    </div>
+    {(gateway.retryMaxAttempts!=null||gateway.retryDelay!=null||gateway.retryBackoff) && <div className="record">
+      <span className="record-name"><strong>{t('Default retry policy')}</strong><small>{gateway.retryBackoff?t(gateway.retryBackoff):'—'}</small></span>
+      <span>{gateway.retryMaxAttempts==null?'—':t('{count} attempts',{count:number.format(gateway.retryMaxAttempts)})}
+        {gateway.retryDelay==null?'':' · '+number.format(gateway.retryDelay)+' ms'}</span>
+    </div>}
     <div className="panel-head"><h3>{t('Legacy log metadata')}</h3>
       {profileId && <Button onClick={logs.refresh} aria-label={t('Refresh gateway logs')}><RefreshCw size={14}/>{t('Refresh')}</Button>}
     </div>
@@ -113,15 +125,21 @@ function GatewayDetail({ gateway, profileId }: { gateway: Gateway; profileId?: s
       : typeof routeData === 'string' ? <p className="notice" role="alert">{t(routeData)}</p>
       : <>
         {!routeData.items.length && <p className="muted">{t('No routes on this page.')}</p>}
-        {routeData.items.map(route => <div className="record" key={route.id}>
-          <span className="record-name"><strong>{route.name}</strong>
+        {routeData.items.map(route => <div className="stack" key={route.id}>
+          <div className="record"><span className="record-name"><strong>{route.name}</strong>
             <small className="mono">{route.deployment ? t('Deployed version {version}', { version: route.deployment.versionId }) : t('No deployment reported')}</small>
-            {route.elements.filter(step => step.type === 'model' && step.properties?.provider).map((step, index) => <small className="mono" key={index}>
-              {step.properties?.provider} / {step.properties?.model ?? '—'}{step.outputs.fallback ? ' · ' + t('Fallback configured') : ''}
-            </small>)}
+            {route.elements.filter(step => step.type === 'model' && step.properties?.provider).map((step, index) => {
+              const fallback=step.outputs.fallback
+              const next=fallback&&route.elements.find(item=>item.id===fallback.elementId)?.properties
+              return <small className="mono" key={step.id??index}>
+                {step.properties?.provider} / {step.properties?.model ?? '—'}{next?.provider?' · '+t('Falls back to {provider} / {model}',{provider:next.provider,model:next.model??'—'}):fallback?' · '+t('Fallback configured'):''}
+              </small>
+            })}
           </span>
+          <Button aria-expanded={opened===route.id} onClick={()=>setOpened(value=>value===route.id?undefined:route.id)}>{t('Route history')}</Button></div>
+          {opened===route.id&&<RouteHistory profileId={profileId} gateway={gatewayId} route={route.id} deployment={route.deployment}/>}
         </div>)}
-        <Pagination page={routePage} total={routeData.totalPages} count={routeData.items.length} pageSize={25} onPage={setRoutePage}/>
+        <Pagination page={routePage} total={routeData.totalPages} count={routeData.items.length} pageSize={25} onPage={page=>{setOpened(undefined);setRoutePage(page)}}/>
       </>}
   </>
 
@@ -134,4 +152,36 @@ function GatewayDetail({ gateway, profileId }: { gateway: Gateway; profileId?: s
         <small>{t('{included} of {total} rows report both token counts', { included: sample.tokenCoverage, total: logs.length })}</small></span>
     </div>
   }
+}
+
+
+function RouteHistory({profileId,gateway,route,deployment}: {profileId?:string;gateway:string;route:string;deployment:RouteDeployment|null}) {
+  const {t,language}=useLanguage()
+  const [kind,setKind]=useState<HistoryKind>('versions')
+  const [page,setPage]=useState(1)
+  const load=useCallback(()=>gatewayApi.history(profileId!,gateway,route,kind,page),[profileId,gateway,route,kind,page])
+  const query=useProviderQuery(profileId?load:undefined)
+  const data=profileId?query.data:kind==='versions'?{kind:'versions' as const,items:[{versionId:'sample-v4',createdAt:null,active:true,isValid:true}]}
+    :{kind:'deployments' as const,items:deployment?[deployment]:[]}
+  const dates=new Intl.DateTimeFormat(language,{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'})
+  function date(raw?:string|null){const when=raw?new Date(raw):null;return when&&!Number.isNaN(when.getTime())?dates.format(when)+' UTC':'—'}
+  return <div className="notice stack">
+    <div className="actions">
+      {(['versions','deployments'] as const).map(tab=><Button key={tab} aria-pressed={kind===tab} onClick={()=>{setKind(tab);setPage(1)}}>{t(tab==='versions'?'Route versions':'Route deployments')}</Button>)}
+      {profileId&&<Button onClick={query.refresh}>{t('Refresh')}</Button>}
+    </div>
+    {typeof data==='string'?<p role="alert">{t(data)}</p>:!data?<p aria-busy="true">{t('Loading route history…')}</p>
+      :<>
+        {!data.items.length&&<p>{t('No route history on this page.')}</p>}
+        {data.kind==='versions'?data.items.map(item=><div className="record" key={item.versionId}>
+          <span className="record-name"><strong>{item.versionId}</strong><small>{date(item.createdAt)}</small></span>
+          <span className="tag">{t(item.active===true?'Active version':item.active===false?'Inactive version':'Active state unknown')}</span>
+          {item.isValid===false&&<span className="tag">{t('Invalid configuration')}</span>}
+        </div>):data.items.map(item=><div className="record" key={item.deploymentId??item.versionId}>
+          <span className="record-name"><strong>{item.versionId}</strong><small>{item.deploymentId??'—'} · {date(item.createdAt)}</small></span>
+          {item.deploymentId&&item.deploymentId===deployment?.deploymentId&&<span className="tag">{t('Current route deployment')}</span>}
+        </div>)}
+        <Pagination page={page} total={page===2000?2000:null} count={data.items.length} pageSize={25} onPage={setPage}/>
+      </>}
+  </div>
 }
