@@ -37,8 +37,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-26
-            target: aarch64-apple-darwin
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
           - runner: windows-2025
             target: x86_64-pc-windows-msvc
     name: Rust (${{ matrix.target }})
@@ -58,6 +58,11 @@ jobs:
       - run: cargo +1.100.1 fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo +1.100.1 clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
       - run: cargo +1.100.1 test --manifest-path src-tauri/Cargo.toml --locked
+      - name: Check the Apple Silicon target
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add --toolchain 1.100.1 aarch64-apple-darwin
+          cargo +1.100.1 check --manifest-path src-tauri/Cargo.toml --locked --target aarch64-apple-darwin
 
   packaging:
     if: >-
