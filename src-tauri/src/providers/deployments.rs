@@ -35,6 +35,25 @@ pub struct WorkerDeployment {
 }
 
 #[derive(Serialize, Deserialize)]
+pub struct WorkerBinding {
+    name: String,
+    #[serde(rename = "type")]
+    kind: String,
+}
+
+#[derive(Deserialize)]
+struct WorkerVersionDetail {
+    id: uuid::Uuid,
+    resources: WorkerVersionResources,
+}
+
+#[derive(Deserialize)]
+struct WorkerVersionResources {
+    #[serde(default)]
+    bindings: Vec<WorkerBinding>,
+}
+
+#[derive(Serialize, Deserialize)]
 pub struct WorkerDomain {
     hostname: String,
     environment: Option<String>,
@@ -115,6 +134,7 @@ struct CanonicalPagesDeployment {
     canonical_deployment: Option<PagesDeployment>,
 }
 static PAGES_WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static WORKER_WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Serialize)]
 pub struct PagesDetail {
@@ -144,6 +164,108 @@ fn paginate(request: RequestBuilder, page: u32, per_page: u32) -> Result<Request
 }
 
 impl Cloudflare<'_> {
+    async fn worker_version_detail(
+        &self,
+        script: &str,
+        version: uuid::Uuid,
+    ) -> Result<WorkerVersionDetail> {
+        validate_name(script)?;
+        let response: WorkerVersionDetail = transport::cloudflare(self.request(
+            Method::GET,
+            &[
+                "accounts",
+                self.account_id(),
+                "workers",
+                "scripts",
+                script,
+                "versions",
+                &version.to_string(),
+            ],
+        )?)
+        .await?;
+        if response.id != version {
+            return Err(AppError::new(
+                "response",
+                "Cloudflare returned a different Worker version.",
+            ));
+        }
+        Ok(response)
+    }
+
+    pub async fn worker_bindings(
+        &self,
+        script: &str,
+        version: uuid::Uuid,
+    ) -> Result<Vec<WorkerBinding>> {
+        Ok(self
+            .worker_version_detail(script, version)
+            .await?
+            .resources
+            .bindings)
+    }
+
+    pub async fn worker_rollback(
+        &self,
+        script: &str,
+        version: uuid::Uuid,
+        expected_current: uuid::Uuid,
+    ) -> Result<WorkerDeployment> {
+        self.require_write()?;
+        validate_name(script)?;
+        let _guard = WORKER_WRITE
+            .try_lock()
+            .map_err(|_| AppError::new("busy", "Another Worker rollback is in progress."))?;
+        let version_id = version.to_string();
+        let expected = expected_current.to_string();
+        self.worker_version_detail(script, version).await?;
+        let deployments = self.worker_deployments(script).await?;
+        if !worker_rollback_allowed(&deployments, &expected, &version_id) {
+            return Err(AppError::new(
+                "conflict",
+                "Worker traffic changed or the version is no longer in recent deployment history. Refresh before retrying.",
+            ));
+        }
+        // 绝不绕过供应商的资源或 Durable Object 迁移校验；超时后只读取，不重发。
+        let applied = transport::cloudflare::<WorkerDeployment>(
+            self.request(
+                Method::POST,
+                &[
+                    "accounts",
+                    self.account_id(),
+                    "workers",
+                    "scripts",
+                    script,
+                    "deployments",
+                ],
+            )?
+            .json(&json!({
+                "strategy": "percentage",
+                "versions": [{"version_id":version_id,"percentage":100}],
+            })),
+        )
+        .await;
+        let written_id = match applied {
+            Err(error)
+                if error
+                    .status
+                    .is_some_and(|status| (400..500).contains(&status) && status != 408) =>
+            {
+                return Err(error);
+            }
+            Ok(deployment) => Some(deployment.id),
+            Err(_) => None,
+        };
+        let current = self
+            .worker_deployments(script)
+            .await
+            .ok()
+            .and_then(|items| items.into_iter().next());
+        current.filter(|item| item.id != expected
+            && written_id.as_ref().is_none_or(|id| item.id == *id)
+            && worker_full_traffic(item, &version_id))
+            .ok_or_else(|| AppError::new("unknown_outcome", "Cloudflare did not confirm the Worker rollback. Refresh traffic before trying again."))
+    }
+
     pub async fn worker_versions(&self, script: &str, page: u32) -> Result<Vec<WorkerRelease>> {
         validate_name(script)?;
         #[derive(Deserialize)]
@@ -476,6 +598,25 @@ impl Cloudflare<'_> {
     }
 }
 
+fn worker_full_traffic(deployment: &WorkerDeployment, target: &str) -> bool {
+    matches!(&deployment.versions[..], [version] if version.version_id == target && version.percentage == Some(100.0))
+}
+
+fn worker_rollback_allowed(deployments: &[WorkerDeployment], expected: &str, target: &str) -> bool {
+    deployments.split_first().is_some_and(|(current, history)| {
+        current.id == expected
+            && !worker_full_traffic(current, target)
+            && history.iter().any(|item| {
+                item.versions.iter().any(|version| {
+                    version.version_id == target
+                        && version
+                            .percentage
+                            .is_some_and(|percentage| percentage > 0.0)
+                })
+            })
+    })
+}
+
 fn rollback_candidate(deployment: &PagesDeployment) -> bool {
     deployment.is_skipped != Some(true)
         && deployment.environment.as_deref() == Some("production")
@@ -496,6 +637,115 @@ fn retryable(deployment: &PagesDeployment) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn worker_rollback_leaves_changed_traffic_alone_and_checks_after_one_post() {
+        use crate::core::profile::Credential;
+        use std::time::Duration;
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::TcpListener;
+
+        const VERSION: &str = "a0000000-0000-4000-8000-000000000001";
+        const OTHER: &str = "a0000000-0000-4000-8000-000000000002";
+        const CURRENT: &str = "b0000000-0000-4000-8000-000000000001";
+        const HISTORY: &str = "b0000000-0000-4000-8000-000000000002";
+        const AFTER: &str = "b0000000-0000-4000-8000-000000000003";
+        const ROOT: &str = "/client/v4/accounts/fixture/workers/scripts/example";
+        tauri::async_runtime::block_on(async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let origin = format!("http://{}/", listener.local_addr().unwrap())
+                .parse()
+                .unwrap();
+            let credential = Credential {
+                secret: "fixture-token".into(),
+                resource: "fixture".into(),
+                origin: None,
+                key_id: None,
+                bucket: None,
+                allow_writes: true,
+            };
+            let client = Cloudflare::fixture(origin, &credential);
+            let server = async {
+                for step in 0..7 {
+                    let (socket, _) = listener.accept().await.unwrap();
+                    let mut reader = BufReader::new(socket);
+                    let mut request = String::new();
+                    reader.read_line(&mut request).await.unwrap();
+                    let mut size = 0usize;
+                    loop {
+                        let mut header = String::new();
+                        if reader.read_line(&mut header).await.unwrap() == 0 || header == "\r\n" {
+                            break;
+                        }
+                        if let Some((name, value)) = header.split_once(':')
+                            && name.eq_ignore_ascii_case("content-length")
+                        {
+                            size = value.trim().parse().unwrap();
+                        }
+                    }
+                    let (status, result) = match step {
+                        0 | 1 | 3 => {
+                            assert!(
+                                request.starts_with(&format!("GET {ROOT}/versions/{VERSION} "))
+                            );
+                            (
+                                200,
+                                json!({"id":VERSION,"resources":{"bindings":[
+                                    {"name":"CONFIG","type":"plain_text","text":"discard-fixture-value"}
+                                ]}}),
+                            )
+                        }
+                        2 | 4 | 6 => {
+                            assert!(request.starts_with(&format!("GET {ROOT}/deployments?")));
+                            let active = if step == 6 {
+                                json!({"id":AFTER,"versions":[{"version_id":VERSION,"percentage":100}]})
+                            } else {
+                                json!({"id":CURRENT,"versions":[{"version_id":OTHER,"percentage":100}]})
+                            };
+                            (
+                                200,
+                                json!({"deployments":[active,{"id":HISTORY,"versions":[{"version_id":VERSION,"percentage":100}]}]}),
+                            )
+                        }
+                        _ => {
+                            assert!(request.starts_with(&format!("POST {ROOT}/deployments ")));
+                            let mut body = vec![0; size];
+                            reader.read_exact(&mut body).await.unwrap();
+                            assert_eq!(
+                                serde_json::from_slice::<Value>(&body).unwrap(),
+                                json!({
+                                    "strategy":"percentage","versions":[{"version_id":VERSION,"percentage":100}]
+                                })
+                            );
+                            (503, Value::Null)
+                        }
+                    };
+                    let body = json!({"success":status==200,"result":result}).to_string();
+                    reader.get_mut().write_all(format!("HTTP/1.1 {status} fixture\r\nConnection: close\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
+                }
+            };
+            let run = async {
+                let version = VERSION.parse().unwrap();
+                let bindings = client.worker_bindings("example", version).await.unwrap();
+                assert_eq!(
+                    serde_json::to_value(bindings).unwrap(),
+                    json!([{"name":"CONFIG","type":"plain_text"}])
+                );
+                let stale = client
+                    .worker_rollback("example", version, HISTORY.parse().unwrap())
+                    .await;
+                assert_eq!(stale.err().unwrap().kind, "conflict");
+                let confirmed = client
+                    .worker_rollback("example", version, CURRENT.parse().unwrap())
+                    .await
+                    .unwrap();
+                assert_eq!(confirmed.id, AFTER);
+            };
+            tokio::time::timeout(Duration::from_secs(10), join(server, run))
+                .await
+                .unwrap();
+        });
+    }
 
     #[test]
     fn pages_uses_the_latest_reported_stage_and_never_exports_build_secrets() {

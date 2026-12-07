@@ -19,7 +19,7 @@
 - Review and delete up to 25 selected R2 objects at a time with a separate result for each object.
 - Copy an object of up to 256 MiB in the same bucket without overwriting an existing key.
 - Approve or revoke individual advertised subnet routes in Tailscale and Headscale. View Access app and policy details and Pangolin private resources.
-- Manage Pages custom domains and roll back production to a selected successful deployment. Browse Worker versions, zone routes and the Workers AI catalog. Select a date range for AI Gateway analytics.
+- Manage Pages custom domains and roll back production to a selected successful deployment. Inspect Worker version bindings and zone routes, and review a rollback before sending all traffic to a recently deployed version. Browse the Workers AI catalog and select a date range for AI Gateway analytics.
 
 ## [1.0.1]
 

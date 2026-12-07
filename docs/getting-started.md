@@ -55,7 +55,7 @@ For Cloudflare Zero Trust, open **Network → Cloudflare Tunnel**. Add, rename o
 
 Under **Access applications**, expand a self-hosted application to manage its own policies. Use an unused precedence number and review the effect before confirming. To edit a policy shared by several applications, open **Reusable Access policies**.
 
-In **Edge & AI**, review Worker versions, custom domains and zone routes. In a Pages project, manage custom domains, retry a failed build or review a production rollback to a successful deployment. Cloudflare can accept a retry before the deployment starts.
+In **Edge & AI**, review Worker versions, binding names and types, custom domains and zone routes. For a version in the 10 most recent deployments, review the live traffic split before rolling back. Rollback sends all requests to the selected version across the Worker's routes and domains. It does not restore data or bypass Cloudflare's deployment checks, and can take time to reach the entire network. For Pages, manage custom domains, retry a failed build or review a production rollback to a successful deployment. Cloudflare can accept a retry before the deployment starts.
 
 AI Gateway shows requests, cache hits and tokens from sampled Cloudflare GraphQL analytics. Choose today (UTC), the last seven days or the last 30 days. Data availability depends on the account. The Legacy Logs panel reports separate samples for the current page and does not open individual prompt or response bodies. Newer Gateway accounts may use [Workers Logs](https://developers.cloudflare.com/ai-gateway/observability/logging/); check the Cloudflare dashboard when the legacy panel has no data. A route with a fallback branch does not indicate whether the provider is currently reachable.
 

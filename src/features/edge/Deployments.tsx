@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/button'
 import { useProviderQuery } from '../../model/useProviderQuery'
 import { errorText, type Profile } from '../../model/live'
 import { dnsApi } from '../../model/dns'
-import { deployApi,retryable,samplePages,sampleProjects,sampleWorker,sampleWorkers,stageLabel,type PagesDeployment,type PagesDomainChange } from '../../model/deployments'
+import { deployApi,retryable,samplePages,sampleProjects,sampleWorker,sampleWorkers,stageLabel,type PagesDeployment,type PagesDomainChange,type WorkerDeployment } from '../../model/deployments'
 
 type Workspace = {profile: Profile;onSettings:()=>void} | {demo: PagesDeployment[];onDemoRetry:(next:PagesDeployment)=>void}
 
@@ -18,13 +18,15 @@ export function Deployments(workspace: Workspace) {
     </section>
   }
   return <div className="stack">
-    <Workers id={'profile' in workspace ? workspace.profile.id : undefined}/>
+    <Workers profile={'profile' in workspace ? workspace.profile : undefined}/>
     <Pages {...workspace}/>
   </div>
 }
 
-function Workers({id}: {id?:string}) {
+function Workers({profile}: {profile?:Profile}) {
   const {t}=useLanguage()
+  const id=profile?.id
+  const canWrite=profile?.credentials.some(item=>item.provider==='cloudflare' && item.allowWrites) ?? false
   const [selected,setSelected]=useState('')
   const load=useCallback(()=>deployApi.workers(id!),[id])
   const query=useProviderQuery(id?load:undefined)
@@ -42,21 +44,23 @@ function Workers({id}: {id?:string}) {
             </span>
             <Button aria-expanded={selected===worker.id} onClick={()=>setSelected(value=>value===worker.id?'':worker.id)}>{t('Worker details')}</Button>
           </div>
-          {selected===worker.id && <WorkerDetails id={id} script={worker.id}/>}
+          {selected===worker.id && <WorkerDetails key={`${id}:${worker.id}`} id={id} script={worker.id} canWrite={canWrite}/>}
         </div>)}
         {!workers.length && <p>{t('No Workers returned.')}</p>}
       </>}
   </section>
 }
 
-function WorkerDetails({id,script}: {id?:string;script:string}) {
+function WorkerDetails({id,script,canWrite}: {id?:string;script:string;canWrite:boolean}) {
   const {t,language}=useLanguage()
+  const [feedback,setFeedback]=useState<{message:string;ok:boolean}>()
   const load=useCallback(()=>deployApi.worker(id!,script),[id,script])
   const query=useProviderQuery(id?load:undefined)
   const data=id?query.data:sampleWorker
   if (!data) return <p aria-busy="true">{t('Loading Worker details…')}</p>
   if (typeof data==='string') return <div className="notice" role="alert">{t(data)} <Button onClick={query.refresh}>{t('Retry')}</Button></div>
   return <div className="stack">
+    {feedback && <p role={feedback.ok?'status':'alert'}>{t(feedback.message)}</p>}
     <h3>{t('Custom domains')}</h3>
     {'Ok' in data.domains ? <>
       {data.domains.Ok.map(domain=><div className="record" key={domain.hostname}>
@@ -77,30 +81,79 @@ function WorkerDetails({id,script}: {id?:string;script:string}) {
       </div>)}
       {!data.deployments.Ok.length && <p>{t('No deployments returned.')}</p>}
     </> : <p role="alert">{t(data.deployments.Err.message)}</p>}
-    {id && <WorkerHistory id={id} script={script}/>}
+    {id && <WorkerHistory id={id} script={script} canWrite={canWrite}
+      deployments={'Ok' in data.deployments ? data.deployments.Ok : []}
+      onRollback={result=>{setFeedback(result);query.refresh()}}/>}
   </div>
 }
 
-function WorkerHistory({id,script}: {id:string;script:string}) {
+function WorkerHistory({id,script,canWrite,deployments,onRollback}: {
+  id:string;script:string;canWrite:boolean;deployments:WorkerDeployment[];onRollback:(result:{message:string;ok:boolean})=>void
+}) {
   const {t}=useLanguage()
   const [page,setPage]=useState(1)
   const [zonePage,setZonePage]=useState(1)
   const [zone,setZone]=useState('')
+  const [versionId,setVersionId]=useState('')
+  const [review,setReview]=useState<{target:string;current:WorkerDeployment}>()
+  const [typed,setTyped]=useState('')
+  const [busy,setBusy]=useState(false)
   const loadVersions=useCallback(()=>deployApi.versions(id,script,page),[id,script,page])
   const loadZones=useCallback(()=>dnsApi.zones(id,zonePage),[id,zonePage])
   const loadRoutes=useCallback(()=>deployApi.workerRoutes(id,script,zone),[id,script,zone])
+  const loadBindings=useCallback(()=>deployApi.workerBindings(id,script,versionId),[id,script,versionId])
   const {data:versions}=useProviderQuery(loadVersions)
   const {data:zones}=useProviderQuery(loadZones)
   const {data:routes}=useProviderQuery(zone?loadRoutes:undefined)
+  const bindings=useProviderQuery(versionId?loadBindings:undefined)
+  const [current,...history]=deployments
+  async function rollback() {
+    if (busy || !canWrite || !review || typed!==script) return
+    setBusy(true)
+    let result:{message:string;ok:boolean}
+    try {
+      await deployApi.workerRollback(id,script,review.target,review.current.id)
+      result={message:'Cloudflare now reports 100% traffic to the selected Worker version.',ok:true}
+    } catch (problem) {
+      result={message:errorText(problem),ok:false}
+    }
+    setBusy(false);setReview(undefined);setTyped('');onRollback(result)
+  }
   return <div className="stack">
     <h3>{t('Version history')}</h3>
+    {canWrite && <p className="muted">{t('Rollback is available for versions in recent deployment history.')}</p>}
     {typeof versions==='string' ? <p role="alert">{t(versions)}</p> : versions ? <>
-      {versions.map(version=><div className="record" key={version.id}><span className="record-name">
+      {versions.map(version=><div className="stack" key={version.id}><div className="record"><span className="record-name">
         <strong>{version.id}</strong><small>{[version.number!=null?'#'+version.number:null,version.metadata?.createdOn,version.metadata?.source].filter(Boolean).join(' · ')}</small>
-      </span></div>)}
+      </span>
+      <Button aria-expanded={versionId===version.id} onClick={()=>setVersionId(value=>value===version.id?'':version.id)} disabled={busy}>{t('Bindings')}</Button>
+      {canWrite && current && !current.versions.some(item=>item.versionId===version.id && item.percentage===100)
+        && history.some(item=>item.versions.some(allocation=>allocation.versionId===version.id && (allocation.percentage??0)>0)) &&
+        <Button disabled={busy||!!review} onClick={()=>setReview({target:version.id,current})}>{t('Review Worker rollback')}</Button>}
+      </div>
+      {versionId===version.id && <div className="notice stack">
+        <p>{t('Only binding names and types are shown. Values are hidden.')}</p>
+        {typeof bindings.data==='string' ? <div role="alert">{t(bindings.data)} <Button onClick={bindings.refresh}>{t('Retry')}</Button></div> : bindings.data ? (
+          bindings.data.length ? bindings.data.map((item,index)=><div className="record" key={`${item.name}:${item.type}:${index}`}>
+            <strong className="record-name">{item.name}</strong> <span className="tag">{item.type}</span>
+          </div>) : <p>{t('No bindings reported for this version.')}</p>
+        ) : <p aria-busy="true">{t('Loading bindings…')}</p>}
+      </div>}
+      </div>)}
       {!versions.length && <p>{t('No versions on this page.')}</p>}
-      <Pagination page={page} total={null} count={versions.length} pageSize={15} onPage={setPage}/>
+      <Pagination page={page} total={null} count={versions.length} pageSize={15} onPage={next=>{if(!review&&!busy){setVersionId('');setPage(next)}}}/>
     </> : <p aria-busy="true">{t('Loading Worker details…')}</p>}
+    {review && <form className="notice stack" onSubmit={event=>{event.preventDefault();void rollback()}}>
+      <p>{t('Send 100% of traffic for {worker} to the selected version. This affects every route and domain and does not restore stored data.',{worker:script})}</p>
+      <span className="record-name"><strong>{review.target}</strong></span>
+      <p>{t('Current traffic')}</p>
+      {review.current.versions.map(item=><span className="record-name" key={item.versionId}>{item.versionId} · {item.percentage==null?t('Unknown'):`${item.percentage}%`}</span>)}
+      <label>{t('Type {worker} to confirm',{worker:script})}<input value={typed} onChange={event=>setTyped(event.target.value)} disabled={busy} autoComplete="off" required/></label>
+      <div className="actions">
+        <Button type="submit" variant="danger" disabled={busy || typed!==script}>{t('Confirm Worker rollback')}</Button>
+        <Button type="button" disabled={busy} onClick={()=>{setReview(undefined);setTyped('')}}>{t('Cancel')}</Button>
+      </div>
+    </form>}
     <h3>{t('Zone routes')}</h3>
     {typeof zones==='string' ? <p role="alert">{t(zones)}</p> : zones ? <>
       <label className="inline-label">{t('Zone')}<select value={zone} onChange={event=>setZone(event.target.value)}>

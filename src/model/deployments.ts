@@ -3,10 +3,11 @@ import type { ListPage } from './dns'
 
 type Outcome<T> = {Ok:T} | {Err:{message:string}}
 export type Worker = {id:string;modifiedOn:string|null;lastDeployedFrom:string|null}
-type WorkerDeployment = {id:string;createdOn:string|null;source:string|null;versions:{versionId:string;percentage:number|null}[]}
+export type WorkerDeployment = {id:string;createdOn:string|null;source:string|null;versions:{versionId:string;percentage:number|null}[]}
 type WorkerDomain = {hostname:string;enabled:boolean|null;environment:string|null}
 type WorkerDetail = {deployments:Outcome<WorkerDeployment[]>;domains:Outcome<WorkerDomain[]>}
 type WorkerRelease = {id:string;number:number|null;metadata:{createdOn:string|null;source:string|null}|null}
+type WorkerBinding = {name:string;type:string}
 type WorkerRoute = {id:string;pattern:string;script:string|null}
 export type PagesDeployment = {
   id:string;environment:string|null;createdOn:string|null;latestStage:{name:string;status:string}|null;isSkipped:boolean|null
@@ -33,6 +34,9 @@ export const deployApi = {
   workers: (id:string) => invoke<Worker[]>('cf_workers',{id}),
   worker: (id:string,script:string) => invoke<WorkerDetail>('cf_worker_detail',{id,script}),
   versions: (id:string,script:string,page:number) => invoke<WorkerRelease[]>('cf_worker_versions',{id,script,page}),
+  workerBindings: (id:string,script:string,version:string) => invoke<WorkerBinding[]>('cf_worker_bindings',{id,script,version}),
+  workerRollback: (id:string,script:string,version:string,expectedCurrent:string) =>
+    invoke<WorkerDeployment>('cf_worker_rollback',{id,script,version,expectedCurrent}),
   workerRoutes: (id:string,script:string,zone:string) => invoke<WorkerRoute[]>('cf_worker_zone_routes',{id,script,zone}),
   projects: (id:string,page:number) => invoke<ListPage<Project>>('cf_pages_projects',{id,page}),
   pages: (id:string,project:string,deploymentPage:number,domainPage:number) =>

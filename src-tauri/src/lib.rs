@@ -129,6 +129,8 @@ pub fn run() {
             commands::cf_workers,
             commands::cf_worker_detail,
             commands::cf_worker_versions,
+            commands::cf_worker_bindings,
+            commands::cf_worker_rollback,
             commands::cf_worker_zone_routes,
             commands::cf_pages_projects,
             commands::cf_pages_detail,

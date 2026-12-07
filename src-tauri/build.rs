@@ -86,6 +86,8 @@ fn main() {
         "cf_workers",
         "cf_worker_detail",
         "cf_worker_versions",
+        "cf_worker_bindings",
+        "cf_worker_rollback",
         "cf_worker_zone_routes",
         "cf_pages_projects",
         "cf_pages_detail",

@@ -771,6 +771,33 @@ pub async fn cf_worker_versions(
 }
 
 #[tauri::command]
+pub async fn cf_worker_bindings(
+    vault: State<'_, Vault>,
+    id: String,
+    script: String,
+    version: uuid::Uuid,
+) -> Result<Vec<crate::providers::deployments::WorkerBinding>> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .worker_bindings(&script, version)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_worker_rollback(
+    vault: State<'_, Vault>,
+    id: String,
+    script: String,
+    version: uuid::Uuid,
+    expected_current: uuid::Uuid,
+) -> Result<crate::providers::deployments::WorkerDeployment> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .worker_rollback(&script, version, expected_current)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_worker_zone_routes(
     vault: State<'_, Vault>,
     id: String,
