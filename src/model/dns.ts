@@ -46,6 +46,8 @@ export type ListPage<T> = { items: T[]; totalPages: number | null }
 export type DnsBatchChange = 'remove' | 'enableProxy' | 'disableProxy'
 export type DnsBatchTarget = {id:string;revision:string}
 export type DnsBatchResult = {id:string;confirmed:boolean}
+export type DnsImportPreview = {zone:string;fingerprint:string|null;records:{name:string;kind:string;ttl:number;content:string;blocked:string|null}[]}
+export type DnsImportResult = {recsAdded:number;totalRecordsParsed:number}
 
 export function demoChange(rows: DnsRow[], zone: Zone, change: DnsChange) {
   if (change.operation === 'proxy') return rows.map(row => row.id === change.id && row.proxiable
@@ -69,6 +71,8 @@ export const dnsApi = {
   change: (id: string, zone: string, change: DnsChange) => invoke<DnsRow | null>('cf_dns_change', { id, zone, change }),
   exportZone: (id:string,zone:string) => invoke<boolean>('cf_dns_export',{id,zone}),
   batch: (id:string,zone:string,targets:DnsBatchTarget[],change:DnsBatchChange) => invoke<DnsBatchResult[]>('cf_dns_batch',{id,zone,targets,change}),
+  previewImport: (id:string,zone:string,text:string) => invoke<DnsImportPreview>('cf_dns_import_preview',{id,zone,text}),
+  applyImport: (id:string,zone:string,text:string,fingerprint:string) => invoke<DnsImportResult>('cf_dns_import',{id,zone,text,fingerprint}),
 }
 
 export type DomainHit = {

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::*;
 
 const MAX_BATCH: usize = 25;
-static BATCH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(super) static BATCH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Deserialize)]
 pub struct BatchTarget {

@@ -89,6 +89,8 @@ textarea { resize: vertical; }
 .file-drop { display: flex; align-items: center; justify-content: center; position: relative; gap: 9px; padding: 15px; border: 1px dashed var(--line); border-radius: 8px; margin-bottom: 12px; }
 .file-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .file-drop:focus-within { outline: 2px solid var(--accent); }
+.dns-import-file { display: grid; gap: 4px; min-width: 0; }
+.dns-import-file input { width: min(100%, 320px); min-width: 0; }
 .bottom-nav { display: none; }
 .dialog-overlay { position: fixed; inset: 0; background: #0009; z-index: 10; }
 .palette { z-index: 11; position: fixed; top: 14vh; left: 50%; transform: translateX(-50%); width: min(520px, calc(100% - 28px)); background: var(--panel); border: 1px solid #ffffff34; border-radius: 11px; }

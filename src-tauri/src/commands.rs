@@ -993,6 +993,33 @@ pub async fn cf_dns_batch(
 }
 
 #[tauri::command]
+pub async fn cf_dns_import_preview(
+    vault: State<'_, Vault>,
+    id: String,
+    zone: String,
+    text: String,
+) -> Result<crate::providers::cloudflare::ImportPreview> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .preview_zone_import(&zone, &text)
+        .await
+}
+
+#[tauri::command]
+pub async fn cf_dns_import(
+    vault: State<'_, Vault>,
+    id: String,
+    zone: String,
+    text: String,
+    fingerprint: String,
+) -> Result<crate::providers::cloudflare::ImportResult> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .apply_zone_import(&zone, &text, &fingerprint)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_ssl(
     vault: State<'_, Vault>,
     id: String,

@@ -9,6 +9,8 @@ use crate::core::{
 
 mod dns_batch;
 pub use dns_batch::{BatchChange, BatchItemResult, BatchTarget};
+mod dns_import;
+pub use dns_import::{ImportPreview, ImportResult};
 
 const ROOT: &str = "https://api.cloudflare.com";
 const PAGE_SIZE: u16 = 50;

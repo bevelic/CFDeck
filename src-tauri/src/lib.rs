@@ -65,6 +65,8 @@ pub fn run() {
             commands::cf_dns_change,
             commands::cf_dns_export,
             commands::cf_dns_batch,
+            commands::cf_dns_import_preview,
+            commands::cf_dns_import,
             commands::cf_ssl,
             commands::cf_registrations,
             commands::cf_registration,
