@@ -12,7 +12,6 @@ import { Button } from './components/ui/button'
 import { LanguageSelector, useLanguage } from './components/Language'
 import { commandRank, freshDemo, fuzzy, zones } from './demo/scenario'
 import { EmailRouting } from './features/tools/EmailRouting'
-import { DemoR2 } from './features/tools/DemoR2'
 import { ShareInbox, useAndroidShare } from './features/tools/ShareInbox'
 import { Resend } from './features/tools/Resend'
 import { TailnetPanel } from './features/network/TailnetPanel'
@@ -37,6 +36,7 @@ import { sampleGatewayAnalytics } from './model/gateway'
 
 const Deployments = lazy(() => import('./features/edge/Deployments').then(module => ({default:module.Deployments})))
 const ZeroTrust = lazy(() => import('./features/network/ZeroTrust').then(module => ({default:module.ZeroTrust})))
+const DemoR2 = lazy(() => import('./features/tools/DemoR2').then(module => ({default:module.DemoR2})))
 
 const shortcutPreference = 'cfdeck.desktop.globalShortcut'
 
@@ -323,8 +323,10 @@ function App() {
           <Suspense fallback={<p aria-busy="true">{t('Loading Cloudflare tunnels…')}</p>}><ZeroTrust/></Suspense>
           <Pangolin/>
         </div> : page === 'tools' ? <div className="stack">
-          <DemoR2 demo={demo} update={next => setDemo(state => ({...state,...next}))}
-            incomingFile={incomingFile} consume={() => setIncomingFile(undefined)}/>
+          <Suspense fallback={<p aria-busy="true">{t('Loading objects…')}</p>}>
+            <DemoR2 demo={demo} update={next => setDemo(state => ({...state,...next}))}
+              incomingFile={incomingFile} consume={() => setIncomingFile(undefined)}/>
+          </Suspense>
           <EmailRouting aliasTarget={aliasTarget} demo={demoMail} onDemoChange={setDemoMail}/>
           <Resend demo={demoSent} onDemoSend={sent => setDemoSent(items => [sent, ...items])}/>
         </div> : <div className="stack">
