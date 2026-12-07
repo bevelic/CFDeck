@@ -27,7 +27,7 @@ impl StorageClass {
 #[serde(rename_all(serialize = "camelCase"))]
 pub struct Bucket {
     name: String,
-    creation_date: Option<String>,
+    pub(super) creation_date: Option<String>,
     location: Option<String>,
     jurisdiction: Option<String>,
     storage_class: Option<StorageClass>,
@@ -151,7 +151,7 @@ pub async fn list(
     })
 }
 
-fn written(result: Result<Value>, missing: bool) -> Result<()> {
+pub(super) fn written(result: Result<Value>, missing: bool) -> Result<()> {
     match result {
         Err(e)
             if e.status

@@ -15,6 +15,7 @@
 - Filter DNS records on the server. Edit CAA, SRV, HTTPS and SVCB records, comments and tags. Review Edge certificate expiration and Registrar details. Edit Bulk Redirect list descriptions and detach CFDeck-managed rules.
 - Download R2 objects privately with S3 credentials, inspect object metadata, and detach custom domains. Manage regular email forwarding rules and request verification for a new destination. Check the status of an individual Resend message.
 - Find and create R2 buckets in the default jurisdiction. Change the storage class for new objects or remove an empty bucket after review.
+- View, replace or remove an R2 bucket’s CORS policy after reviewing the full JSON.
 - Approve or revoke individual advertised subnet routes in Tailscale and Headscale. View Access app and policy details and Pangolin private resources.
 - Manage Pages custom domains and roll back production to a selected successful deployment. Browse Worker versions, zone routes and the Workers AI catalog. Select a date range for AI Gateway analytics.
 

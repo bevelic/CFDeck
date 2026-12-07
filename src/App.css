@@ -92,6 +92,9 @@ textarea { resize: vertical; }
 .file-drop:focus-within { outline: 2px solid var(--accent); }
 .dns-import-file { display: grid; gap: 4px; min-width: 0; }
 .dns-import-file input { width: min(100%, 320px); min-width: 0; }
+.r2-cors-editor { width: 100%; min-width: 0; }
+.r2-cors-editor label { display: grid; gap: 6px; min-width: 0; }
+.r2-cors-json { width: 100%; max-width: 100%; max-height: 420px; min-width: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--font-mono); }
 .bottom-nav { display: none; }
 .dialog-overlay { position: fixed; inset: 0; background: #0009; z-index: 10; }
 .palette { z-index: 11; position: fixed; top: 14vh; left: 50%; transform: translateX(-50%); width: min(520px, calc(100% - 28px)); background: var(--panel); border: 1px solid #ffffff34; border-radius: 11px; }

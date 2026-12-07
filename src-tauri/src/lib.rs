@@ -156,6 +156,8 @@ pub fn run() {
             commands::r2_domains,
             commands::r2_buckets,
             commands::r2_bucket_change,
+            commands::r2_cors,
+            commands::r2_cors_change,
             commands::r2_domain_change,
             commands::r2_objects,
             commands::r2_object_info,

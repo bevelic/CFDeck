@@ -1180,6 +1180,29 @@ pub async fn r2_bucket_change(
 }
 
 #[tauri::command]
+pub async fn r2_cors(
+    vault: State<'_, Vault>,
+    id: String,
+    bucket: String,
+) -> Result<crate::providers::r2_cors::Review> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    crate::providers::r2_cors::review(&client, &bucket).await
+}
+
+#[tauri::command]
+pub async fn r2_cors_change(
+    vault: State<'_, Vault>,
+    id: String,
+    bucket: String,
+    change: crate::providers::r2_cors::Change,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    crate::providers::r2_cors::change(&client, &bucket, change).await
+}
+
+#[tauri::command]
 pub async fn r2_domains(
     vault: State<'_, Vault>,
     id: String,

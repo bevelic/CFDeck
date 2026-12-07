@@ -106,6 +106,8 @@ fn main() {
         "r2_domains",
         "r2_buckets",
         "r2_bucket_change",
+        "r2_cors",
+        "r2_cors_change",
         "r2_domain_change",
         "r2_objects",
         "r2_object_info",

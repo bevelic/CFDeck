@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/button'
 import { errorText } from '../../model/live'
 import { storageApi, type R2BucketChange, type R2Class } from '../../model/storage'
 import { useProviderQuery } from '../../model/useProviderQuery'
+import { R2BucketCors } from './R2BucketCors'
 
 const namePattern=/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/
 type Draft = Exclude<R2BucketChange,{operation:'remove'}> | Omit<Extract<R2BucketChange,{operation:'remove'}>,'confirmedName'>
@@ -16,6 +17,7 @@ export function R2Buckets({id,canWrite,inUse,onOpen,onRemoved}:{
   const [filter,setFilter]=useState('')
   const [cursors,setCursors]=useState<string[]>([])
   const [newBucket,setNewBucket]=useState(false)
+  const [corsBucket,setCorsBucket]=useState('')
   const [draft,setDraft]=useState<Draft>()
   const [confirmedName,setConfirmedName]=useState('')
   const [result,setResult]=useState<{ok:boolean;message:string}>()
@@ -23,7 +25,7 @@ export function R2Buckets({id,canWrite,inUse,onOpen,onRemoved}:{
   const cursor=cursors[cursors.length-1]
   const load=useCallback(()=>storageApi.buckets(id,cursor,filter),[id,cursor,filter])
   const {data,refresh}=useProviderQuery(opened?load:undefined)
-  const editing=canWrite&&!busy&&!inUse
+  const editing=canWrite&&!busy&&!inUse&&!corsBucket
   const className=(value:R2Class|null)=>t(value==='InfrequentAccess'?'Infrequent Access':value??'Unknown')
   function review(next:Draft) {setDraft(next);setConfirmedName('');setResult(undefined)}
   async function confirm() {
@@ -41,19 +43,19 @@ export function R2Buckets({id,canWrite,inUse,onOpen,onRemoved}:{
   return <details className="panel stack" onToggle={event=>{
     const open=event.currentTarget.open
     setOpened(open)
-    if (!open&&!busy) {setDraft(undefined);setNewBucket(false);setResult(undefined)}
+    if (!open&&!busy) {setDraft(undefined);setCorsBucket('');setNewBucket(false);setResult(undefined)}
   }}>
     <summary>{t('R2 buckets')}</summary>
     {opened && <div className="stack">
       <p>{t('Buckets in the default jurisdiction of the connected Cloudflare account.')}</p>
       <form className="actions" onSubmit={event=>{
         event.preventDefault()
-        if (busy||draft) return
+        if (busy||draft||corsBucket) return
         setFilter(String(new FormData(event.currentTarget).get('filter')).trim());setCursors([]);refresh()
       }}>
-        <label className="inline-label">{t('Bucket name contains')}<input type="search" maxLength={63} name="filter" disabled={busy||!!draft}/></label>
-        <Button type="submit" disabled={busy||!!draft}>{t('Filter buckets')}</Button>
-        <Button disabled={busy||!!draft} onClick={refresh}>{t('Refresh')}</Button>
+        <label className="inline-label">{t('Bucket name contains')}<input type="search" maxLength={63} name="filter" disabled={busy||!!draft||!!corsBucket}/></label>
+        <Button type="submit" disabled={busy||!!draft||!!corsBucket}>{t('Filter buckets')}</Button>
+        <Button disabled={busy||!!draft||!!corsBucket} onClick={refresh}>{t('Refresh')}</Button>
       </form>
       {result && <p role={result.ok?'status':'alert'}>{t(result.message)}</p>}
       {canWrite && !newBucket && !draft && <div><Button disabled={!editing} onClick={()=>{setNewBucket(true);setResult(undefined)}}>{t('Create bucket')}</Button></div>}
@@ -88,9 +90,10 @@ export function R2Buckets({id,canWrite,inUse,onOpen,onRemoved}:{
       {typeof data==='string'?<p role="alert">{t(data)} <Button onClick={refresh}>{t('Retry')}</Button></p>
         :!data?<p aria-busy="true">{t('Loading R2 buckets…')}</p>:<>
           {!data.items.length && <p>{t('No R2 buckets returned.')}</p>}
-          {data.items.map(row=><div className="record" key={row.name}>
+          {data.items.map(row=><div key={row.name}><div className="record">
             <span className="record-name"><strong>{row.name}</strong><small>{[className(row.storageClass),row.location].filter(Boolean).join(' · ')}</small></span>
             {onOpen && <Button disabled={busy||inUse||!!draft} onClick={()=>onOpen(row.name)}>{t('Open bucket')}</Button>}
+            <Button disabled={busy||!!draft||!!corsBucket} onClick={()=>setCorsBucket(row.name)}>{t('Bucket CORS')}</Button>
             {canWrite && row.creationDate && <>
               {row.storageClass && <Button disabled={!editing||!!draft} onClick={()=>{
                 if(row.creationDate&&row.storageClass) review({operation:'setClass',name:row.name,createdAt:row.creationDate,previous:row.storageClass,storageClass:row.storageClass==='Standard'?'InfrequentAccess':'Standard'})
@@ -99,10 +102,12 @@ export function R2Buckets({id,canWrite,inUse,onOpen,onRemoved}:{
                 if(row.creationDate) review({operation:'remove',name:row.name,createdAt:row.creationDate})
               }}>{t('Delete empty bucket')}</Button>
             </>}
+          </div>
+            {corsBucket===row.name&&<R2BucketCors id={id} bucket={row.name} canWrite={canWrite&&!inUse} onClose={()=>setCorsBucket('')}/>}
           </div>)}
           {(cursors.length>0||data.cursor) && <div className="actions">
-            <Button disabled={busy||!!draft||!cursors.length} onClick={()=>setCursors(list=>list.slice(0,-1))}>{t('Previous')}</Button>
-            <Button disabled={busy||!!draft||!data.cursor} onClick={()=>{if(data.cursor&&!cursors.includes(data.cursor))setCursors([...cursors,data.cursor])}}>{t('Next')}</Button>
+            <Button disabled={busy||!!draft||!!corsBucket||!cursors.length} onClick={()=>setCursors(list=>list.slice(0,-1))}>{t('Previous')}</Button>
+            <Button disabled={busy||!!draft||!!corsBucket||!data.cursor} onClick={()=>{if(data.cursor&&!cursors.includes(data.cursor))setCursors([...cursors,data.cursor])}}>{t('Next')}</Button>
           </div>}
         </>}
     </div>}

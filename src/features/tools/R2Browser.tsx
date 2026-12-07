@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDownToLine, Folder, RotateCcw } from 'lucide-react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
@@ -7,11 +7,11 @@ import { dnsApi } from '../../model/dns'
 import { errorText, type Profile } from '../../model/live'
 import { useProviderQuery } from '../../model/useProviderQuery'
 import { R2Domains } from './R2Domains'
-import { R2Buckets } from './R2Buckets'
 import { isUnknownUpload, maxDownloadBytes, maxUploadBytes, partBytes, publicObjectUrl, sendParts, servingOrigin, storageApi, type IncomingFile, type ObjectEntry, type ObjectInfo, type ObjectPage, type UploadPart, type UploadTarget, type UploadTicket } from '../../model/storage'
 
 type Result = { key: string; data: ObjectPage } | { key: string; error: string }
 type Multipart = { target: UploadTarget; ticket: UploadTicket; parts: UploadPart[] }
+const R2Buckets=lazy(()=>import('./R2Buckets').then(module=>({default:module.R2Buckets})))
 
 export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed}: {profile: Profile; onSettings: () => void; incomingFile?: IncomingFile; onIncomingConsumed: () => void}) {
   const { t, language } = useLanguage()
@@ -188,8 +188,10 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
     if (next!==bucket) setSelection('')
     setBucket(next);move('');setRetry(value=>value+1)
   }
-  const bucketManager=cloudflare && <R2Buckets key={profile.id} id={profile.id} canWrite={cloudflare.allowWrites} inUse={busy}
-    onOpen={matching?browse:undefined} onRemoved={name=>{if(name===bucket&&matching)browse('')}}/>
+  const bucketManager=cloudflare && <Suspense fallback={<p aria-busy="true">{t('Loading R2 buckets…')}</p>}>
+    <R2Buckets key={profile.id} id={profile.id} canWrite={cloudflare.allowWrites} inUse={busy}
+      onOpen={matching?browse:undefined} onRemoved={name=>{if(name===bucket&&matching)browse('')}}/>
+  </Suspense>
   if (!credential) return <section className="panel stack"><h2>{t('R2 objects')}</h2><p>{t('Connect an R2 S3 credential in settings.')}</p><div><Button onClick={onSettings}>{t('Profile settings')}</Button></div>{bucketManager}</section>
   return <section className="panel" onPaste={event => {
     const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
