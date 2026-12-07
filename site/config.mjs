@@ -5,7 +5,7 @@ export default {
   repository: 'bevelic/CFDeck',
   defaultLocale: 'zh-CN',
   release: {
-    version: '1.0.1', // 待 1.1.0 正式发布并验证资产后再切换。
+    version: '1.1.0', // 指向已发布并验证过的 GitHub Release。
     status: 'published', // preview | published
   },
   screens: [
