@@ -25,6 +25,7 @@ fn main() {
         "cf_dns_import_preview",
         "cf_dns_import",
         "cf_ssl",
+        "cf_ssl_change",
         "cf_registrations",
         "cf_registration",
         "cf_redirect_lists",

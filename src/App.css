@@ -72,6 +72,7 @@ h1 { font-size: clamp(27px, 4vw, 42px); font-weight: 620; letter-spacing: -.06em
 .notice > svg { color: var(--accent); flex: 0 0 auto; }
 .notice strong { color: var(--fg); font-weight: 550; }
 .notice .button { margin-left: auto; }
+.notice.stack { display: grid; justify-items: start; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 6px; padding: 7px 11px; min-height: 35px; border: 1px solid var(--line); background: var(--raised); font-size: 12px; font-weight: 520; }
 .button:hover { filter: brightness(1.24); }
 .button-default { background: #432714; color: #ffd9b5; border-color: #f380204a; }

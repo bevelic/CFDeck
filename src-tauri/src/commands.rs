@@ -1033,6 +1033,19 @@ pub async fn cf_ssl(
 }
 
 #[tauri::command]
+pub async fn cf_ssl_change(
+    vault: State<'_, Vault>,
+    id: String,
+    zone: String,
+    confirmed_name: String,
+    change: crate::providers::certificates::SslChange,
+) -> Result<()> {
+    let profile = vault.profile(&id)?;
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    crate::providers::certificates::ssl_change(&client, &zone, &confirmed_name, change).await
+}
+
+#[tauri::command]
 pub async fn cf_registration(
     vault: State<'_, Vault>,
     id: String,

@@ -35,6 +35,8 @@ The Domains view uses the selected profile and pages through zones and records. 
 
 Open **Import DNS zone** to preview up to 100 records from a UTF-8 BIND file of up to 256 KiB. Remove SOA and apex nameserver records before previewing. The import only adds records at unused names. It skips file comments and tags and creates DNS-only records, which can expose origin addresses. Use **DNS export and batch actions** to download the zone or review a proxy change or deletion for selected records.
 
+Open **SSL certificates** to check the selected zone’s encryption mode and certificate status. With zone write permissions, switch between Automatic and Custom SSL/TLS, change the encryption level in Custom mode, or toggle Universal SSL. Verify the origin certificate for Full (strict) and check edge certificate coverage before disabling Universal SSL.
+
 Use **Tools → Email Routing** to select a zone and a verified forwarding address. Use a generated or named alias and review it before saving. You can change or disable an ordinary forwarding rule, delete it, and request a verification email for a new destination. Catch-all can drop or forward unmatched mail; Worker-managed rules stay visible and must be changed in Cloudflare. CFDeck does not enable Email Routing or change MX records.
 
 Use **Tools → Resend** to review and send a plain text test or alert from a verified sending domain. Resend acceptance does not mean delivery. If delivery is unclear after a network error, retry the same request while the confirmation remains open, or check the Resend dashboard before starting a fresh send. To read quota and request logs, optionally configure a separate observation credential.

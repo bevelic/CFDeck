@@ -65,7 +65,7 @@ export function LiveDomains({ profile, onSettings, target }: {profile: Profile; 
       </>}
     </section>}
     {view === 'dns' && selected && (zonePage || !!zone) && <Records key={selected.id} profileId={profile.id} zone={selected} writes={credential.allowWrites} recordId={record} endSearch={() => setRecord(undefined)} onSettings={onSettings}/>}
-    {view === 'ssl' && selected && zonePage && <DomainSsl key={selected.id} profileId={profile.id} zone={selected}/>}
+    {view === 'ssl' && selected && zonePage && <DomainSsl key={JSON.stringify([profile.id,selected.id])} profileId={profile.id} zone={selected} writes={credential.allowWrites}/>}
     {view === 'registrar' && <RegistrarPanel profileId={profile.id}/>}
     {view === 'redirects' && <RedirectPanel profileId={profile.id} writes={credential.allowWrites}/>}
   </div>

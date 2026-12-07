@@ -5,10 +5,11 @@ import { certificateApi, expiry, registrationExpiry, type Registrations, type Ss
 import { useProviderQuery } from '../../model/useProviderQuery'
 import { errorText } from '../../model/live'
 import type { Zone } from '../../model/types'
+import { SslSettings } from './SslSettings'
 
 type Remote<T> = { key: string; data: T } | { key: string; error: string }
 
-export function DomainSsl({ profileId, zone }: {profileId?: string; zone: Zone}) {
+export function DomainSsl({ profileId, zone, writes=false }: {profileId?: string; zone: Zone; writes?:boolean}) {
   const { t, language } = useLanguage()
   const [edgePage, setEdgePage] = useState(1)
   const [originPage, setOriginPage] = useState(1)
@@ -27,15 +28,13 @@ export function DomainSsl({ profileId, zone }: {profileId?: string; zone: Zone})
     return () => { current = false }
   }, [key, profileId, zone.id, edgePage, originPage])
   const data = state && 'data' in state ? state.data : undefined
-  const enabled = data?.universal.state === 'available' ? data.universal.result.enabled : undefined
   const date = new Intl.DateTimeFormat(language, {dateStyle:'medium', timeZone:'UTC'})
   return <section className="panel">
     <div className="panel-head"><h2>{t('SSL certificates')}</h2>{profileId ? <Button onClick={() => setRetry(value => value + 1)}>{t('Refresh')}</Button> : <span className="eyebrow">{t('SYNTHETIC')}</span>}</div>
     {!state && <p aria-busy="true" className="muted">{t('Loading certificates…')}</p>}
     {state && 'error' in state && <p role="alert" className="notice">{t(state.error)}</p>}
+    <SslSettings id={profileId} zone={zone} data={data} canWrite={writes} onUpdated={()=>setRetry(value=>value+1)}/>
     {data && <>
-      <div className="record"><strong className="record-name">Universal SSL</strong><span className="tag">{t(enabled == null ? 'Unknown' : enabled ? 'Enabled' : 'Disabled')}</span></div>
-      {data.universal.state === 'unavailable' && <p role="alert" className="muted">{t(data.universal.result.message)}</p>}
       <div className="asset-section">
         <h3>{t('Edge certificate packs')}</h3>
         {data.edge.state === 'unavailable' ? <p role="alert" className="muted">{t(data.edge.result.message)}</p>
@@ -149,6 +148,8 @@ function AssetPages({ page, total, size, move }: { page: number; total: number |
 function sampleSsl(zone: Zone): Ssl {
   return {
     universal: {state:'available', result:{enabled:true}},
+    mode: {state:'available',result:{value:'strict'}},
+    automation: {state:'available',result:{value:'custom'}},
     edge: {state:'available', result:{items:[{id:'sample-pack', type:'universal', status:'active', hosts:[zone.name, '*.' + zone.name], certificateAuthority:'Google Trust Services'}], totalPages:1}},
     origin: {state:'available', result:{items:[{id:'sample-ca', hostnames:[zone.name], expiresOn:new Date(Date.now() + 270 * 86400000).toISOString(), requestType:'origin-rsa'}], totalPages:1}},
   }

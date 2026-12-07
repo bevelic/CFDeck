@@ -22,8 +22,6 @@ import type { DemoMail } from './model/emailRouting'
 import type { SentSummary } from './model/resend'
 import type { PagesDeployment } from './model/deployments'
 import { DnsPanel } from './features/domains/DnsPanel'
-import { DomainSsl, RegistrarPanel } from './features/domains/DomainAssets'
-import { RedirectPanel } from './features/domains/RedirectPanel'
 import { freshRedirectDemo } from './model/redirects'
 import { demoChange, type DomainHit, type DomainTarget } from './model/dns'
 import { PaletteSearch } from './features/domains/PaletteSearch'
@@ -37,6 +35,9 @@ import { sampleGatewayAnalytics } from './model/gateway'
 const Deployments = lazy(() => import('./features/edge/Deployments').then(module => ({default:module.Deployments})))
 const ZeroTrust = lazy(() => import('./features/network/ZeroTrust').then(module => ({default:module.ZeroTrust})))
 const DemoR2 = lazy(() => import('./features/tools/DemoR2').then(module => ({default:module.DemoR2})))
+const DomainSsl = lazy(() => import('./features/domains/DomainAssets').then(module => ({default:module.DomainSsl})))
+const RegistrarPanel = lazy(() => import('./features/domains/DomainAssets').then(module => ({default:module.RegistrarPanel})))
+const RedirectPanel = lazy(() => import('./features/domains/RedirectPanel').then(module => ({default:module.RedirectPanel})))
 
 const shortcutPreference = 'cfdeck.desktop.globalShortcut'
 
@@ -315,9 +316,9 @@ function App() {
             const updated = demoChange(demo.records, currentZone, change)
             setDemo(state => ({...state, records:updated}))
           }}/> }
-          {domainView === 'ssl' && <DomainSsl key={currentZone.id} zone={currentZone}/>}
-          {domainView === 'registrar' && <RegistrarPanel/>}
-          {domainView === 'redirects' && <RedirectPanel demo={redirectDemo} onDemoChange={setRedirectDemo}/>}
+          {domainView === 'ssl' && <Suspense fallback={<p aria-busy="true">{t('Loading certificates…')}</p>}><DomainSsl key={currentZone.id} zone={currentZone}/></Suspense>}
+          {domainView === 'registrar' && <Suspense fallback={<p aria-busy="true">{t('Loading registrations…')}</p>}><RegistrarPanel/></Suspense>}
+          {domainView === 'redirects' && <Suspense fallback={<p aria-busy="true">{t('Bulk Redirects')}</p>}><RedirectPanel demo={redirectDemo} onDemoChange={setRedirectDemo}/></Suspense>}
         </div> : page === 'network' ? <div className="stack">
           <TailnetPanel demoApproved={demo.approved} onDemoChange={approved => setDemo(state => ({...state,approved}))}/>
           <Suspense fallback={<p aria-busy="true">{t('Loading Cloudflare tunnels…')}</p>}><ZeroTrust/></Suspense>
