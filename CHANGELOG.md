@@ -12,7 +12,7 @@
 - Export the Cloudflare BIND zone file, or review and apply proxy changes or deletions for up to 25 explicitly selected DNS records.
 - Preview a BIND file, check for conflicts and import records into unused DNS names.
 - View and change a zone’s automatic or custom SSL/TLS setting, its encryption level and Universal SSL.
-- Filter DNS records on the server. Edit CAA, SRV, HTTPS and SVCB records, comments and tags. Review Edge certificate expiration and Registrar details. Edit Bulk Redirect list descriptions and detach CFDeck-managed rules.
+- Filter DNS records on the server. Edit CAA, SRV, HTTPS and SVCB records, comments and tags. Review Edge certificate expiration and Registrar details. Edit Bulk Redirect entries after a full-list preview, update list descriptions, and detach CFDeck-managed rules.
 - Download R2 objects privately with S3 credentials, inspect object metadata, and detach custom domains. Manage regular email forwarding rules and request verification for a new destination. Check the status of an individual Resend message.
 - Find and create R2 buckets in the default jurisdiction. Change the storage class for new objects or remove an empty bucket after review.
 - View, replace or remove an R2 bucket’s CORS policy after reviewing the full JSON.

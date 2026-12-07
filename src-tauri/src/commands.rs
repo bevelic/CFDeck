@@ -1242,10 +1242,11 @@ pub async fn cf_redirect_status(
     vault: State<'_, Vault>,
     id: String,
     operation: String,
+    verification: Option<crate::providers::redirects::EditVerification>,
 ) -> Result<crate::providers::redirects::Operation> {
     let profile = vault.profile(&id)?;
     let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
-    crate::providers::redirects::operation(&client, &operation).await
+    crate::providers::redirects::operation(&client, &operation, verification).await
 }
 
 #[tauri::command]

@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { errorText } from '../../model/live'
-import { changeRedirectDemo, redirectsApi, type Change, type DemoRedirects, type RedirectItem, type RedirectItems, type RedirectList, type RedirectRule } from '../../model/redirects'
+import { changeRedirectDemo, redirectsApi, type Change, type DemoRedirects, type EditVerification, type Redirect, type RedirectItem, type RedirectItems, type RedirectList, type RedirectRule } from '../../model/redirects'
 
 type Props = {profileId: string; writes: boolean} | {demo: DemoRedirects; onDemoChange: (state: DemoRedirects) => void}
 type Remote<T> = { key: string; data: T } | { key: string; error: string }
 type Confirm = {kind:'remove'; item:RedirectItem; list:RedirectList} | {kind:'delete'; list:RedirectList}
   | {kind:'detach';list:RedirectList;rule:RedirectRule;revision:string}
+  | {kind:'edit'; list:RedirectList; item:RedirectItem; next:Redirect; comment:string; revision:string; count:number}
   | {kind:'attach'; list:RedirectList} | {kind:'access'; list:RedirectList; rule:RedirectRule; revision:string; enabled:boolean}
 
 
@@ -22,9 +23,10 @@ export function RedirectPanel(props: Props) {
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState<'create' | 'add' | 'describe'>()
   const [confirm, setConfirm] = useState<Confirm>()
+  const [edit,setEdit] = useState<RedirectItem>()
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [op, setOp] = useState<{id:string; status:string; attempt:number}>()
+  const [op, setOp] = useState<{id:string; status:string; attempt:number; verification?:EditVerification}>()
   const profileId = 'profileId' in props ? props.profileId : undefined
   const key = `${profileId}:${epoch}`
   const demo = 'demo' in props ? props.demo : undefined
@@ -70,18 +72,37 @@ export function RedirectPanel(props: Props) {
     if (!profileId || !op || !awaiting || op.attempt >= 12) return
     let active = true
     const timer = window.setTimeout(() => {
-      void redirectsApi.status(profileId, op.id).then(data => {
+      void redirectsApi.status(profileId, op.id, op.verification).then(data => {
         if (!active) return
         setOp({...op, status:data.status, attempt:op.attempt + 1})
         if (data.status === 'completed') {
           setCursors([]); setEpoch(epoch => epoch + 1)
+          if (op.verification) setNotice('Cloudflare confirmed the redirect edit.')
         }
       }).catch(problem => {
-        if (active) { setError(errorText(problem)); setOp({...op, attempt:12}) }
+        if (active) {
+          setError(errorText(problem))
+          setOp({...op,status:'unknown',attempt:12})
+          if (op.verification) { setCursors([]); setEpoch(epoch=>epoch+1) }
+        }
       })
     }, 1500)
     return () => { active = false; window.clearTimeout(timer) }
   }, [awaiting, op, profileId])
+
+  async function reviewEdit(item:RedirectItem,redirect:Redirect,comment:string) {
+    if (!selected||busy||awaiting) return
+    setBusy(true);setError('');setNotice('')
+    try {
+      if (demo) setConfirm({kind:'edit',list:selected,item,next:redirect,comment,revision:'sample',count:demo.entries[selected.id]?.length??0})
+      else if (profileId) {
+        const result=await redirectsApi.change(profileId,{operation:'previewEdit',list:selected.id,item:item.id,
+          previous:item.redirect,previousComment:item.comment??null,redirect,comment})
+        if (result.state==='editPreview') setConfirm({kind:'edit',list:selected,item,next:redirect,comment,...result.result})
+      }
+    } catch (problem) {setError(errorText(problem))}
+    finally {setBusy(false)}
+  }
 
   async function perform(change: Change) {
     setBusy(true); setNotice(''); setError('')
@@ -94,15 +115,17 @@ export function RedirectPanel(props: Props) {
       } else {
         const result = await redirectsApi.change(props.profileId, change)
         if (result.state === 'queued') setOp({id:result.result, status:'pending', attempt:0})
+        else if (result.state==='editQueued') setOp({id:result.result.operation,status:'pending',attempt:0,verification:result.result.verification})
         else {
           if (result.state === 'created') setList(result.result.id)
           if (result.state === 'deleted') setList('')
           setCursors([]); setEpoch(value => value + 1); setNotice(result.state === 'rulesUpdated' ? 'Redirect rule settings updated.' : 'Redirect list updated.')
         }
       }
-      setForm(undefined); setConfirm(undefined)
+      setForm(undefined); setConfirm(undefined);setEdit(undefined)
     } catch (problem) {
       setError(errorText(problem))
+      if (change.operation==='commitEdit') {setConfirm(undefined);setEdit(undefined);setCursors([]);setEpoch(value=>value+1)}
       if (change.operation === 'attachRule' || change.operation === 'ruleAccess') {
         setConfirm(undefined); setEpoch(value => value + 1)
       }
@@ -112,7 +135,7 @@ export function RedirectPanel(props: Props) {
 
   return <section className="panel">
     <div className="panel-head"><h2>{t('Bulk Redirects')}</h2>
-      {demo ? <span className="eyebrow">{t('SYNTHETIC')}</span> : <Button onClick={() => { setConfirm(undefined); setForm(undefined); setCursors([]); setEpoch(value => value + 1) }}>{t('Refresh')}</Button>}</div>
+      {demo ? <span className="eyebrow">{t('SYNTHETIC')}</span> : <Button disabled={busy} onClick={() => { setConfirm(undefined); setForm(undefined); setEdit(undefined); setCursors([]); setEpoch(value => value + 1) }}>{t('Refresh')}</Button>}</div>
     <p className="muted">{t('Lists only redirect traffic when an enabled account rule references them.')}</p>
     {!listState && <p aria-busy="true" className="muted">{t('Loading redirect lists…')}</p>}
     {listState && 'error' in listState && <p className="notice" role="alert">{t(listState.error)}</p>}
@@ -124,12 +147,12 @@ export function RedirectPanel(props: Props) {
     </div>}
     <div className="actions">
       {selected && <label className="inline-label">{t('Redirect list')}<select value={selected.id} disabled={busy} onChange={event => {
-        setList(event.target.value); setCursors([]); setForm(undefined); setConfirm(undefined)
+        setList(event.target.value); setCursors([]); setForm(undefined); setConfirm(undefined);setEdit(undefined)
       }}>{listRows.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-      {canWrite && <Button disabled={busy || awaiting} onClick={() => {setForm('create'); setConfirm(undefined)}}>{t('Create list')}</Button>}
+      {canWrite && <Button disabled={busy || awaiting} onClick={() => {setForm('create'); setConfirm(undefined);setEdit(undefined)}}>{t('Create list')}</Button>}
       {selected && canWrite && <>
-        <Button disabled={busy || awaiting} onClick={()=>{setForm('describe');setConfirm(undefined)}}>{t('Edit list description')}</Button>
-        <Button disabled={busy || awaiting} onClick={() => {setForm('add'); setConfirm(undefined)}}>{t('Add redirect')}</Button>
+        <Button disabled={busy || awaiting} onClick={()=>{setForm('describe');setConfirm(undefined);setEdit(undefined)}}>{t('Edit list description')}</Button>
+        <Button disabled={busy || awaiting} onClick={() => {setForm('add'); setConfirm(undefined);setEdit(undefined)}}>{t('Add redirect')}</Button>
         {selected.numItems === 0 && selected.numReferencingFilters === 0 &&
           <Button variant="danger" disabled={busy || awaiting} onClick={() => {setConfirm({kind:'delete', list:selected}); setForm(undefined)}}>{t('Delete empty list')}</Button>}
       </>}
@@ -161,7 +184,10 @@ export function RedirectPanel(props: Props) {
       {data?.items.map(item => <div className="record dns-row" key={item.id}>
         <span className="tag">{item.redirect.status_code}</span>
         <span className="record-name"><strong>{item.redirect.source_url}</strong><small>{item.redirect.target_url}</small></span>
-        {canWrite && <Button variant="danger" disabled={busy || awaiting} onClick={() => {setConfirm({kind:'remove', item, list:selected}); setForm(undefined)}}>{t('Delete')}</Button>}
+        {canWrite && <div className="actions">
+          {selected.numItems<=500 && <Button disabled={busy||awaiting} onClick={()=>{setForm(undefined);setConfirm(undefined);setEdit(item);setError('')}}>{t('Edit redirect')}</Button>}
+          <Button variant="danger" disabled={busy || awaiting} onClick={() => {setConfirm({kind:'remove', item, list:selected}); setForm(undefined);setEdit(undefined)}}>{t('Delete')}</Button>
+        </div>}
       </div>)}
       {data && (cursors.length > 0 || data.cursor) && <div className="actions list-pages">
         <Button disabled={!cursors.length} onClick={() => setCursors(history => history.slice(0,-1))}>{t('Previous')}</Button>
@@ -170,7 +196,14 @@ export function RedirectPanel(props: Props) {
       </div>}
     </>}
     {confirm && selected?.id === confirm.list.id && <div className="notice">
-      {confirm.kind === 'attach' || confirm.kind === 'access' ? <>
+      {confirm.kind === 'edit' ? <div className="stack">
+        <p>{t('Review the change. Cloudflare replaces the entire list of {count} entries when saving.',{count:confirm.count})}</p>
+        <RedirectPreview label={t('Current redirect')} redirect={confirm.item.redirect} comment={confirm.item.comment}/>
+        <RedirectPreview label={t('Proposed redirect')} redirect={confirm.next} comment={confirm.comment}/>
+        <Button variant="default" disabled={busy||awaiting} onClick={()=>void perform({
+          operation:'commitEdit',list:confirm.list.id,item:confirm.item.id,revision:confirm.revision,redirect:confirm.next,comment:confirm.comment,
+        })}>{t('Confirm redirect edit')}</Button>
+      </div> : confirm.kind === 'attach' || confirm.kind === 'access' ? <>
         <span>{t(confirm.kind === 'attach' ? 'Add and enable an account rule for {name}? It will run after existing rules.' : confirm.enabled ? 'Enable the account rule for {name}?' : 'Pause the account rule for {name}?', {name:confirm.list.name})}</span>
         <Button variant="default" disabled={busy || awaiting} onClick={() => void perform(confirm.kind === 'attach'
           ? {operation:'attachRule', list:confirm.list.id}
@@ -203,23 +236,48 @@ export function RedirectPanel(props: Props) {
       <label>{t('Description')}<input name="description" defaultValue={selected.description ?? ''} maxLength={500}/></label>
       <div className="actions"><Button type="submit" disabled={busy || awaiting}>{t('Save description')}</Button><Button type="button" onClick={()=>setForm(undefined)}>{t('Cancel')}</Button></div>
     </form>}
-    {form === 'add' && selected && <form className="settings-form" onSubmit={event => {
-      event.preventDefault()
-      const values = new FormData(event.currentTarget)
-      void perform({operation:'add', list:selected.id, redirect:{
-        source_url:String(values.get('source') ?? '').trim(), target_url:String(values.get('target') ?? '').trim(),
-        status_code:Number(values.get('code')), include_subdomains:values.has('subdomains'), subpath_matching:values.has('subpaths'),
-        preserve_path_suffix:values.has('suffix'), preserve_query_string:values.has('query'),
-      }})
-    }}>
-      <label>{t('Source URL')}<input name="source" required maxLength={4096} placeholder="old.example/docs"/></label>
-      <label>{t('Destination URL')}<input name="target" type="url" required maxLength={4096} placeholder="https://new.example/docs"/></label>
-      <label>{t('HTTP status code')}<select name="code" defaultValue="302">{[301,302,307,308].map(code => <option key={code}>{code}</option>)}</select></label>
-      <label className="inline-label"><input name="subdomains" type="checkbox"/>{t('Include subdomains')}</label>
-      <label className="inline-label"><input name="subpaths" type="checkbox"/>{t('Match subpaths')}</label>
-      <label className="inline-label"><input name="suffix" type="checkbox" defaultChecked/>{t('Preserve path suffix')}</label>
-      <label className="inline-label"><input name="query" type="checkbox"/>{t('Preserve query string')}</label>
-      <div className="actions"><Button type="submit" variant="default" disabled={busy || awaiting}>{t('Add redirect')}</Button><Button type="button" onClick={() => setForm(undefined)}>{t('Cancel')}</Button></div>
-    </form>}
+    {selected && (form==='add'||edit) && <div hidden={confirm?.kind==='edit'}><RedirectForm key={edit?.id??selected.id} item={edit}
+      disabled={busy||awaiting} onCancel={()=>{setForm(undefined);setEdit(undefined)}} onSubmit={(redirect,comment)=>{
+        if(edit) void reviewEdit(edit,redirect,comment)
+        else void perform({operation:'add',list:selected.id,redirect,comment})
+      }}/></div>}
   </section>
+}
+
+function RedirectPreview({label,redirect,comment}: {label:string;redirect:Redirect;comment?:string|null}) {
+  const {t}=useLanguage()
+  const flags=[
+    redirect.include_subdomains&&t('Include subdomains'), redirect.subpath_matching&&t('Match subpaths'),
+    redirect.preserve_path_suffix&&t('Preserve path suffix'), redirect.preserve_query_string&&t('Preserve query string'),
+  ].filter(Boolean)
+  return <div className="record-name">
+    <small>{label}</small><strong>{redirect.status_code} · {redirect.source_url}</strong>
+    <small>{redirect.target_url}</small><small>{flags.join(' · ')||t('No redirect options enabled.')}</small>
+    {comment&&<small>{t('Comment')}: {comment}</small>}
+  </div>
+}
+
+function RedirectForm({item,disabled,onSubmit,onCancel}: {item?:RedirectItem;disabled:boolean;onSubmit:(redirect:Redirect,comment:string)=>void;onCancel:()=>void}) {
+  const {t}=useLanguage()
+  const row=item?.redirect
+  return <form className="settings-form" onSubmit={event=>{
+    event.preventDefault()
+    const values=new FormData(event.currentTarget)
+    onSubmit({
+      source_url:String(values.get('source')??'').trim(),target_url:String(values.get('target')??'').trim(),
+      status_code:Number(values.get('code')),include_subdomains:values.has('subdomains'),subpath_matching:values.has('subpaths'),
+      preserve_path_suffix:values.has('suffix'),preserve_query_string:values.has('query'),
+    },String(values.get('comment')??'').trim())
+  }}>
+    <label>{t('Source URL')}<input name="source" required maxLength={4096} defaultValue={row?.source_url} placeholder="old.example/docs"/></label>
+    <label>{t('Destination URL')}<input name="target" type="url" required maxLength={4096} defaultValue={row?.target_url} placeholder="https://new.example/docs"/></label>
+    <label>{t('HTTP status code')}<select name="code" defaultValue={row?.status_code??302}>{[301,302,307,308].map(code=><option key={code}>{code}</option>)}</select></label>
+    <label>{t('Comment')}<input name="comment" maxLength={500} defaultValue={item?.comment??''}/></label>
+    <label className="inline-label"><input name="subdomains" type="checkbox" defaultChecked={row?.include_subdomains}/>{t('Include subdomains')}</label>
+    <label className="inline-label"><input name="subpaths" type="checkbox" defaultChecked={row?.subpath_matching}/>{t('Match subpaths')}</label>
+    <label className="inline-label"><input name="suffix" type="checkbox" defaultChecked={row?.preserve_path_suffix??true}/>{t('Preserve path suffix')}</label>
+    <label className="inline-label"><input name="query" type="checkbox" defaultChecked={row?.preserve_query_string}/>{t('Preserve query string')}</label>
+    <div className="actions"><Button type="submit" variant="default" disabled={disabled}>{t(item?'Review redirect edit':'Add redirect')}</Button>
+      <Button type="button" onClick={onCancel}>{t('Cancel')}</Button></div>
+  </form>
 }

@@ -18,7 +18,7 @@ export type RedirectList = {
   numReferencingFilters: number
 }
 
-export type RedirectItem = {id: string; redirect: Redirect; comment?: string}
+export type RedirectItem = {id: string; redirect: Redirect; comment?: string | null}
 export type RedirectRule = {id: string; description?: string | null; enabled?: boolean | null; revision?: string | null; list: string; editable: boolean}
 export type RedirectItems = {items: RedirectItem[]; cursor: string | null}
 export type Change =
@@ -27,17 +27,23 @@ export type Change =
   | {operation:'detachRule'; list:string; id:string; revision:string}
   | {operation:'add'; list:string; redirect:Redirect; comment?:string}
   | {operation:'remove'; list:string; item:string}
+  | {operation:'previewEdit'; list:string; item:string; previous:Redirect; previousComment:string|null; redirect:Redirect; comment:string}
+  | {operation:'commitEdit'; list:string; item:string; revision:string; redirect:Redirect; comment:string}
   | {operation:'deleteList'; list:string; name:string}
   | {operation:'attachRule'; list:string}
   | {operation:'ruleAccess'; list:string; id:string; revision:string; enabled:boolean}
-type ChangeResult = {state:'created'; result:RedirectList} | {state:'queued'; result:string} | {state:'deleted'|'updated'} | {state:'rulesUpdated'}
+export type EditVerification = {list:string;hash:string}
+type ChangeResult =
+  | {state:'editPreview';result:{revision:string;count:number}}
+  | {state:'editQueued';result:{operation:string;verification:EditVerification}}
+  | {state:'created'; result:RedirectList} | {state:'queued'; result:string} | {state:'deleted'|'updated'} | {state:'rulesUpdated'}
 
 export const redirectsApi = {
   lists: (id: string) => invoke<RedirectList[]>('cf_redirect_lists', {id}),
   items: (id: string, list: string, cursor?: string) => invoke<RedirectItems>('cf_redirect_items', {id, list, cursor}),
   rules: (id: string) => invoke<RedirectRule[]>('cf_redirect_rules', {id}),
   change: (id: string, change: Change) => invoke<ChangeResult>('cf_redirect_change', {id, change}),
-  status: (id: string, operation: string) => invoke<{status:string}>('cf_redirect_status', {id, operation}),
+  status: (id: string, operation: string, verification?:EditVerification) => invoke<{status:string}>('cf_redirect_status', {id, operation, verification:verification??null}),
 }
 
 export type DemoRedirects = {
@@ -85,7 +91,9 @@ export function changeRedirectDemo(demo: DemoRedirects, change: Change): DemoRed
     return {...demo, lists:demo.lists.filter(list => list.id !== target.id)}
   }
   const current = demo.entries[target.id] ?? []
-  const entries = change.operation === 'add' ? [...current, {id:crypto.randomUUID(), redirect:change.redirect, comment:change.comment}]
+  if (change.operation==='previewEdit') return demo
+  const entries = change.operation==='commitEdit' ? current.map(item=>item.id===change.item?{...item,redirect:change.redirect,comment:change.comment}:item)
+    : change.operation === 'add' ? [...current, {id:crypto.randomUUID(), redirect:change.redirect, comment:change.comment}]
     : current.filter(item => item.id !== change.item)
   return {...demo, lists:demo.lists.map(list => list.id === target.id ? {...list, numItems:entries.length} : list),
     entries:{...demo.entries, [target.id]:entries}}
