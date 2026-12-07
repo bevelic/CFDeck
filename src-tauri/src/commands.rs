@@ -237,11 +237,17 @@ pub async fn cf_tunnels(
     page: u32,
     name: Option<String>,
     status: Option<String>,
+    tunnel: Option<String>,
 ) -> Result<crate::core::transport::Page<crate::providers::zero_trust::Tunnel>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
-        .tunnels(page, name.as_deref(), status.as_deref())
-        .await
+    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    if let Some(tunnel) = tunnel {
+        client.selected_tunnel(&tunnel).await
+    } else {
+        client
+            .tunnels(page, name.as_deref(), status.as_deref())
+            .await
+    }
 }
 
 #[tauri::command]
@@ -1056,8 +1062,9 @@ pub async fn cf_domain_search(
     vault: State<'_, Vault>,
     query: String,
     include_records: bool,
+    include_tunnels: bool,
 ) -> Result<crate::providers::domain_search::SearchResult> {
-    crate::providers::domain_search::search(&vault, &query, include_records).await
+    crate::providers::domain_search::search(&vault, &query, include_records, include_tunnels).await
 }
 
 #[tauri::command]

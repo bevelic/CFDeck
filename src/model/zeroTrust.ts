@@ -60,7 +60,7 @@ export type AccessAppChange =
   | {operation:'edit';app:string;fingerprint:string;input:AccessAppInput}
   | {operation:'remove';app:string;fingerprint:string;confirmedName:string}
 export const trustApi = {
-  tunnels: (id:string,page:number, name?:string, status?:string) => invoke<ListPage<Tunnel>>('cf_tunnels',{id,page,name:name || null,status:status || null}),
+  tunnels: (id:string,page:number, name?:string, status?:string, tunnel?:string) => invoke<ListPage<Tunnel>>('cf_tunnels',{id,page,name:name || null,status:status || null,tunnel:tunnel??null}),
   tunnel: (id:string,tunnel:string) => invoke<TunnelDetail>('cf_tunnel_detail',{id,tunnel}),
   connector: (id:string,tunnel:string,connector:string) => invoke<Connector>('cf_tunnel_connector',{id,tunnel,connector}),
   binding: (id:string,tunnel:string,zone:string,hostname:string) => invoke<TunnelBinding>('cf_tunnel_dns_binding',{id,tunnel,zone,hostname}),

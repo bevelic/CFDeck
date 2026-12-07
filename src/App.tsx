@@ -20,7 +20,7 @@ import type { SentSummary } from './model/resend'
 import type { PagesDeployment } from './model/deployments'
 import { DnsPanel } from './features/domains/DnsPanel'
 import { freshRedirectDemo } from './model/redirects'
-import { demoChange, type DomainHit, type DomainTarget } from './model/dns'
+import { demoChange, type DomainHit, type DomainTarget, type TunnelHit, type TunnelTarget } from './model/dns'
 import { PaletteSearch } from './features/domains/PaletteSearch'
 import { androidNative } from './model/android'
 import type { IncomingFile } from './model/storage'
@@ -90,10 +90,11 @@ function App() {
   const previousFocus = useRef<HTMLElement | null>(null)
   const content = useRef<HTMLElement>(null)
   const focusContent = useRef(false)
+  const [tunnelTarget,setTunnelTarget]=useState<TunnelTarget>()
   const [domainTarget, setDomainTarget] = useState<DomainTarget>()
   const [demoRecord, setDemoRecord] = useState<string>()
   const [aliasTarget, setAliasTarget] = useState(0)
-  const clearLiveTarget = useCallback(() => {setDomainTarget(undefined); setOpen(false)}, [])
+  const clearLiveTarget = useCallback(() => {setDomainTarget(undefined); setTunnelTarget(undefined); setOpen(false)}, [])
 
   const [shortcutEnabled, setShortcutEnabled] = useState(false)
   const [shortcutBusy, setShortcutBusy] = useState(false)
@@ -217,10 +218,16 @@ function App() {
     .filter(({command,rank}) => rank < 5 || ('record' in command && !!command.record))
     .sort((a,b) => a.rank - b.rank)
     .map(({command}) => command)
-  function navigate(next: Page) {setDomainTarget(undefined); setDemoRecord(undefined); setAliasTarget(0); setPage(next); setOpen(false)}
+  function navigate(next: Page) {setDomainTarget(undefined); setTunnelTarget(undefined); setDemoRecord(undefined); setAliasTarget(0); setPage(next); setOpen(false)}
   function jump(hit: DomainHit) {
+    setTunnelTarget(undefined)
     setDomainTarget(previous => ({...hit, sequence:(previous?.sequence ?? 0) + 1}))
     setOpen(false); setPage('domains')
+  }
+  function jumpTunnel(hit:TunnelHit) {
+    setDomainTarget(undefined)
+    setTunnelTarget(previous=>({...hit,sequence:(previous?.sequence??0)+1}))
+    setOpen(false);setPage('network')
   }
   function runCommand(item: typeof commands[number]) {
     if (item.zone) {
@@ -292,7 +299,7 @@ function App() {
         {page === 'tools' && <ShareInbox snapshot={androidShare.snapshot} onRemove={androidShare.remove} onFile={file => {
           setIncomingFile({file, source:'share'})
         }}/>}
-        {mode === 'live' ? <LiveWorkspace page={page} domainTarget={domainTarget} clearDomainTarget={clearLiveTarget} aliasTarget={aliasTarget} incomingFile={incomingFile} onIncomingConsumed={() => setIncomingFile(undefined)} onNavigate={navigate} onSettings={() => navigate('settings')} onDemo={() => { setNotice(undefined); setIncomingFile(undefined); setMode('demo'); navigate('overview') }} /> : page === 'settings' ? <Panel title={t('Sample workspace')}>
+        {mode === 'live' ? <LiveWorkspace page={page} domainTarget={domainTarget} tunnelTarget={tunnelTarget} clearDomainTarget={clearLiveTarget} aliasTarget={aliasTarget} incomingFile={incomingFile} onIncomingConsumed={() => setIncomingFile(undefined)} onNavigate={navigate} onSettings={() => navigate('settings')} onDemo={() => { setNotice(undefined); setIncomingFile(undefined); setMode('demo'); navigate('overview') }} /> : page === 'settings' ? <Panel title={t('Sample workspace')}>
           <p className="muted">{t('Changes to sample data stay in this window.')}</p>
           <div className="actions">
             <Button onClick={() => { setDemo(freshDemo()); setIncomingFile(undefined); setRedirectDemo(freshRedirectDemo()); setDemoMail({}); setDemoSent([]); setDemoDeployments([]); notify('Demo workspace reset') }}><RotateCcw size={15}/>{t('Reset Demo')}</Button>
@@ -360,10 +367,10 @@ function App() {
         }}>
         <Dialog.Title className="sr-only">{t('Command palette')}</Dialog.Title>
         <Dialog.Description className="sr-only">{t('Find a page or domain')}</Dialog.Description>
-        <div className="palette-field"><Search size={18}/><input ref={paletteInput} form={mode === 'live' ? 'palette-network-search' : undefined} aria-label={t('Search commands')} placeholder={t('Search pages or domains…')} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
+        <div className="palette-field"><Search size={18}/><input ref={paletteInput} form={mode === 'live' ? 'palette-network-search' : undefined} aria-label={t('Search commands')} placeholder={t('Search pages, domains or tunnels…')} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing && commands[0]) {event.preventDefault();runCommand(commands[0])}
         }}/><Dialog.Close asChild><Button variant="ghost" aria-label={t('Close palette')}><X size={16}/></Button></Dialog.Close></div>
-        <div className="palette-list">{commands.length ? commands.map(item => <button type="button" data-command-result key={item.id ?? item.title} onClick={() => runCommand(item)}><span>{t(item.title)}</span><small>{t(item.group)}</small></button>) : <p className="muted">{t('No matching commands.')}</p>}{mode === 'live' && open && isTauri() && <PaletteSearch query={query} jump={jump}/>}</div>
+        <div className="palette-list">{commands.length ? commands.map(item => <button type="button" data-command-result key={item.id ?? item.title} onClick={() => runCommand(item)}><span>{t(item.title)}</span><small>{t(item.group)}</small></button>) : <p className="muted">{t('No matching commands.')}</p>}{mode === 'live' && open && isTauri() && <PaletteSearch query={query} jump={jump} jumpTunnel={jumpTunnel}/>}</div>
       </Dialog.Content></Dialog.Portal>
     </Dialog.Root>
   </div>

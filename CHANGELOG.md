@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Search tunnel names and public hostnames from the command palette and open results in the matching account.
+
 - Manage Cloudflare Tunnels in Network: create and rename a tunnel, edit remote hostname mappings, add, edit, move or remove private routes, and permanently delete an inactive tunnel after reviewing its dependencies.
 - List, create and edit Cloudflare virtual networks, change the account default, or delete an unused non-default network.
 - Review individual cloudflared connectors, disconnect a selected connector, and retrieve or rotate the deployment token of a Cloudflare-managed tunnel.

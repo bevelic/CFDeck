@@ -80,8 +80,10 @@ export type DomainHit = {
   recordId: string | null; name: string; recordType: string | null
 }
 export type DomainTarget = DomainHit & { sequence: number }
+export type TunnelHit = {profileId:string;profileName:string;tunnelId:string;tunnelName:string;hostname:string|null}
+export type TunnelTarget = TunnelHit & {sequence:number}
 export type DomainSearchResult = {
-  hits: DomainHit[]; profiles: number; recordZones: number; partial: boolean; failed: number
+  hits: DomainHit[]; tunnelHits:TunnelHit[]; tunnelProfiles:number; tunnelIngress:number; profiles: number; recordZones: number; partial: boolean; failed: number
 }
-export const searchDomains = (query: string, includeRecords: boolean) =>
-  invoke<DomainSearchResult>('cf_domain_search', {query, includeRecords})
+export const searchDomains = (query: string, includeRecords: boolean, includeTunnels:boolean) =>
+  invoke<DomainSearchResult>('cf_domain_search', {query, includeRecords, includeTunnels})

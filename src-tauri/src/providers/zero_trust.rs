@@ -240,6 +240,23 @@ fn safe_origin(value: &str) -> Option<String> {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TunnelMatch {
+    pub tunnel_id: String,
+    pub tunnel_name: String,
+    pub hostname: Option<String>,
+}
+
+#[derive(Default)]
+pub struct TunnelMatches {
+    pub hits: Vec<TunnelMatch>,
+    pub profiles_scanned: usize,
+    pub ingress_scanned: usize,
+    pub partial: bool,
+    pub failed: usize,
+}
+
 impl Cloudflare<'_> {
     pub async fn tunnels(
         &self,
@@ -261,18 +278,96 @@ impl Cloudflare<'_> {
         transport::cloudflare_page(paginate(request, page)?).await
     }
 
+    pub async fn selected_tunnel(&self, tunnel: &str) -> Result<Page<Tunnel>> {
+        // 通过列表的 uuid 筛选继续遵守 is_deleted=false，避免打开已删除的搜索结果。
+        drop(self.tunnel_request(Method::GET, tunnel, &[])?);
+        let request = self
+            .request(Method::GET, &["accounts", self.account_id(), "cfd_tunnel"])?
+            .query(&[("uuid", tunnel), ("is_deleted", "false"), ("per_page", "1")]);
+        let result: Page<Tunnel> = transport::cloudflare_page(request).await?;
+        if result.items.iter().any(|row| row.id != tunnel) {
+            return Err(AppError::new(
+                "response",
+                "Cloudflare did not confirm the selected tunnel.",
+            ));
+        }
+        Ok(result)
+    }
+
+    pub async fn search_tunnels(
+        &self,
+        query: &str,
+        ranking: fn(&str, &str) -> Option<usize>,
+    ) -> TunnelMatches {
+        use futures_util::{StreamExt, stream};
+        use std::{collections::BTreeSet, time::Duration};
+        let mut result = TunnelMatches::default();
+        let mut remote = Vec::new();
+        let host_query = query.contains('.');
+        for page in 1..=2 {
+            let Ok(Ok(batch)) =
+                tokio::time::timeout(Duration::from_secs(6), self.tunnels(page, None, None)).await
+            else {
+                result.failed += 1;
+                break;
+            };
+            result.profiles_scanned = 1;
+            let more = batch
+                .total_pages
+                .map_or(batch.items.len() == 50, |last| page < last);
+            for tunnel in batch.items {
+                if ranking(query, &tunnel.name).is_some() || query == tunnel.id {
+                    result.hits.push(TunnelMatch {
+                        tunnel_id: tunnel.id.clone(),
+                        tunnel_name: tunnel.name.clone(),
+                        hostname: None,
+                    });
+                }
+                if host_query && tunnel.config_src.as_deref() != Some("local") {
+                    remote.push(tunnel);
+                }
+            }
+            if !more {
+                break;
+            }
+            if page == 2 {
+                result.partial = true;
+            }
+        }
+        result.partial |= remote.len() > 8;
+        let mut fetch = stream::iter(remote.into_iter().take(8))
+            .map(|tunnel| async move {
+                let response =
+                    tokio::time::timeout(Duration::from_secs(6), self.ingress(&tunnel.id)).await;
+                (tunnel, response)
+            })
+            .buffer_unordered(3);
+        while let Some((tunnel, reply)) = fetch.next().await {
+            let Ok(Ok(mappings)) = reply else {
+                result.failed += 1;
+                continue;
+            };
+            result.ingress_scanned += 1;
+            let mut seen = BTreeSet::new();
+            for mapping in mappings {
+                if ranking(query, &mapping.hostname).is_some()
+                    && seen.insert(mapping.hostname.clone())
+                {
+                    result.hits.push(TunnelMatch {
+                        tunnel_id: tunnel.id.clone(),
+                        tunnel_name: tunnel.name.clone(),
+                        hostname: Some(mapping.hostname),
+                    });
+                }
+            }
+        }
+        result
+    }
+
     async fn ingress(&self, tunnel: &str) -> Result<Vec<Mapping>> {
-        let config: ConfigResult = transport::cloudflare(self.request(
-            Method::GET,
-            &[
-                "accounts",
-                self.account_id(),
-                "cfd_tunnel",
-                tunnel,
-                "configurations",
-            ],
-        )?)
-        .await?;
+        let config: ConfigResult =
+            transport::cloudflare(self.tunnel_request(Method::GET, tunnel, &["configurations"])?)
+                .await?;
         if config.source.as_deref() == Some("local") {
             return Err(local_config());
         }

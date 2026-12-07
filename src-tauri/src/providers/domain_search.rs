@@ -1,10 +1,13 @@
 use std::time::Duration;
 
-use futures_util::{StreamExt, stream};
+use futures_util::{StreamExt, future::join, stream};
 use reqwest::Method;
 use serde::Serialize;
 
-use super::cloudflare::{Cloudflare, DnsRecord, Zone, validate_id};
+use super::{
+    cloudflare::{Cloudflare, DnsRecord, Zone, validate_id},
+    zero_trust::{TunnelMatch, TunnelMatches},
+};
 use crate::core::{
     error::{AppError, Result},
     profile::{Profile, Provider},
@@ -23,6 +26,9 @@ static ACTIVE_SEARCH: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new
 #[serde(rename_all = "camelCase")]
 pub struct SearchResult {
     hits: Vec<Hit>,
+    tunnel_hits: Vec<TunnelHit>,
+    tunnel_profiles: usize,
+    tunnel_ingress: usize,
     profiles: usize,
     record_zones: usize,
     partial: bool,
@@ -40,6 +46,15 @@ struct Hit {
     record_type: Option<String>,
     #[serde(skip)]
     score: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TunnelHit {
+    profile_id: String,
+    profile_name: String,
+    #[serde(flatten)]
+    detail: TunnelMatch,
 }
 
 #[derive(Default)]
@@ -104,9 +119,9 @@ fn prioritized_zones<'a>(query: &str, zones: &'a [Zone]) -> Vec<&'a Zone> {
     candidates
 }
 
-async fn provider(profile: Profile, query: &str, include_records: bool) -> ProfileResult {
+async fn provider(profile: &Profile, query: &str, include_records: bool) -> ProfileResult {
     let mut result = ProfileResult::default();
-    let Ok(client) = Cloudflare::from_profile(&profile) else {
+    let Ok(client) = Cloudflare::from_profile(profile) else {
         result.failed += 1;
         return result;
     };
@@ -144,7 +159,7 @@ async fn provider(profile: Profile, query: &str, include_records: bool) -> Profi
 
     for zone in &zones {
         if let Some(value) = score(query, &zone.name) {
-            result.hits.push(hit(&profile, zone, None, value));
+            result.hits.push(hit(profile, zone, None, value));
         }
     }
     if !include_records {
@@ -183,7 +198,7 @@ async fn provider(profile: Profile, query: &str, include_records: bool) -> Profi
             .map_or_else(|| response.items.len() == 20, |pages| pages > 1);
         result.hits.extend(response.items.iter().map(|record| {
             hit(
-                &profile,
+                profile,
                 &zone,
                 Some(record),
                 5 + score(query, &record.name).unwrap_or(500),
@@ -205,7 +220,12 @@ fn hit(profile: &Profile, zone: &Zone, record: Option<&DnsRecord>, score: usize)
     }
 }
 
-pub async fn search(vault: &Vault, raw: &str, include_records: bool) -> Result<SearchResult> {
+pub async fn search(
+    vault: &Vault,
+    raw: &str,
+    include_records: bool,
+    include_tunnels: bool,
+) -> Result<SearchResult> {
     let query = validate_query(raw)?;
     let _permit = ACTIVE_SEARCH
         .try_acquire()
@@ -230,18 +250,48 @@ pub async fn search(vault: &Vault, raw: &str, include_records: bool) -> Result<S
         profiles: profiles.len(),
         hits: Vec::new(),
         record_zones: 0,
+        tunnel_hits: Vec::new(),
+        tunnel_profiles: 0,
+        tunnel_ingress: 0,
         failed: 0,
     };
 
     {
         let mut batch = stream::iter(profiles)
-            .map(|profile| provider(profile, &query, include_records))
+            .map(|profile| {
+                let query = &query;
+                async move {
+                    let (dns, tunnels) = join(provider(&profile, query, include_records), async {
+                        if !include_tunnels {
+                            return TunnelMatches::default();
+                        }
+                        match Cloudflare::from_profile(&profile) {
+                            Ok(cf) => cf.search_tunnels(query, score).await,
+                            Err(_) => TunnelMatches {
+                                failed: 1,
+                                ..TunnelMatches::default()
+                            },
+                        }
+                    })
+                    .await;
+                    (profile, dns, tunnels)
+                }
+            })
             .buffer_unordered(3);
-        while let Some(item) = batch.next().await {
-            result.partial |= item.partial;
-            result.failed += item.failed;
+        while let Some((profile, item, tunnels)) = batch.next().await {
+            result.partial |= item.partial || tunnels.partial;
+            result.failed += item.failed + tunnels.failed;
             result.record_zones += item.record_zones;
+            result.tunnel_profiles += tunnels.profiles_scanned;
+            result.tunnel_ingress += tunnels.ingress_scanned;
             result.hits.extend(item.hits);
+            result
+                .tunnel_hits
+                .extend(tunnels.hits.into_iter().map(|detail| TunnelHit {
+                    profile_id: profile.id.clone(),
+                    profile_name: profile.name.clone(),
+                    detail,
+                }));
         }
     }
     if !vault.status()?.unlocked {
@@ -258,6 +308,21 @@ pub async fn search(vault: &Vault, raw: &str, include_records: bool) -> Result<S
     });
     result.partial |= result.hits.len() > MAX_HITS;
     result.hits.truncate(MAX_HITS);
+    result.tunnel_hits.sort_by_cached_key(|hit| {
+        let name = hit
+            .detail
+            .hostname
+            .as_ref()
+            .unwrap_or(&hit.detail.tunnel_name);
+        (
+            score(&query, name).unwrap_or(500),
+            name.clone(),
+            hit.profile_name.clone(),
+            hit.detail.tunnel_id.clone(),
+        )
+    });
+    result.partial |= result.tunnel_hits.len() > MAX_HITS;
+    result.tunnel_hits.truncate(MAX_HITS);
     Ok(result)
 }
 

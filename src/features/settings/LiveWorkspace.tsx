@@ -6,7 +6,7 @@ import { useLanguage } from '../../components/Language'
 import { errorText, live, providerLabels, providers, type Probe, type Profile, type Provider, type Proxy } from '../../model/live'
 import type { IncomingFile } from '../../model/storage'
 import type { Page } from '../../model/types'
-import type { DomainTarget } from '../../model/dns'
+import type { DomainTarget, TunnelTarget } from '../../model/dns'
 import { LiveOverview } from '../overview/LiveOverview'
 import { R2Browser } from '../tools/R2Browser'
 import { EmailRouting } from '../tools/EmailRouting'
@@ -141,9 +141,9 @@ function ProfileSettings({ profile, onChange, onRemove }: {
   </div>
 }
 
-export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFile, onIncomingConsumed, domainTarget, clearDomainTarget, aliasTarget }: {
+export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFile, onIncomingConsumed, domainTarget, tunnelTarget, clearDomainTarget, aliasTarget }: {
   page: Page; onSettings: () => void; onDemo: () => void; onNavigate: (page: Page) => void
-  incomingFile?: IncomingFile; onIncomingConsumed: () => void; domainTarget?: DomainTarget
+  incomingFile?: IncomingFile; onIncomingConsumed: () => void; domainTarget?: DomainTarget; tunnelTarget?:TunnelTarget
   clearDomainTarget: () => void; aliasTarget: number
 }) {
   const { t } = useLanguage()
@@ -157,7 +157,8 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const native = isTauri()
-  const targeted = page === 'domains' && domainTarget ? profiles.find(item => item.id === domainTarget.profileId) : undefined
+  const targetProfile=page==='domains'?domainTarget?.profileId:page==='network'?tunnelTarget?.profileId:undefined
+  const targeted=targetProfile?profiles.find(item=>item.id===targetProfile):undefined
   const profile = targeted ?? profiles.find(item => item.id === selected) ?? profiles[0]
   const targetId = targeted?.id
   useEffect(() => {if (targetId) setSelected(targetId)}, [targetId])
@@ -270,7 +271,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
     </div>}
     {state === 'ready' && page === 'network' && profile && <div className="stack" key={profile.id}>
       <TailnetPanel profile={profile} onSettings={onSettings}/>
-      <Suspense fallback={<p aria-busy="true">{t('Loading Cloudflare tunnels…')}</p>}><ZeroTrust profile={profile} onSettings={onSettings}/></Suspense>
+      <Suspense fallback={<p aria-busy="true">{t('Loading Cloudflare tunnels…')}</p>}><ZeroTrust profile={profile} onSettings={onSettings} target={targeted?tunnelTarget:undefined} clearTarget={clearDomainTarget}/></Suspense>
       <Suspense fallback={<p aria-busy="true">{t('Loading Pangolin resources…')}</p>}><Pangolin profile={profile} onSettings={onSettings}/></Suspense>
     </div>}
     {state === 'ready' && page === 'tools' && profile && <div className="stack" key={profile.id}>

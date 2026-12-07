@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Cable, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
+import type { TunnelTarget } from '../../model/dns'
 import type { Profile } from '../../model/live'
 import { sampleApps, samplePolicies, sampleTunnel, sampleTunnels, trustApi, type Tunnel } from '../../model/zeroTrust'
 import { TunnelControls, TunnelIngress, TunnelNameForm, TunnelPrivateRoutes } from './TunnelManagement'
@@ -14,7 +15,7 @@ import { ReusableAccessPolicies } from './ReusableAccessPolicies'
 import { ScopedAccessPolicy } from './ScopedAccessPolicy'
 import { AccessAppEditor, ManageAccessApp } from './AccessAppManagement'
 
-export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()=>void}) {
+export function ZeroTrust({profile,onSettings,target,clearTarget}: {profile?:Profile;onSettings?:()=>void;target?:TunnelTarget;clearTarget?:()=>void}) {
   const {t} = useLanguage()
   const id = profile?.id
   if (profile && !profile.credentials.some(item => item.provider === 'cloudflare')) {
@@ -24,21 +25,23 @@ export function ZeroTrust({profile,onSettings}: {profile?:Profile;onSettings?:()
   }
   const canWrite=profile?.credentials.some(item => item.provider === 'cloudflare' && item.allowWrites) ?? false
   return <div className="stack">
-    <Tunnels key={id} id={id} canWrite={canWrite} onSettings={onSettings}/>
+    <Tunnels key={(id??'sample')+':'+(target?.sequence??'all')} id={id} canWrite={canWrite} onSettings={onSettings} target={target} clearTarget={clearTarget}/>
     {id && <VirtualNetworks id={id} canWrite={canWrite}/>}
     <Access key={id} id={id} canWrite={canWrite}/>
     {id && <ReusableAccessPolicies key={id} id={id} canWrite={canWrite}/>}
   </div>
 }
 
-function Tunnels({id,canWrite,onSettings}: {id?:string;canWrite:boolean;onSettings?:()=>void}) {
+function Tunnels({id,canWrite,onSettings,target,clearTarget}: {id?:string;canWrite:boolean;onSettings?:()=>void;target?:TunnelTarget;clearTarget?:()=>void}) {
   const {t} = useLanguage()
+  const panel=useRef<HTMLElement>(null)
+  useEffect(()=>{if(target) panel.current?.focus()},[target])
   const [page,setPage] = useState(1)
-  const [selected,setSelected] = useState('')
+  const [selected,setSelected] = useState(target?.tunnelId??'')
   const [filters,setFilters] = useState({name:'',status:''})
   const [creating,setCreating] = useState(false)
   const [note,setNote] = useState('')
-  const load = useCallback(() => trustApi.tunnels(id!,page,filters.name,filters.status),[id,page,filters])
+  const load = useCallback(() => trustApi.tunnels(id!,page,filters.name,filters.status,target?.tunnelId),[id,page,filters,target?.tunnelId])
 
   const query = useProviderQuery(id ? load : undefined)
   const list = id ? query.data : sampleTunnels
@@ -50,11 +53,15 @@ function Tunnels({id,canWrite,onSettings}: {id?:string;canWrite:boolean;onSettin
     if (page > 1 && count === 1) setPage(page - 1)
     changed('Tunnel deletion confirmed by Cloudflare.')
   }
-  return <section className="panel stack">
+  return <section className="panel stack" ref={panel} tabIndex={target?-1:undefined} aria-label="Cloudflare Tunnel">
     <div className="panel-head"><h2>Cloudflare Tunnel</h2>{!id && <span className="eyebrow">{t('SYNTHETIC')}</span>}
       <Button onClick={query.refresh}><RotateCcw size={15}/>{t('Refresh')}</Button></div>
     <p className="muted">{t('Tunnel health comes from Cloudflare. A healthy tunnel does not guarantee that its upstream service is reachable.')}</p>
-    {id && <form className="actions" onSubmit={event=>{
+    {target&&<div className="actions">
+      {target.hostname&&<small className="mono">{target.hostname}</small>}
+      <Button onClick={clearTarget}>{t('Back to all tunnels')}</Button>
+    </div>}
+    {id && !target && <form className="actions" onSubmit={event=>{
       event.preventDefault()
       const data = new FormData(event.currentTarget)
       setSelected(''); setPage(1); setFilters({name:String(data.get('name')).trim(),status:String(data.get('status'))})
