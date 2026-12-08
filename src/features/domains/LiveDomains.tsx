@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { fuzzy } from '../../demo/scenario'
-import { dnsApi, recordTypes, type DnsFilter, type DnsRow, type DomainTarget, type ListPage } from '../../model/dns'
+import { dnsApi, recordTypes, type DnsFilter, type DnsRow, type DnsSearchResult, type DomainTarget, type ListPage } from '../../model/dns'
 import { errorText, type Profile } from '../../model/live'
 import type { Zone } from '../../model/types'
 import { DnsPanel } from './DnsPanel'
@@ -17,6 +17,7 @@ export function LiveDomains({ profile, onSettings, target }: {profile: Profile; 
   const { t } = useLanguage()
   const credential = profile.credentials.find(item => item.provider === 'cloudflare')
   const [zone, setZone] = useState<Zone | undefined>(target?.zone)
+  const [sslZone, setSslZone] = useState<Zone>()
   const [record, setRecord] = useState(target?.recordId ?? undefined)
   const [page, setPage] = useState(1)
   const [load, setLoad] = useState<Load<Zone>>()
@@ -26,7 +27,8 @@ export function LiveDomains({ profile, onSettings, target }: {profile: Profile; 
   const key = `${profile.id}:${credential?.resource}:${page}:${retry}`
   const zones = load?.key === key ? load : undefined
   const zonePage = zones && 'data' in zones ? zones.data : undefined
-  const selected = zone ?? zonePage?.items[0]
+  const scope = view === 'ssl' ? sslZone : zone
+  const selected = view === 'ssl' ? sslZone ?? zonePage?.items[0] : zone
 
   useEffect(() => {
     if (!credential || (view === 'registrar' || view === 'redirects')) return
@@ -39,8 +41,8 @@ export function LiveDomains({ profile, onSettings, target }: {profile: Profile; 
   }, [profile.id, credential, key, page, view])
 
   if (!credential) return <section className="panel"><p>{t('Connect a Cloudflare credential in settings.')}</p><Button onClick={onSettings}>{t('Profile settings')}</Button></section>
-  const filtered = (zone && !zonePage?.items.some(item => item.id === zone.id) ? [zone, ...(zonePage?.items ?? [])] : zonePage?.items ?? [])
-    .filter(item => fuzzy(filter, item.name))
+  const filtered = (scope && !zonePage?.items.some(item => item.id === scope.id) ? [scope, ...(zonePage?.items ?? [])] : zonePage?.items ?? [])
+    .filter(item => view === 'dns' || fuzzy(filter, item.name))
   return <div className="stack">
     <nav className="actions domain-views" aria-label={t('Domain views')}>
       <Button onClick={() => setView('dns')} aria-pressed={view === 'dns'}>{t('DNS records')}</Button>
@@ -52,35 +54,112 @@ export function LiveDomains({ profile, onSettings, target }: {profile: Profile; 
       <div className="panel-head"><h2>{t('Cloudflare zones')}</h2><Button onClick={() => setRetry(value => value + 1)}>{t('Refresh')}</Button></div>
       {!zones && <p className="muted" aria-busy="true">{t('Loading zones…')}</p>}
       {zones && 'error' in zones && <p className="notice" role="alert">{t(zones.error)}</p>}
-      {zonePage && <>
-        <div className="actions">
-          <label className="inline-label">{t('Filter loaded zones')}<input type="search" value={filter} onChange={event => setFilter(event.target.value)}/></label>
-          {filtered.length > 0 && <label className="inline-label">{t('Zone')}<select value={selected?.id ?? ''} onChange={event => {setRecord(undefined);setZone(filtered.find(item => item.id === event.target.value))}}>
-            {!filtered.some(item => item.id === selected?.id) && <option value="">{t('Select a zone')}</option>}
+      {(view === 'dns' || zonePage) && <div className="actions">
+          {view === 'ssl' && <label className="inline-label">{t('Filter loaded zones')}<input type="search" value={filter} onChange={event => setFilter(event.target.value)}/></label>}
+          {(view === 'dns' || filtered.length > 0) && <label className="inline-label">{t('Zone')}<select value={selected?.id ?? ''} onChange={event => {
+            const next = filtered.find(item => item.id === event.target.value)
+            if (view === 'ssl') setSslZone(next)
+            else {setRecord(undefined);setZone(next)}
+          }}>
+            {view === 'dns' && <option value="">{t('All zones')}</option>}
+            {view === 'ssl' && !filtered.some(item => item.id === selected?.id) && <option value="">{t('Select a zone')}</option>}
             {filtered.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select></label>}
-        </div>
-        {!filtered.length && <p className="muted">{t(filter.trim() ? 'No matching zones.' : 'No domains in this account. Check the account ID and the token’s zone access.')}</p>}
-        <Pagination page={page} data={zonePage} move={next => { setRecord(undefined); setZone(undefined); setPage(next) }}/>
+        </div>}
+      {zonePage && <>
+        {!filtered.length && <p className="muted">{t(view === 'ssl' && filter.trim() ? 'No matching zones.' : 'No domains in this account. Check the account ID and the token’s zone access.')}</p>}
+        <Pagination page={page} data={zonePage} move={next => { if (view === 'ssl') setSslZone(undefined); setPage(next) }}/>
       </>}
     </section>}
-    {view === 'dns' && selected && (zonePage || !!zone) && <Records key={selected.id} profileId={profile.id} zone={selected} writes={credential.allowWrites} recordId={record} endSearch={() => setRecord(undefined)} onSettings={onSettings}/>}
+    {view === 'dns' && (zone
+      ? <Records key={zone.id} profileId={profile.id} zone={zone} writes={credential.allowWrites} recordId={record} endSearch={() => setRecord(undefined)} onSettings={onSettings}/>
+      : <AllZoneRecords profileId={profile.id} writes={credential.allowWrites} onSettings={onSettings}/>)}
     {view === 'ssl' && selected && zonePage && <DomainSsl key={JSON.stringify([profile.id,selected.id])} profileId={profile.id} zone={selected} writes={credential.allowWrites}/>}
     {view === 'registrar' && <RegistrarPanel profileId={profile.id}/>}
     {view === 'redirects' && <RedirectPanel profileId={profile.id} writes={credential.allowWrites}/>}
   </div>
 }
 
-function Records({ profileId, zone, writes, recordId, endSearch, onSettings }: { profileId: string; zone: Zone; writes: boolean; recordId?: string; endSearch: () => void; onSettings: () => void }) {
+const filterTypes = [...new Set([...recordTypes,'CERT','DNSKEY','DS','LOC','NAPTR','NS','OPENPGPKEY','PTR','SMIMEA','SSHFP','TLSA','URI'])].sort()
+
+function RecordFilters({ allZones = false, busy = false, onSearch }: { allZones?: boolean; busy?: boolean; onSearch: (filter: DnsFilter) => void }) {
+  const { t } = useLanguage()
+  return <form className="actions dns-filters" onSubmit={event => {
+    event.preventDefault()
+    if (busy) return
+    const form = new FormData(event.currentTarget)
+    const name = String(form.get('name')).trim()
+    const proxy = String(form.get('proxy'))
+    if (allZones && !name) return
+    onSearch({search:name,type:String(form.get('type')),proxied:proxy ? proxy === 'yes' : undefined})
+  }}>
+    <label>{t('DNS name contains')}<input name="name" type="search" maxLength={253} required={allZones} placeholder={allZones ? 'blog' : undefined}/></label>
+    <label>{t('Type')}<select name="type">
+      <option value="">{t('All types')}</option>
+      {filterTypes.map(type => <option key={type}>{type}</option>)}
+    </select></label>
+    <label>{t('Proxy status')}<select name="proxy"><option value="">{t('All statuses')}</option><option value="yes">{t('Proxied')}</option><option value="no">{t('DNS only')}</option></select></label>
+    <Button type="submit" disabled={busy}>{t(allZones ? 'Search DNS records' : 'Filter DNS records')}</Button>
+  </form>
+}
+
+type SearchResponse = { data: DnsSearchResult } | { error: string }
+
+function AllZoneRecords({ profileId, writes, onSettings }: { profileId: string; writes: boolean; onSettings: () => void }) {
+  const { t } = useLanguage()
+  const [search, setSearch] = useState<{ version: number; filter: DnsFilter }>()
+  const [response, setResponse] = useState<{ version: number; result: SearchResponse }>()
+  const result = response?.version === search?.version ? response?.result : undefined
+  const busy = Boolean(search && !result)
+  const data = result && 'data' in result ? result.data : undefined
+  const incomplete = data && (data.zoneListIncomplete || data.failedZones > 0)
+  function submit(filter: DnsFilter) {
+    setSearch(old => ({version: (old?.version ?? 0) + 1, filter}))
+  }
+  useEffect(() => {
+    if (!search) return
+    let active = true
+    void dnsApi.search(profileId, search.filter).then(
+      data => { if (active) setResponse({version: search.version, result: {data}}) },
+      problem => { if (active) setResponse({version: search.version, result: {error:errorText(problem)}}) },
+    )
+    return () => { active = false }
+  }, [profileId, search])
+
+  return <>
+    <section className="panel" aria-busy={busy}>
+      <div className="panel-head"><h2>{t('Search DNS records')}</h2></div>
+      <p className="muted">{t('Search by part of a record name across every zone this account can access. Choose a zone to browse or add records.')}</p>
+      <RecordFilters allZones busy={busy} onSearch={submit}/>
+      {busy && <p className="muted" role="status">{t('Searching all zones…')}</p>}
+      {result && 'error' in result && <p className="notice" role="alert">{t(result.error)}</p>}
+      {incomplete && <p className="notice" role="alert">{t('Some zones could not be searched. Results may be incomplete.')}</p>}
+      {search && (incomplete || (result && 'error' in result)) && <Button onClick={() => submit(search.filter)}>{t('Retry')}</Button>}
+      {data && <p className="muted" role="status">{t('Zones searched: {searched} · Zones with matches: {matches}', {searched: data.zonesSearched, matches: data.groups.length})}</p>}
+      {data?.groups.length === 0 && !incomplete && <p className="muted">{t('No matching DNS records.')}</p>}
+      {Boolean(data?.groups.length) && !writes && <div className="actions domain-write-help"><p className="muted">{t('To edit records, use a token with DNS Write and allow changes in Settings.')}</p><Button variant="ghost" onClick={onSettings}>{t('Profile settings')}</Button></div>}
+    </section>
+    {search && data?.groups.map(group => <Records key={JSON.stringify([search.version,group.zone.id])} profileId={profileId} zone={group.zone} writes={writes}
+      onSettings={onSettings} searchGroup={{filter: search.filter, initial: group.records}}/>)}
+  </>
+}
+
+function Records({ profileId, zone, writes, recordId, endSearch, onSettings, searchGroup }: {
+  profileId: string; zone: Zone; writes: boolean; recordId?: string; endSearch?: () => void; onSettings: () => void
+  searchGroup?: { filter: DnsFilter; initial: ListPage<DnsRow> }
+}) {
   const { t } = useLanguage()
   const [page, setPage] = useState(1)
-  const [filter,setFilter] = useState<DnsFilter>({})
+  const [localFilter,setFilter] = useState<DnsFilter>({})
   const [retry, setRetry] = useState(0)
   const [load, setLoad] = useState<Load<DnsRow>>()
+  const filter = searchGroup?.filter ?? localFilter
+  const initial = retry === 0 && page === 1 ? searchGroup?.initial : undefined
   const key = JSON.stringify([profileId,zone.id,recordId ?? page,retry,filter])
-  const result = load?.key === key ? load : undefined
+  const result = initial ? {key, data:initial} : load?.key === key ? load : undefined
   const records = result && 'data' in result ? result.data : undefined
   useEffect(() => {
+    if (initial) return
     let active = true
     const request = recordId ? dnsApi.record(profileId, zone.id, recordId).then(row => ({items:[row], totalPages:1})) : dnsApi.records(profileId, zone.id, page, filter)
     void request.then(
@@ -88,28 +167,15 @@ function Records({ profileId, zone, writes, recordId, endSearch, onSettings }: {
       problem => { if (active) setLoad({key, error:errorText(problem)}) },
     )
     return () => { active = false }
-  }, [filter, key, page, profileId, recordId, zone.id])
+  }, [filter, initial, key, page, profileId, recordId, zone.id])
 
   return <>
-    {!recordId && <form className="actions dns-filters" onSubmit={event=>{
-      event.preventDefault()
-      const form = new FormData(event.currentTarget)
-      const proxy = String(form.get('proxy'))
-      setPage(1);setFilter({search:String(form.get('name')).trim(),type:String(form.get('type')),proxied:proxy ? proxy === 'yes' : undefined})
-    }}>
-      <label>{t('DNS name contains')}<input name="name" type="search" maxLength={253}/></label>
-      <label>{t('Type')}<select name="type">
-        <option value="">{t('All types')}</option>
-        {[...new Set([...recordTypes,'CERT','DNSKEY','DS','LOC','NAPTR','NS','OPENPGPKEY','PTR','SMIMEA','SSHFP','TLSA','URI'])].sort().map(type=><option key={type}>{type}</option>)}
-      </select></label>
-      <label>{t('Proxy status')}<select name="proxy"><option value="">{t('All statuses')}</option><option value="yes">{t('Proxied')}</option><option value="no">{t('DNS only')}</option></select></label>
-      <Button type="submit">{t('Filter DNS records')}</Button>
-    </form>}
+    {!recordId && !searchGroup && <RecordFilters onSearch={next => {setPage(1);setFilter(next);setRetry(value => value + 1)}}/>}
 
     {!result && <section className="panel" aria-busy="true">{t('Loading records…')}</section>}
     {result && 'error' in result && <section className="panel"><p className="notice" role="alert">{t(result.error)}</p><Button onClick={() => setRetry(value => value + 1)}>{t('Retry')}</Button>{recordId && <Button onClick={endSearch}>{t('Show all records')}</Button>}</section>}
     {records && <>
-      <DnsPanel zone={zone} rows={records.items} writes={writes} endSearch={recordId ? endSearch : undefined} onSettings={onSettings} change={async change => {
+      <DnsPanel zone={zone} rows={records.items} writes={writes} searchGroup={Boolean(searchGroup)} endSearch={recordId ? endSearch : undefined} onSettings={onSettings} change={async change => {
         const updated = await dnsApi.change(profileId, zone.id, change)
         if (!recordId) {
           if (change.operation === 'delete' && page > 1 && records.items.length === 1) setPage(page - 1)
@@ -129,8 +195,8 @@ function Records({ profileId, zone, writes, recordId, endSearch, onSettings }: {
       }}/>
       <div className="actions"><Pagination page={page} data={records} move={setPage}/><Button onClick={() => setRetry(value => value + 1)}>{t('Refresh')}</Button></div>
     </>}
-    {!recordId && writes && <DnsImport key={zone.id} id={profileId} zone={zone.id} onUpdated={()=>setRetry(value=>value+1)}/>}
-    {!recordId && <DnsUtilities key={JSON.stringify([page,filter])} id={profileId} zone={zone} rows={records?.items??[]} canWrite={writes}
+    {!recordId && !searchGroup && writes && <DnsImport key={zone.id} id={profileId} zone={zone.id} onUpdated={()=>setRetry(value=>value+1)}/>}
+    {!recordId && !searchGroup && <DnsUtilities key={JSON.stringify([page,filter])} id={profileId} zone={zone} rows={records?.items??[]} canWrite={writes}
       onUpdated={()=>setRetry(value=>value+1)}/>}
   </>
 }

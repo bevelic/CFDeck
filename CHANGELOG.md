@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- DNS opens in All zones. Search by part of a record name across the selected Cloudflare account, then edit matching records in their own zones.
+
 ## [1.1.0] - 2026-12-08
 
 - Search tunnel names and public hostnames from the command palette and open results in the matching account.

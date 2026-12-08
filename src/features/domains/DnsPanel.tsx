@@ -15,12 +15,13 @@ type Props = {
   rows: DnsRow[]
   demo?: boolean
   writes?: boolean
+  searchGroup?: boolean
   endSearch?: () => void
   onSettings?: () => void
   change: (change: DnsChange) => Promise<unknown>
 }
 
-export function DnsPanel({ zone, rows, demo, writes, change, endSearch, onSettings }: Props) {
+export function DnsPanel({ zone, rows, demo, writes, searchGroup, change, endSearch, onSettings }: Props) {
   const { t } = useLanguage()
   const [filter, setFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
@@ -46,8 +47,8 @@ export function DnsPanel({ zone, rows, demo, writes, change, endSearch, onSettin
 
   function edit(next: Editor) { setEditor(next); setError(''); setSaved(false) }
   return <section className="panel">
-    <div className="panel-head"><h2>{t('DNS records')}</h2>
-      {editable && <Button variant="default" disabled={busy} onClick={() => edit('new')}><Plus size={15}/>{t('Add record')}</Button>}
+    <div className="panel-head"><h2>{searchGroup ? zone.name : t('DNS records')}</h2>
+      {editable && !searchGroup && <Button variant="default" disabled={busy} onClick={() => edit('new')}><Plus size={15}/>{t('Add record')}</Button>}
     </div>
     {endSearch && <div className="notice"><span>{t('Showing a record from search.')}</span><Button onClick={endSearch}>{t('Show all records')}</Button></div>}
     {demo && <div className="actions dns-filters">
@@ -57,7 +58,7 @@ export function DnsPanel({ zone, rows, demo, writes, change, endSearch, onSettin
         {[...new Set([...recordTypes, ...rows.map(row => row.type)])].map(type => <option key={type}>{type}</option>)}
       </select></label>
     </div>}
-    {!editable && <div className="actions domain-write-help"><p className="muted">{t('To edit records, use a token with DNS Write and allow changes in Settings.')}</p>
+    {!editable && !searchGroup && <div className="actions domain-write-help"><p className="muted">{t('To edit records, use a token with DNS Write and allow changes in Settings.')}</p>
       {onSettings && <Button variant="ghost" onClick={onSettings}>{t('Profile settings')}</Button>}</div>}
     {visible.length === 0 && <p className="muted">{t('No matching DNS records.')}</p>}
     {visible.map(row => {

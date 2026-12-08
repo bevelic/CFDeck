@@ -11,6 +11,8 @@ mod dns_batch;
 pub use dns_batch::{BatchChange, BatchItemResult, BatchTarget};
 mod dns_import;
 pub use dns_import::{ImportPreview, ImportResult};
+mod dns_search;
+pub use dns_search::DnsSearchResult;
 
 const ROOT: &str = "https://api.cloudflare.com";
 const PAGE_SIZE: u16 = 50;
@@ -355,9 +357,19 @@ impl<'a> Cloudflare<'a> {
         filter: Option<DnsFilter>,
     ) -> Result<transport::Page<DnsRecord>> {
         self.owned_zone(zone).await?;
+        self.zone_dns(zone, page, filter.as_ref()).await
+    }
+
+    async fn zone_dns(
+        &self,
+        zone: &str,
+        page: u32,
+        filter: Option<&DnsFilter>,
+    ) -> Result<transport::Page<DnsRecord>> {
+        validate_id(zone)?;
         let mut request = self
             .request(Method::GET, &["zones", zone, "dns_records"])?
-            .query(&[("order", "name"), ("direction", "asc")]);
+            .query(&[("order", "name"), ("direction", "asc"), ("match", "all")]);
         if let Some(filter) = filter {
             if let Some(search) = filter
                 .search
@@ -370,7 +382,7 @@ impl<'a> Cloudflare<'a> {
                 }
                 request = request.query(&[("name.contains", search)]);
             }
-            if let Some(kind) = filter.kind.filter(|kind| !kind.is_empty()) {
+            if let Some(kind) = filter.kind.as_deref().filter(|kind| !kind.is_empty()) {
                 if kind.len() > 16
                     || !kind
                         .bytes()

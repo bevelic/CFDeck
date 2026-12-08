@@ -1095,6 +1095,18 @@ pub async fn cf_dns(
 }
 
 #[tauri::command]
+pub async fn cf_dns_search(
+    vault: State<'_, Vault>,
+    id: String,
+    filter: crate::providers::cloudflare::DnsFilter,
+) -> Result<crate::providers::cloudflare::DnsSearchResult> {
+    let profile = vault.profile(&id)?;
+    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+        .search_dns(filter)
+        .await
+}
+
+#[tauri::command]
 pub async fn cf_dns_change(
     vault: State<'_, Vault>,
     id: String,

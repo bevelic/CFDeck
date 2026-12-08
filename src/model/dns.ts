@@ -43,6 +43,12 @@ export type DnsChange =
   | { operation: 'delete'; id: string; revision: string }
 
 export type ListPage<T> = { items: T[]; totalPages: number | null }
+export type DnsSearchResult = {
+  groups: { zone: Zone; records: ListPage<DnsRow> }[]
+  zonesSearched: number
+  failedZones: number
+  zoneListIncomplete: boolean
+}
 export type DnsBatchChange = 'remove' | 'enableProxy' | 'disableProxy'
 export type DnsBatchTarget = {id:string;revision:string}
 export type DnsBatchResult = {id:string;confirmed:boolean}
@@ -68,6 +74,7 @@ export const dnsApi = {
   zones: (id: string, page: number) => invoke<ListPage<Zone>>('cf_zones', { id, page }),
   record: (id: string, zone: string, record: string) => invoke<DnsRow>('cf_record', {id, zone, record}),
   records: (id: string, zone: string, page: number, filter?:DnsFilter) => invoke<ListPage<DnsRow>>('cf_dns', { id, zone, page, filter }),
+  search: (id: string, filter: DnsFilter) => invoke<DnsSearchResult>('cf_dns_search', { id, filter }),
   change: (id: string, zone: string, change: DnsChange) => invoke<DnsRow | null>('cf_dns_change', { id, zone, change }),
   exportZone: (id:string,zone:string) => invoke<boolean>('cf_dns_export',{id,zone}),
   batch: (id:string,zone:string,targets:DnsBatchTarget[],change:DnsBatchChange) => invoke<DnsBatchResult[]>('cf_dns_batch',{id,zone,targets,change}),
