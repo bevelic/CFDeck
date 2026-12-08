@@ -113,8 +113,10 @@ html[lang="zh-CN"] .hero h1 { --hero-tracking: -.028em; line-height: 1.19; }
 .shot-panel figcaption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 14px; padding: 10px 6px 13px; color: #c9c4db; font-size: 12px; }
 .shot-panel figcaption span:first-child { color: #aaa5bf; }
 
-.integrations { margin-block: clamp(28px, 3.4vw, 42px) 0; padding: 14px 0; border-block: 1px solid #a89ad321; }
-.integrations ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 13px clamp(18px, 4.2vw, 57px); padding: 0; margin: 0; list-style: none; }
+.integrations { display: grid; gap: 10px; margin-block: clamp(28px, 3.4vw, 42px) 0; padding: 14px 0; border-block: 1px solid #a89ad321; }
+.integration-group { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 22px; }
+.integration-group p { flex: 0 0 min(100%, 138px); margin: 0; color: #e0d4ff; font-size: 13px; font-weight: 700; }
+.integrations ul { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 0; margin: 0; list-style: none; }
 .integrations li { color: #aaa5bf; font-size: 13px; font-weight: 690; }
 .workflows { padding-block: var(--section-space); }
 .section-head { max-width: 40rem; margin-bottom: clamp(18px, 2.5vw, 26px); }
@@ -124,11 +126,11 @@ html[lang="zh-CN"] .section-head h2 { letter-spacing: -.025em; }
 .feature-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
 .feature { --accent: #bcb0ff; --tint: #a57dff19; grid-column: span 2; min-width: 0; position: relative; overflow: hidden; padding: 20px; border-radius: 17px; border: 1px solid var(--line); background: radial-gradient(ellipse at 100% 0%, var(--tint), transparent 78%), #131321; transition: border-color .2s ease, background-color .2s ease; }
 .feature:hover { border-color: #cdbdf853; background-color: #181829; }
-.feature-dns { grid-column: span 3; --accent: #ffc184; --tint: #ff8b4521; }
-.feature-storage { grid-column: span 3; --accent: #afe6ff; --tint: #41bafd22; }
-.feature-network { --accent: #9ce9cb; --tint: #52ccaa20; }
+.feature-dns { --accent: #ffc184; --tint: #ff8b4521; }
+.feature-storage { --accent: #afe6ff; --tint: #41bafd22; }
+.feature-network { grid-column: span 3; --accent: #9ce9cb; --tint: #52ccaa20; }
 .feature-mail { --accent: #ffb2d6; --tint: #df50a021; }
-.feature-ai { --accent: #cebcff; --tint: #9749f521; }
+.feature-ai { grid-column: span 3; --accent: #cebcff; --tint: #9749f521; }
 .feature-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .feature-tag { padding: 4px 8px; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: 6px; font-size: 12px; font-weight: 650; }
 .feature-index, .visual-label { font: 500 11px/1.4 var(--mono); letter-spacing: .035em; }

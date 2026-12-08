@@ -17,6 +17,6 @@ See [Tauri ad hoc signing](https://v2.tauri.app/distribute/sign/macos/#ad-hoc-si
 1. Verify the affected behavior locally. For changes to signing, installation, native integration, or credential storage, exercise the relevant install, upgrade, permissions, or recovery path. Reuse checks that already passed for the same code; the release workflow runs the full gates and packages the installers once.
 2. Set the same version in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`. Move the release entries in `CHANGELOG.md` under the matching version heading. Check the version with `node scripts/release-version.mjs`.
 3. Push the verified commit and its annotated version tag. Use a new version for a correction to packages that are already published.
-4. Confirm the release is public and all four installers download and match SHA256SUMS. Then update the website to point to the verified release.
+4. Confirm the release is public and all four installers download and match SHA256SUMS. Then update the website to point to the verified release. Keep the [website copy](../site/README.md) and both READMEs in sync when a release changes the Cloudflare tools users can access.
 
 Maintainers can push an approved release candidate to the exact branch `codex/release-candidate` to exercise unsigned packaging before changing the default branch. Candidates are CI artifacts only.

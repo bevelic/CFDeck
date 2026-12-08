@@ -1,13 +1,13 @@
 {
   "language": "English",
-  "title": "CFDeck · A local console for DNS, R2 and private networks",
-  "description": "Connect your Cloudflare account to manage domains and DNS. Add R2, Tailscale, and more as needed. CFDeck is open source and runs locally.",
+  "title": "CFDeck · A workspace for everyday Cloudflare tools",
+  "description": "Manage Cloudflare DNS, Tunnel, Access, R2, and Email Routing. Review Workers, Pages, and AI usage in a local, open-source console.",
   "navigation": { "skip": "Skip to content", "showcase": "Product tour", "workflows": "Features", "start": "Get CFDeck", "repo": "Source", "motionPause": "Pause motion", "motionPlay": "Resume motion" },
   "hero": {
     "eyebrow": "OPEN SOURCE · RUNS LOCALLY",
-    "lineOne": "Your cloud.",
-    "lineTwo": "One console.",
-    "description": "Edit Cloudflare DNS, upload a screenshot to R2, and look up the IP of your NAS. Do the little jobs that usually send you across three dashboards.",
+    "lineOne": "Cloudflare",
+    "lineTwo": "Everyday tools",
+    "description": "Manage DNS, Tunnel, R2, and Email Routing in one console. Review Workers and Pages deployments and check AI usage.",
     "primary": "Explore the app",
     "primaryPublished": "Download CFDeck",
     "secondary": "View on GitHub",
@@ -22,27 +22,28 @@
     "expand": "Enlarge screenshot",
     "close": "Close screenshot",
     "screens": {
-      "overview": { "label": "Overview", "note": "See upcoming domain renewals, connected devices, and usage at a glance.", "alt": "CFDeck overview showing demo domain renewals, device status, and AI usage." },
+      "overview": { "label": "Overview", "note": "Check tunnel status, domain expiry, and AI usage from Overview.", "alt": "CFDeck overview showing demo domain renewals, device status, and AI usage." },
       "domains": { "label": "Domains", "note": "Find DNS targets, TTL, and proxy status on the same row.", "alt": "CFDeck domain view showing demo DNS records, TTL, and Cloudflare proxy status." },
       "network": { "label": "Network", "note": "Find the device by name, then copy its private IP in one click.", "alt": "CFDeck network view showing demo devices, connectivity, and copy IP actions." }
     }
   },
+  "integrations": { "cloudflare": "Cloudflare services", "extensions": "Optional integrations" },
   "workflows": {
-    "eyebrow": "02 / EVERYDAY WORK",
-    "title": "Close a few tabs.",
-    "description": "Connect the services you use. CFDeck works just as well as a DNS editor or a home for your R2 uploads.",
+    "eyebrow": "02 / FEATURES",
+    "title": "Everyday work in one workspace",
+    "description": "Check service status in Overview, then open the tools you need. Add Tailscale, Headscale, Pangolin, or Resend in Settings.",
     "cards": {
-      "dns": { "title": "Edit DNS and check renewals", "tag": "Cloudflare DNS", "text": "Moving a blog? Update its A record and check the TTL and proxy status on the same row. See expiry dates for domains you registered with Cloudflare.", "visual": "Example record · harbor.example" },
-      "storage": { "title": "Paste a screenshot. Copy Markdown.", "tag": "R2 object storage", "text": "Drop in a file or paste an image, then confirm the upload. With a working public hostname, you can paste the image link back into your article.", "visual": "r2 / blog / screenshot.webp" },
-      "network": { "title": "Remember the device name", "tag": "Private networks", "text": "Find devices and IP addresses across Tailscale or Headscale. You can check Cloudflare Tunnel and Pangolin status here, too.", "visual": "NAS · 100.64.12.7" },
-      "mail": { "title": "Give sites their own address", "tag": "Email", "text": "Make a forwarding alias with Cloudflare Email Routing or use Resend to send yourself a test message.", "visual": "shop.x8a@harbor.example" },
-      "ai": { "title": "Check deployments and AI usage", "tag": "Edge & AI", "text": "Review Workers and Pages deployments, see AI Gateway requests and usage, or try embedding and transcription with Workers AI.", "visual": "AI Gateway · sample request trend" }
+      "network": { "title": "Manage tunnels and access policies", "tag": "Tunnel / Access", "text": "Check tunnel connectivity, update public hostnames and private routes, and manage self-hosted Access apps and policies.", "visual": "Tunnel · sample connection" },
+      "ai": { "title": "Review deployments and AI usage", "tag": "Workers / Pages / AI", "text": "Review or roll back Workers and Pages deployments. Check requests, cache hits, and token usage in AI Gateway, or try embeddings and transcription in Workers AI.", "visual": "AI Gateway · sample request trend" },
+      "dns": { "title": "Find and edit DNS records", "tag": "DNS / Domains", "text": "Search DNS records by name across all zones in the account. Edit targets, TTL, or proxy settings and check certificate and domain expiry dates.", "visual": "Example record · harbor.example" },
+      "storage": { "title": "Work with R2 objects and buckets", "tag": "R2 object storage", "text": "Upload, download, and organize files. With a working public hostname, generate direct or Markdown links for uploaded images.", "visual": "r2 / blog / screenshot.webp" },
+      "mail": { "title": "Create and manage forwarding aliases", "tag": "Email Routing", "text": "Create aliases and update forwarding rules. Connect Resend to send a test email or schedule a message.", "visual": "shop.x8a@harbor.example" }
     }
   },
   "start": {
     "eyebrow": "03 / GET STARTED",
-    "title": "Connect Cloudflare and open your domains",
-    "description": "Enter your Cloudflare account ID and API token to manage DNS. CFDeck keeps your token encrypted on this device. Switch to English in Settings.",
+    "title": "Connect Cloudflare and choose your tools",
+    "description": "Enter your Cloudflare account ID and API token. Your token permissions determine which tools you can use. Set up R2 object access and other providers as needed. CFDeck keeps credentials encrypted on this device.",
     "previewNote": "The installers are not published yet. You can build CFDeck from source in the meantime.",
     "publishedNote": "Download the installer for your device from GitHub Releases.",
     "guide": "Build from source",
@@ -52,5 +53,5 @@
     "downloads": "Installers",
     "downloadLabel": "Download"
   },
-  "footer": { "description": "A local console for personal sites and self-hosted services.", "license": "MIT license", "guide": "Development guide" }
+  "footer": { "description": "An independent, open-source console. CFDeck is not affiliated with Cloudflare.", "license": "MIT license", "guide": "Development guide" }
 }

@@ -1,13 +1,13 @@
 {
   "language": "简体中文",
-  "title": "CFDeck · 域名、图床与内网设备的本地控制台",
-  "description": "连接 Cloudflare 账户，管理域名和 DNS；按需接入 R2、Tailscale 等服务。开源，在本机运行。",
+  "title": "CFDeck · Cloudflare 常用功能聚合平台",
+  "description": "CFDeck 将 Cloudflare 的 DNS、Tunnel、Access、R2、Email Routing、Workers、Pages 和 AI 服务放在同一个开源控制台里，在本机运行。",
   "navigation": { "skip": "跳到正文", "showcase": "产品实图", "workflows": "能做什么", "start": "获取 CFDeck", "repo": "源码", "motionPause": "暂停动效", "motionPlay": "恢复动效" },
   "hero": {
     "eyebrow": "开源 · 本地运行",
-    "lineOne": "你的云服务",
-    "lineTwo": "一块面板就够",
-    "description": "改 Cloudflare 解析、把截图传到 R2、查家里 NAS 的内网地址。几件常做的事，不必在几个后台之间来回切。",
+    "lineOne": "Cloudflare",
+    "lineTwo": "常用功能集中管理",
+    "description": "在一个控制台里管理 DNS、Tunnel、R2 和邮件路由，查看 Workers、Pages 部署与 AI 用量。",
     "primary": "看看实际界面",
     "primaryPublished": "下载 CFDeck",
     "secondary": "在 GitHub 查看",
@@ -22,27 +22,28 @@
     "expand": "放大截图",
     "close": "关闭截图",
     "screens": {
-      "overview": { "label": "概览", "note": "抬头就能看见域名续费日期、在线节点和用量。", "alt": "CFDeck 概览实图：域名到期时间、组网在线状态和 AI 用量卡片。" },
+      "overview": { "label": "概览", "note": "在总览里查看隧道状态、域名到期时间和 AI 用量。", "alt": "CFDeck 概览实图：域名到期时间、组网在线状态和 AI 用量卡片。" },
       "domains": { "label": "域名", "note": "解析记录、目标地址、TTL 和代理状态排在同一行。", "alt": "CFDeck 域名实图：带 TTL 和代理状态的示例 DNS 记录。" },
       "network": { "label": "网络", "note": "找到设备名，点一下复制内网 IP。", "alt": "CFDeck 网络实图：示例内网设备、连接状态和复制 IP 操作。" }
     }
   },
+  "integrations": { "cloudflare": "Cloudflare 服务", "extensions": "可选接入" },
   "workflows": {
-    "eyebrow": "02 / 日常操作",
-    "title": "少切几个后台。",
-    "description": "不必一次接齐所有服务。你也可以只拿 CFDeck 当 DNS 工具或 R2 图床。",
+    "eyebrow": "02 / 功能",
+    "title": "在同一个工作区处理日常操作",
+    "description": "从总览查看服务状态，再进入对应模块处理。Tailscale、Headscale、Pangolin 和 Resend 按需接入。",
     "cards": {
-      "dns": { "title": "改解析，看续费", "tag": "Cloudflare DNS", "text": "博客换了服务器？找到 A 记录，换掉 IP。TTL 和小黄云状态就在旁边，也能查看 Cloudflare 注册域名的到期日。", "visual": "示例解析 · harbor.example" },
-      "storage": { "title": "截图进，Markdown 出", "tag": "R2 对象存储", "text": "粘贴或拖入文件，确认目标后上传。配置好可用的公开图床域名，图片链接就能贴回文章。", "visual": "r2 / blog / screenshot.webp" },
-      "network": { "title": "记设备名就够了", "tag": "私有网络", "text": "查 Tailscale 或 Headscale 设备和内网 IP。Cloudflare Tunnel 与 Pangolin 的状态也能在这里看。", "visual": "NAS · 100.64.12.7" },
-      "mail": { "title": "给每个网站留个别名", "tag": "邮件", "text": "用 Cloudflare Email Routing 生成转发地址。还可以用 Resend 给自己发一封测试邮件。", "visual": "shop.x8a@harbor.example" },
-      "ai": { "title": "看部署和 AI 用量", "tag": "边缘与 AI", "text": "查 Workers、Pages 部署，看看 AI Gateway 的请求和用量，或试一次 Workers AI 向量化、转写。", "visual": "AI Gateway · 示例请求趋势" }
+      "network": { "title": "管理隧道和访问策略", "tag": "Tunnel / Access", "text": "查看 Tunnel 的连接状态，调整公网主机名和私网路由，管理自托管 Access 应用及策略。", "visual": "Tunnel · 示例连接" },
+      "ai": { "title": "查看部署和 AI 用量", "tag": "Workers / Pages / AI", "text": "查看或回滚 Workers 和 Pages 的部署。用 AI Gateway 查请求、缓存和 Token 用量，或用 Workers AI 试跑向量化和语音转写。", "visual": "AI Gateway · 示例请求趋势" },
+      "dns": { "title": "搜索和编辑 DNS 记录", "tag": "DNS / 域名", "text": "在当前账户的全部域名里搜索解析记录，直接编辑目标、TTL 或代理状态。也能查看证书与域名到期日。", "visual": "示例解析 · harbor.example" },
+      "storage": { "title": "管理 R2 文件与存储桶", "tag": "R2 对象存储", "text": "上传、下载和整理文件。配置可访问的公开域名后，上传图片可以生成直链或 Markdown 链接。", "visual": "r2 / blog / screenshot.webp" },
+      "mail": { "title": "创建和管理转发地址", "tag": "Email Routing", "text": "为不同用途生成邮件别名，修改转发规则。接入 Resend 后，还可发送测试邮件或定时发送。", "visual": "shop.x8a@harbor.example" }
     }
   },
   "start": {
     "eyebrow": "03 / 上手",
-    "title": "连接 Cloudflare，开始管理域名",
-    "description": "打开 CFDeck，填入 Cloudflare 账户 ID 和 API Token。连接后直接查看域名、管理解析。Token 加密保存在本机，平时打开就能接着用。",
+    "title": "连接 Cloudflare，按需配置",
+    "description": "在 CFDeck 填入 Cloudflare 账户 ID 和 API Token。可用功能取决于 Token 权限，R2 对象操作和第三方服务可在设置里单独接入。凭证加密保存在本机。",
     "previewNote": "正式安装包尚未发布。想先试，可以从源码构建。",
     "publishedNote": "从 GitHub Releases 下载与你设备匹配的安装包。",
     "guide": "从源码构建",
@@ -52,5 +53,5 @@
     "downloads": "安装方式",
     "downloadLabel": "下载"
   },
-  "footer": { "description": "给个人站长和自建服务用户的本地控制台。", "license": "MIT 许可证", "guide": "开发指南" }
+  "footer": { "description": "独立开源的 Cloudflare 控制台，与 Cloudflare 无隶属关系。", "license": "MIT 许可证", "guide": "开发指南" }
 }

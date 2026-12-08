@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Describe a cloud operation you want CFDeck to support
+about: Suggest an operation for a Cloudflare service or an optional integration
 title: ""
 labels: ""
 assignees: ""

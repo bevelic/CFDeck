@@ -1,6 +1,8 @@
 # Getting started
 
-Open CFDeck and connect Cloudflare with your account ID and API token. CFDeck saves your tokens on this device, encrypted with a key protected by macOS Keychain, Windows Credential Manager, or Android Keystore. You do not need a CFDeck account or passphrase. To build from source, use the [development guide](development.md).
+CFDeck brings common Cloudflare tools into one workspace. Choose the services you want to manage, such as Tunnel, DNS, R2, or Workers. Connect Cloudflare with your account ID and an API token with the relevant permissions.
+
+CFDeck encrypts credentials on this device. macOS Keychain, Windows Credential Manager, or Android Keystore protects the encryption key. You do not need a separate CFDeck account or passphrase. To build from source, see the [development guide](development.md).
 
 On first launch CFDeck uses Simplified Chinese. To switch to English, open **设置 → 界面语言** and select **English**. On macOS, press **⌘,** or choose **Settings** from the CFDeck application menu. On macOS and Windows, open **Settings → Desktop shortcuts** to enable the system-wide command palette shortcut (⌘K or Ctrl+K). The palette works inside the CFDeck window even when the system shortcut is off. The tray menu opens Overview, the palette, or Settings.
 
@@ -20,12 +22,20 @@ Use the [project Releases page](https://github.com/bevelic/CFDeck/releases). Cho
 
 Compare hashes locally with `shasum -a 256 FILE` on macOS or `Get-FileHash FILE -Algorithm SHA256` in PowerShell. A checksum detects file corruption; it does not replace checking publisher identity. If a signature, hash or platform does not match, stop rather than bypassing OS protections.
 
-## First five minutes
+## Connect Cloudflare
 
-1. Get your Cloudflare account ID and create a user API token with **Zone Read** and **DNS Read** for the domains you want to manage. See the [permissions guide](token-permissions.md).
-2. Paste both values into CFDeck and select **Connect and view domains**. CFDeck checks that the token can read the domain list before saving it. Leave **All zones** selected, enter part of a record name, then press Enter. For example, `blo` finds `blog.example.com`. Choose a specific zone to browse all its records or add a record. For a token dedicated to Cloudflare Tunnel, select **Connect and view tunnels** instead; that connection check does not require Zone Read.
-3. To edit DNS, give the token **DNS Write** and enable **Allow changes after confirmation**. For an existing connection, the checkbox is under **Settings → Connected services**. Enter the token again only if you need to replace it. Review the record name and value before saving.
-4. Add more services from **Settings → Connected services**. Before connecting any service, **Settings → View sample data** opens a separate set of examples that stays in the app.
+1. Find your Cloudflare account ID. Use the [permissions guide](token-permissions.md) to create a token with access only to the modules you plan to use.
+2. Follow the connection path that matches your token. **Connect and view domains** checks zone access. Use a user API token with **Zone Read** and add **DNS Read** if you need to browse records. **Connect and view tunnels** checks Tunnel access and does not require Zone Read.
+3. Open **Overview** to check available data, or open the module you need. To make changes, give your token the permission for that action and enable **Allow changes after confirmation**. For an existing connection, find the checkbox under **Settings → Connected services**. Enter the token again only to replace it.
+4. Use **Settings → Connected services** to add R2 object credentials or connect another provider. To see examples before connecting any service, use **Settings → View sample data**.
+
+## Use the Cloudflare tools
+
+### Overview
+
+Each card loads on its own for the selected profile. A dash means the provider did not return a usable value. Gateway cards use today's Cloudflare analytics for the first gateway returned, or a labeled summary of its newest Legacy Logs page. Open **Edge & AI** to choose another gateway. R2 shows the most recent payload-byte snapshot in the past seven days for the configured default bucket. It is not a billing total. The R2 and Cloudflare credentials must point to the same account to display that snapshot.
+
+### R2 storage
 
 For R2, add a separate S3 credential and choose the bucket. Enter an optional HTTPS origin to generate copyable public links. CFDeck does not verify that a manually configured origin is bound to that bucket. Uploading a file does not make a private bucket public. Choose **Object details → Download object** to save a private object up to 256 MiB using the system file picker. On desktop, **Upload clipboard image** in the command palette reads a copied image on demand. On macOS, the CFDeck menu bar icon accepts one regular file up to 16 MiB at a time and opens the upload review. You can also drop a file into R2 Tools. Review the bucket and object name before uploading. Files over 8 MiB use multipart upload; keep the Tools page open to pause and resume it. If the final response is lost, use **Check upload result** before retrying.
 
@@ -37,9 +47,9 @@ In the object browser, select up to 25 objects on the current page and review th
 
 Select **Copy object** to create a second object of up to 256 MiB in the same bucket. Enter the new full object key. The copy keeps the contents and the media type of supported images. Other media types use `application/octet-stream`. The copy omits other metadata and cannot overwrite an existing key.
 
-In **Overview**, each card loads independently for the selected profile. A dash means the provider did not return a usable value. The Gateway cards use today's Cloudflare analytics for the first returned gateway, or a labeled summary of its newest Legacy Logs page. Open Edge & AI to choose another gateway. R2 shows the most recent payload-byte snapshot in the past seven days for the configured default bucket. It is not a billing total. The R2 and Cloudflare credentials must point to the same account to display that snapshot.
+### DNS, certificates, and redirects
 
-**Domains → DNS records** searches record names in every zone the selected profile can access, including zones on later pages of the picker. The results show the zone for each group and indicate incomplete coverage if any zone cannot be searched. You can edit a result without switching zones, provided your token has DNS Write and you enabled changes in CFDeck. Review the record name and target before saving.
+**Domains → DNS records** defaults to **All zones**. Enter part of a name and press Enter. For example, `blo` finds `blog.example.com` even if its zone is on a later page of the picker. Results are grouped by zone. If a zone cannot be searched, CFDeck reports incomplete coverage. To edit a result, give the token **DNS Write** and allow changes in CFDeck. Review the record name and target before saving. To browse or add records, choose a specific zone.
 
 To search across connected accounts, open the command palette with Cmd/Ctrl+K, enter a domain, record or tunnel name, then choose **Search connected accounts**. For queries containing a dot and with tunnels included, CFDeck searches up to eight remote ingress configurations per profile. Local YAML cannot be searched. CFDeck sends the query to Cloudflare only after you submit it. Results identify the profile and indicate partial coverage; choosing a result opens the matching profile and resource. The palette also takes you directly to the Email Routing alias form. For Bulk Redirects, creating a list does not route traffic. CFDeck reports item edits as complete only after Cloudflare confirms them. To activate a list, attach an account rule from the list view and confirm its scope. You can pause, re-enable or detach rules created by CFDeck. Change other rules in the Cloudflare dashboard.
 
@@ -49,9 +59,13 @@ Open **Import DNS zone** to preview up to 100 records from a UTF-8 BIND file of 
 
 Open **SSL certificates** to check the selected zone’s encryption mode and certificate status. With zone write permissions, switch between Automatic and Custom SSL/TLS, change the encryption level in Custom mode, or toggle Universal SSL. Verify the origin certificate for Full (strict) and check edge certificate coverage before disabling Universal SSL.
 
+### Email Routing and Resend
+
 Use **Tools → Email Routing** to select a zone and a verified forwarding address. Use a generated or named alias and review it before saving. You can change or disable an ordinary forwarding rule, delete it, and request a verification email for a new destination. Catch-all can drop or forward unmatched mail; Worker-managed rules stay visible and must be changed in Cloudflare. CFDeck does not enable Email Routing or change MX records.
 
 Use **Tools → Resend** to review and send a plain text test or alert from a verified sending domain. Leave the schedule empty to send now, or select a local time in the next 30 days. Resend acceptance does not confirm delivery. After a network error, retry the same request while its confirmation remains open, or check the Resend dashboard before starting a fresh send. An optional observation credential lets you read usage, logs and message status. With a schedule management credential, open a scheduled message to review a new time or confirm cancellation.
+
+### Network and access
 
 In **Network**, connect Tailscale or Headscale to view device status, IP addresses and available registration details. The list reports connection to the control plane. Open device details to review a rename or remove a device after typing its full name. Removing a device can interrupt active connections and any routes it provides, and the device must register again to reconnect. Open route details to review advertised and approved default and subnet routes. Use the native VPN client to choose your own device's exit node.
 
@@ -59,11 +73,15 @@ For Cloudflare Zero Trust, open **Network → Cloudflare Tunnel**. Add, rename o
 
 Under **Access applications**, expand a self-hosted application to manage its own policies. Use an unused precedence number and review the effect before confirming. To edit a policy shared by several applications, open **Reusable Access policies**.
 
+### Workers, Pages, and AI
+
 In **Edge & AI**, review Worker versions, binding names and types, custom domains and zone routes. For a version in the 10 most recent deployments, review the live traffic split before rolling back. Rollback sends all requests to the selected version across the Worker's routes and domains. It does not restore data or bypass Cloudflare's deployment checks, and can take time to reach the entire network. For Pages, manage custom domains, retry a failed build or review a production rollback to a successful deployment. Cloudflare can accept a retry before the deployment starts.
 
 AI Gateway shows requests, cache hits and tokens from sampled Cloudflare GraphQL analytics. Choose today (UTC), the last seven days or the last 30 days. Data availability depends on the account. The Legacy Logs panel reports separate samples for the current page and does not open individual prompt or response bodies. Newer Gateway accounts may use [Workers Logs](https://developers.cloudflare.com/ai-gateway/observability/logging/); check the Cloudflare dashboard when the legacy panel has no data. Expand Route history to see Cloudflare’s versions and deployments. Gateway settings show the default cache TTL, invalidation, rate limit and retry policy when Cloudflare reports them. A configured fallback does not establish whether a provider is currently reachable.
 
 Search the **Workers AI** model catalog without running inference. The console can send one text input to BGE or one WAV file up to 2 MiB to Whisper. Review the input and confirm before it goes to Cloudflare. The 10,000 free Neurons reset at 00:00 UTC. CFDeck estimates the remaining amount from today's Workers AI analytics when the account exposes them. Analytics can lag; confirm billing in the Cloudflare dashboard. If analytics are unavailable, you can record today's dashboard value on this device. CFDeck labels the manual value and clears it from view at the next UTC day.
+
+## Android shortcuts
 
 On Android, use the system **Share** menu and choose **CFDeck**. Pick a shared file under **Tools**, then review the destination before uploading. The app accepts up to four files of 16 MiB each and discards pending copies after 15 minutes. Use the Network tab to reach both private network devices and DNS. Swipe left on a Tailnet device to copy its first IP, or on an R2 object to copy its configured public link. Swipe right on an editable DNS record to toggle Cloudflare proxy; the visible buttons perform the same actions.
 

@@ -69,6 +69,7 @@ export function renderPage({ config, content: c, locale, locales, version, cssVe
   const languageLinks = Object.entries(locales).map(([lang, path]) => `<a href="${prefix}${path}" lang="${lang}" hreflang="${lang}"${lang === locale ? ' aria-current="page"' : ''}>${lang === 'zh-CN' ? '中文' : 'EN'}</a>`).join('')
   const alternates = Object.entries(locales).map(([lang, path]) => `<link rel="alternate" hreflang="${lang}" href="${escape(config.url)}/${path}">`).join('\n')
   const features = Object.entries(c.workflows.cards).map(([id, card], index) => `<article class="feature feature-${id}" data-reveal><div class="feature-top"><span class="feature-tag">${escape(card.tag)}</span><span class="feature-index" aria-hidden="true">0${index + 1}</span></div>${visual(id, card.visual)}<h3>${escape(card.title)}</h3><p>${escape(card.text)}</p></article>`).join('')
+  const integrations = Object.entries(config.integrations).map(([id, names]) => `<div class="integration-group"><p id="integrations-${escape(id)}">${escape(c.integrations[id])}</p><ul aria-labelledby="integrations-${escape(id)}">${names.map(name => `<li>${escape(name)}</li>`).join('')}</ul></div>`).join('')
   const platforms = config.platforms.map(({ id, architecture, packages }) => {
     const name = { macos: 'macOS', windows: 'Windows', android: 'Android' }[id]
     const links = packages.map(({ type, suffix }) => {
@@ -124,7 +125,7 @@ ${sky()}
 </section>
 ${showcase({ config, content: c, assets })}
 </div>
-<div class="integrations shell"><ul>${config.integrations.map((name) => `<li>${escape(name)}</li>`).join('')}</ul></div>
+<div class="integrations shell">${integrations}</div>
 <section id="workflows" class="workflows shell" aria-labelledby="workflows-title">
   <div class="section-head" data-reveal>${kicker(c.workflows.eyebrow)}<h2 id="workflows-title">${escape(c.workflows.title)}</h2><p>${escape(c.workflows.description)}</p></div>
   <div class="feature-grid">${features}</div>

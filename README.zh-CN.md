@@ -6,14 +6,14 @@
 
 [官网](https://cfdeck.bevelic.dev/) · [English](README.md) · [安装与上手](docs/getting-started.md) · [Token 权限](docs/token-permissions.md) · [开发指南](docs/development.md)
 
-CFDeck 是用于管理个人域名、云资源和自建服务的桌面及 Android 应用。打开总览查看哪个域名快到期、哪个隧道断开，再进入 DNS、R2 或邮件路由处理。
+CFDeck 是一个开源的 Cloudflare 常用功能聚合平台。你可以在同一个工作区管理 DNS、Tunnel、Access、R2 和邮件路由，也能查看 Workers、Pages 部署，以及 AI Gateway 和 Workers AI 的用量。
 
-打开 CFDeck，填入 Cloudflare 账户 ID 和 API Token。连接通过后会显示你的域名。Token 有 DNS 写权限，且你在 CFDeck 允许修改时，就能添加、编辑或删除解析记录。R2、Tailscale 等服务可按需在设置里接入。
+填写 Cloudflare 账户 ID 和 API Token，按需给 Token 授权。R2 对象操作需要单独配置凭证；Tailscale、Headscale、Pangolin 和 Resend 可在设置里接入。CFDeck 是独立开源项目。
 
 | 页面 | 可用操作 |
 |---|---|
 | 概览 | 查域名到期日、在线节点与隧道、网关命中率和 token 用量、R2 占用及 Workers AI 额度；区分已验证数据和未知值。 |
-| 域名 | 跨配置搜索域名和记录，编辑 DNS 及代理状态，查看证书到期和注册信息，管理批量重定向。 |
+| 域名 | 在当前账号的全部域名中搜索记录，直接编辑 DNS 和代理状态，查看证书与域名到期日，管理批量重定向。命令面板也可跨账号搜索。 |
 | 网络 | 创建、改名和安全删除 Cloudflare Tunnel，管理远程主机名，在隧道之间迁移私网路由，管理虚拟网络。管理自托管 Access 应用和策略、组网设备和路由，以及 Pangolin 公开 HTTP 资源和后端。 |
 | 工具 | 上传、下载、复制或删除 R2 对象，管理存储桶和邮件转发，通过 Resend 发送或定时发送邮件。 |
 | 边缘与 AI | 查看和回滚 Workers、Pages 部署，浏览 Workers AI 模型，查看 AI Gateway 指标、缓存设置和路由历史。 |

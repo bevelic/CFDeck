@@ -1,6 +1,6 @@
 # Credentials and permissions
 
-Start with the service you want to use. Restrict its token to the account, zones, buckets or sending domains you need. Check that CFDeck can read the intended resources before enabling changes. Keep tokens out of issues, screenshots, frontend environment variables and Git.
+Set permissions for the CFDeck modules you plan to use. For example, Tunnel, DNS, and Workers use different permission groups. You do not need to enable them all. Restrict credentials to the account, zones, buckets, or sending domains you need. Check read access before enabling changes. Keep tokens out of issues, screenshots, frontend environment variables, and Git.
 
 ## Cloudflare
 

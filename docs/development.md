@@ -1,5 +1,7 @@
 # Development and contribution
 
+CFDeck organizes Cloudflare operations by area: domains, networking, R2 and email, and edge and AI. Overview brings their status together. If you add a provider, keep its setup and permissions separate from the core Cloudflare connection.
+
 ## Toolchain and layout
 
 Use the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your target. Desktop builds need Rust, Node, pnpm and a platform toolchain: Xcode on macOS; MSVC C++ build tools and WebView2 on Windows. For Android, install the compatible JDK, SDK platform, build tools, platform tools, command-line tools and NDK (side by side); set JAVA_HOME, ANDROID_HOME and NDK_HOME to the selected installations. Install only the Rust targets for the ABI you build. A system Java shim or an SDK directory alone is not evidence that Android builds work.

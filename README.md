@@ -6,14 +6,14 @@
 
 [Website](https://cfdeck.bevelic.dev/en/) · [简体中文](README.zh-CN.md) · [Getting started](docs/getting-started.md) · [Token permissions](docs/token-permissions.md) · [Development](docs/development.md)
 
-CFDeck is a desktop and Android control panel for personal infrastructure. Check the next domain expiry or a disconnected tunnel, then search for a DNS record, upload a file to R2, or create an email forwarding alias.
+CFDeck is an open-source app for everyday Cloudflare work. Manage DNS, Tunnel, Access, R2, and Email Routing in one workspace. Review Workers and Pages deployments and check AI Gateway and Workers AI usage in the same app.
 
-Open CFDeck and enter your Cloudflare account ID and API token. After the connection check, your domains are ready to browse. With DNS Write on the token and changes enabled in CFDeck, you can add, edit, and delete records. Add R2, Tailscale, and other services from Settings as needed.
+Connect your Cloudflare account with an account ID and an API token scoped to the tools you need. Set up R2 object access and optional services such as Tailscale, Headscale, Pangolin, or Resend in Settings. CFDeck is an independent project.
 
 | Area | What you can do |
 |---|---|
 | Overview | Domain expirations, connected nodes and tunnels, gateway cache and token usage, R2 storage, and Workers AI allowance with a visible data source. |
-| Domains | Search across profiles, edit DNS records and proxy status, review certificate and registration expiry, and manage Bulk Redirects. |
+| Domains | Search record names across the selected account’s zones, edit DNS and proxy status, review certificate and domain expiry, and manage Bulk Redirects. Use the command palette to search across profiles. |
 | Network | Create, rename and safely delete Cloudflare Tunnels. Manage remote hostnames, move private routes between tunnels, and configure virtual networks. Manage self-hosted Access apps and policies, Tailnet devices and routes, and public HTTP resources and backends in Pangolin. |
 | Tools | Upload, download, copy or delete R2 objects, manage buckets and email forwarding, and send or schedule messages with Resend. |
 | Edge & AI | Inspect and roll back Workers or Pages deployments, browse Workers AI models, and view AI Gateway analytics, cache settings and route history. |
