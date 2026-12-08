@@ -1,7 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Button } from '../../components/ui/button'
 import { useLanguage } from '../../components/Language'
-import { errorText, type Profile } from '../../model/live'
+import { cloudflareCredential, errorText, type Profile } from '../../model/live'
 import { audioLimit, freeDailyNeurons, localNeuronStore, recordNeurons, utcDay, workerAiApi, type Embedding, type Transcript } from '../../model/workersAi'
 import { useDailyNeurons } from '../../model/useDailyNeurons'
 import { useProviderQuery } from '../../model/useProviderQuery'
@@ -20,7 +20,7 @@ export function WorkersAi({ profile, onSettings }: { profile?: Profile; onSettin
   const [result, setResult] = useState<Result>()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
-  const credential = profile?.credentials.find(item => item.provider === 'cloudflare')
+  const credential = cloudflareCredential(profile, 'workers_ai')
   const canRun = !live || Boolean(credential?.allowWrites)
 
   function review(event: FormEvent) {

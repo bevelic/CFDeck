@@ -1,5 +1,5 @@
 use reqwest::{Client, Url};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::task::JoinSet;
 
@@ -13,17 +13,14 @@ use crate::core::{
 #[serde(rename_all = "camelCase")]
 pub struct ProbeResult {
     provider: Provider,
+    token_id: Option<String>,
     available: bool,
     detail: Option<AppError>,
 }
 
 async fn run_probe(client: &Client, provider: Provider, credential: &Credential) -> Result<()> {
     let (base, segments, query): (Url, Vec<&str>, Vec<(&str, &str)>) = match provider {
-        Provider::Cloudflare => (
-            transport::https_origin("https://api.cloudflare.com")?,
-            vec!["client", "v4", "zones"],
-            vec![("account.id", &credential.resource), ("per_page", "5")],
-        ),
+        Provider::Cloudflare => return check_cloudflare_token(client, credential).await,
         Provider::Tailscale => (
             transport::https_origin("https://api.tailscale.com")?,
             vec!["api", "v2", "tailnet", &credential.resource, "devices"],
@@ -61,10 +58,46 @@ async fn run_probe(client: &Client, provider: Provider, credential: &Credential)
         .get(transport::endpoint(base, &segments)?)
         .query(&query)
         .bearer_auth(&credential.secret);
-    if provider == Provider::Cloudflare {
-        transport::cloudflare::<Vec<Value>>(request).await?;
-    } else {
-        transport::json::<Value>(request).await?;
+    transport::json::<Value>(request).await?;
+    Ok(())
+}
+
+#[derive(Deserialize)]
+struct TokenStatus {
+    status: String,
+}
+
+async fn check_cloudflare_token(client: &Client, credential: &Credential) -> Result<()> {
+    let base = transport::https_origin("https://api.cloudflare.com")?;
+    let check = |path: &[&str]| {
+        Ok(client
+            .get(transport::endpoint(base.clone(), path)?)
+            .bearer_auth(&credential.secret))
+    };
+    let path = ["client", "v4", "user", "tokens", "verify"];
+    let status = match transport::cloudflare::<TokenStatus>(check(&path)?).await {
+        Ok(status) => status,
+        Err(error)
+            if matches!(error.status, Some(400 | 401 | 403 | 404))
+                || error.kind == "upstream" && error.status.is_none() =>
+        {
+            transport::cloudflare::<TokenStatus>(check(&[
+                "client",
+                "v4",
+                "accounts",
+                &credential.resource,
+                "tokens",
+                "verify",
+            ])?)
+            .await?
+        }
+        Err(error) => return Err(error),
+    };
+    if status.status != "active" {
+        return Err(AppError::new(
+            "auth",
+            "Cloudflare reports that this token is not active.",
+        ));
     }
     Ok(())
 }
@@ -85,6 +118,7 @@ pub async fn probe_all(profile: Profile) -> Result<Vec<ProbeResult>> {
             let detail = queue.await.err();
             ProbeResult {
                 provider: Provider::R2,
+                token_id: None,
                 available: detail.is_none(),
                 detail,
             }
@@ -99,6 +133,21 @@ pub async fn probe_all(profile: Profile) -> Result<Vec<ProbeResult>> {
             let detail = run_probe(&client, provider, &credential).await.err();
             ProbeResult {
                 provider,
+                token_id: None,
+                available: detail.is_none(),
+                detail,
+            }
+        });
+    }
+    for (id, token) in profile.cloudflare_tokens {
+        let client = client.clone();
+        pending.spawn(async move {
+            let detail = check_cloudflare_token(&client, &token.credential)
+                .await
+                .err();
+            ProbeResult {
+                provider: Provider::Cloudflare,
+                token_id: Some(id),
                 available: detail.is_none(),
                 detail,
             }
@@ -108,6 +157,6 @@ pub async fn probe_all(profile: Profile) -> Result<Vec<ProbeResult>> {
     while let Some(result) = pending.join_next().await {
         results.push(result.map_err(|_| AppError::internal())?);
     }
-    results.sort_by_key(|result| result.provider);
+    results.sort_by(|a, b| (a.provider, &a.token_id).cmp(&(b.provider, &b.token_id)));
     Ok(results)
 }

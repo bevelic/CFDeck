@@ -5,7 +5,7 @@ use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::core::{
     error::{AppError, Result},
-    profile::{Profile, Provider},
+    profile::{CloudflareProduct, Profile, Provider},
     transport,
 };
 
@@ -97,7 +97,7 @@ fn snapshot(response: Graph) -> Result<Option<Snapshot>> {
 }
 
 pub async fn storage_snapshot(profile: &Profile) -> Result<Option<Snapshot>> {
-    let client = Cloudflare::from_profile(profile)?;
+    let client = Cloudflare::for_product(profile, CloudflareProduct::R2)?;
     let r2 = profile
         .credentials
         .get(&Provider::R2)
@@ -106,7 +106,7 @@ pub async fn storage_snapshot(profile: &Profile) -> Result<Option<Snapshot>> {
         .bucket
         .as_deref()
         .ok_or_else(|| AppError::new("not_configured", "Set a default R2 bucket in settings."))?;
-    if r2.resource != client.account_id() {
+    if !r2.resource.eq_ignore_ascii_case(client.account_id()) {
         return Err(AppError::new(
             "permission",
             "The configured R2 bucket uses a different Cloudflare account.",

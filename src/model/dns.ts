@@ -1,3 +1,4 @@
+import type { CloudflareProduct } from './live'
 import { invoke } from '@tauri-apps/api/core'
 import type { RecordType, Zone } from './types'
 
@@ -71,7 +72,7 @@ export function demoChange(rows: DnsRow[], zone: Zone, change: DnsChange) {
 }
 
 export const dnsApi = {
-  zones: (id: string, page: number) => invoke<ListPage<Zone>>('cf_zones', { id, page }),
+  zones: (id: string, page: number, product?: CloudflareProduct) => invoke<ListPage<Zone>>('cf_zones', { id, page, product }),
   record: (id: string, zone: string, record: string) => invoke<DnsRow>('cf_record', {id, zone, record}),
   records: (id: string, zone: string, page: number, filter?:DnsFilter) => invoke<ListPage<DnsRow>>('cf_dns', { id, zone, page, filter }),
   search: (id: string, filter: DnsFilter) => invoke<DnsSearchResult>('cf_dns_search', { id, filter }),

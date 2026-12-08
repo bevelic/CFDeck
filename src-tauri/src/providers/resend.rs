@@ -474,6 +474,7 @@ mod tests {
             id: "fixture".into(),
             name: "fixture".into(),
             proxy: Default::default(),
+            cloudflare_tokens: Default::default(),
             credentials: [
                 (Provider::ResendObserve, observation.clone()),
                 (Provider::Resend, observation.clone()),

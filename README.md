@@ -8,7 +8,7 @@
 
 CFDeck is an open-source app for everyday Cloudflare work. Manage DNS, Tunnel, Access, R2, and Email Routing in one workspace. Review Workers and Pages deployments and check AI Gateway and Workers AI usage in the same app.
 
-Connect your Cloudflare account with an account ID and an API token scoped to the tools you need. Set up R2 object access and optional services such as Tailscale, Headscale, Pangolin, or Resend in Settings. CFDeck is an independent project.
+Enter your Cloudflare account ID once. Use one API token across products, or assign dedicated tokens to selected features. Add R2 object access under Cloudflare in Settings. Tailscale, Headscale, Pangolin, and Resend are optional connections. CFDeck is an independent project.
 
 | Area | What you can do |
 |---|---|

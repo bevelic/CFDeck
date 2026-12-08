@@ -4,7 +4,7 @@ import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { SwipeRow } from '../../components/SwipeRow'
 import { dnsApi } from '../../model/dns'
-import { errorText, type Profile } from '../../model/live'
+import { cloudflareCredential, errorText, type Profile } from '../../model/live'
 import { useProviderQuery } from '../../model/useProviderQuery'
 import { R2Domains } from './R2Domains'
 import { isUnknownUpload, maxDownloadBytes, maxUploadBytes, partBytes, publicObjectUrl, sendParts, servingOrigin, storageApi, type IncomingFile, type ObjectEntry, type ObjectInfo, type ObjectPage, type ObjectRemoval, type ObjectVersion, type UploadPart, type UploadTarget, type UploadTicket } from '../../model/storage'
@@ -49,10 +49,10 @@ export function R2Browser({profile, onSettings, incomingFile, onIncomingConsumed
   const canWrite = credential?.allowWrites === true
   const busy = working || hasSession
   const uncertain = phase === 'unknown'
-  const cloudflare = profile.credentials.find(item => item.provider === 'cloudflare')
+  const cloudflare = cloudflareCredential(profile, 'r2')
   const matching = !!credential && !!cloudflare && credential.resource.toLowerCase() === cloudflare.resource.toLowerCase()
   const loadDomains = useCallback(() => storageApi.domains(profile.id, bucket), [bucket, profile.id])
-  const fetchZones = useCallback((page: number) => dnsApi.zones(profile.id, page), [profile.id])
+  const fetchZones = useCallback((page: number) => dnsApi.zones(profile.id, page, 'r2'), [profile.id])
   const domainQuery = useProviderQuery(matching && bucket ? loadDomains : undefined)
   const domains = Array.isArray(domainQuery.data) ? domainQuery.data : []
   const activeDomain = servingOrigin(domains.find(domain => domain.domain === selection))

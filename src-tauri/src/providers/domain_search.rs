@@ -10,7 +10,7 @@ use super::{
 };
 use crate::core::{
     error::{AppError, Result},
-    profile::{Profile, Provider},
+    profile::{CloudflareProduct, Profile},
     transport,
     vault::Vault,
 };
@@ -121,7 +121,13 @@ fn prioritized_zones<'a>(query: &str, zones: &'a [Zone]) -> Vec<&'a Zone> {
 
 async fn provider(profile: &Profile, query: &str, include_records: bool) -> ProfileResult {
     let mut result = ProfileResult::default();
-    let Ok(client) = Cloudflare::from_profile(profile) else {
+    if profile
+        .cloudflare_credential(CloudflareProduct::Domains)
+        .is_none()
+    {
+        return result;
+    }
+    let Ok(client) = Cloudflare::for_product(profile, CloudflareProduct::Domains) else {
         result.failed += 1;
         return result;
     };
@@ -234,10 +240,8 @@ pub async fn search(
         .profiles()?
         .into_iter()
         .filter(|profile| {
-            profile
-                .credentials
-                .iter()
-                .any(|item| item.provider == Provider::Cloudflare)
+            profile.has_cloudflare_product(CloudflareProduct::Domains)
+                || include_tunnels && profile.has_cloudflare_product(CloudflareProduct::Tunnel)
         })
         .collect();
     let profiles: Vec<_> = all
@@ -265,12 +269,19 @@ pub async fn search(
                         if !include_tunnels {
                             return TunnelMatches::default();
                         }
-                        match Cloudflare::from_profile(&profile) {
-                            Ok(cf) => cf.search_tunnels(query, score).await,
-                            Err(_) => TunnelMatches {
-                                failed: 1,
-                                ..TunnelMatches::default()
-                            },
+                        if profile
+                            .cloudflare_credential(CloudflareProduct::Tunnel)
+                            .is_some()
+                        {
+                            match Cloudflare::for_product(&profile, CloudflareProduct::Tunnel) {
+                                Ok(cf) => cf.search_tunnels(query, score).await,
+                                Err(_) => TunnelMatches {
+                                    failed: 1,
+                                    ..TunnelMatches::default()
+                                },
+                            }
+                        } else {
+                            TunnelMatches::default()
                         }
                     })
                     .await;

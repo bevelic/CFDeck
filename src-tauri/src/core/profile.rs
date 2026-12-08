@@ -18,6 +18,22 @@ pub enum Provider {
     R2,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudflareProduct {
+    Domains,
+    Registrar,
+    Redirects,
+    Tunnel,
+    Access,
+    R2,
+    EmailRouting,
+    Workers,
+    Pages,
+    AiGateway,
+    WorkersAi,
+}
+
 #[derive(Clone, Default, Deserialize, Serialize, Zeroize, ZeroizeOnDrop)]
 #[serde(rename_all = "camelCase", tag = "mode")]
 pub enum ProxyConfig {
@@ -120,6 +136,156 @@ pub struct Profile {
     pub name: String,
     pub proxy: ProxyConfig,
     pub credentials: BTreeMap<Provider, Credential>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub cloudflare_tokens: BTreeMap<String, ScopedToken>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub struct ScopedToken {
+    pub label: String,
+    pub products: Vec<CloudflareProduct>,
+    pub credential: Credential,
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "operation",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ScopedTokenChange {
+    Save {
+        token_id: Option<String>,
+        label: String,
+        account_id: String,
+        secret: String,
+        products: Vec<CloudflareProduct>,
+        allow_writes: bool,
+    },
+    Remove {
+        token_id: String,
+    },
+}
+
+impl Profile {
+    pub fn cloudflare_credential(&self, product: CloudflareProduct) -> Option<&Credential> {
+        self.cloudflare_tokens
+            .values()
+            .find(|token| token.products.contains(&product))
+            .map(|token| &token.credential)
+            .or_else(|| self.credentials.get(&Provider::Cloudflare))
+    }
+
+    pub fn cloudflare_account(&self) -> Option<&str> {
+        self.credentials
+            .get(&Provider::Cloudflare)
+            .or_else(|| {
+                self.cloudflare_tokens
+                    .values()
+                    .next()
+                    .map(|token| &token.credential)
+            })
+            .or_else(|| self.credentials.get(&Provider::R2))
+            .map(|credential| credential.resource.as_str())
+    }
+
+    pub fn require_cloudflare_account(&self, account: &str) -> Result<()> {
+        if self
+            .cloudflare_account()
+            .is_some_and(|current| !current.eq_ignore_ascii_case(account))
+        {
+            return Err(AppError::new(
+                "validation",
+                "Use the same Cloudflare account ID for this profile. Create another profile for a different account.",
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn change_cloudflare_token(&mut self, change: ScopedTokenChange) -> Result<()> {
+        let (token_id, label, account_id, secret, mut products, allow_writes) = match change {
+            ScopedTokenChange::Save {
+                token_id,
+                label,
+                account_id,
+                secret,
+                products,
+                allow_writes,
+            } => (
+                token_id,
+                label,
+                account_id,
+                zeroize::Zeroizing::new(secret),
+                products,
+                allow_writes,
+            ),
+            ScopedTokenChange::Remove { token_id } => {
+                self.cloudflare_tokens
+                    .remove(&token_id)
+                    .ok_or_else(missing_token)?;
+                return Ok(());
+            }
+        };
+        let label = label.trim();
+        products.sort_unstable();
+        products.dedup();
+        if label.is_empty()
+            || label.chars().count() > 80
+            || label.chars().any(char::is_control)
+            || products.is_empty()
+        {
+            return Err(AppError::new(
+                "validation",
+                "Name the token and select at least one Cloudflare feature.",
+            ));
+        }
+        self.require_cloudflare_account(&account_id)?;
+        let existing = token_id
+            .as_ref()
+            .map(|id| self.cloudflare_tokens.get(id).ok_or_else(missing_token))
+            .transpose()?;
+        if self.cloudflare_tokens.iter().any(|(id, token)| {
+            Some(id) != token_id.as_ref()
+                && token
+                    .products
+                    .iter()
+                    .any(|product| products.contains(product))
+        }) {
+            return Err(AppError::new(
+                "conflict",
+                "Each Cloudflare feature can use only one dedicated token. Remove its existing assignment before moving it.",
+            ));
+        }
+        let credential = Credential {
+            secret: if secret.is_empty() {
+                existing
+                    .map(|token| token.credential.secret.clone())
+                    .unwrap_or_default()
+            } else {
+                secret.to_string()
+            },
+            resource: account_id.to_ascii_lowercase(),
+            origin: None,
+            key_id: None,
+            bucket: None,
+            allow_writes,
+        };
+        credential.validate(Provider::Cloudflare)?;
+        let id = token_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        self.cloudflare_tokens.insert(
+            id,
+            ScopedToken {
+                label: label.into(),
+                products,
+                credential,
+            },
+        );
+        Ok(())
+    }
+}
+
+fn missing_token() -> AppError {
+    AppError::new("not_found", "This Cloudflare token is no longer saved.")
 }
 
 #[derive(Serialize)]
@@ -139,6 +305,29 @@ pub struct ProfileSummary {
     pub name: String,
     pub proxy_mode: &'static str,
     pub credentials: Vec<CredentialSummary>,
+    pub cloudflare_tokens: Vec<ScopedTokenSummary>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScopedTokenSummary {
+    pub id: String,
+    pub label: String,
+    pub products: Vec<CloudflareProduct>,
+    pub resource: String,
+    pub allow_writes: bool,
+}
+
+impl ProfileSummary {
+    pub fn has_cloudflare_product(&self, product: CloudflareProduct) -> bool {
+        self.credentials
+            .iter()
+            .any(|item| item.provider == Provider::Cloudflare)
+            || self
+                .cloudflare_tokens
+                .iter()
+                .any(|token| token.products.contains(&product))
+    }
 }
 
 impl From<&Profile> for ProfileSummary {
@@ -160,6 +349,17 @@ impl From<&Profile> for ProfileSummary {
                     origin: cred.origin.clone(),
                     bucket: cred.bucket.clone(),
                     allow_writes: cred.allow_writes,
+                })
+                .collect(),
+            cloudflare_tokens: profile
+                .cloudflare_tokens
+                .iter()
+                .map(|(id, token)| ScopedTokenSummary {
+                    id: id.clone(),
+                    label: token.label.clone(),
+                    products: token.products.clone(),
+                    resource: token.credential.resource.clone(),
+                    allow_writes: token.credential.allow_writes,
                 })
                 .collect(),
         }

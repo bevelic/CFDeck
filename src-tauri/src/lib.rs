@@ -58,6 +58,7 @@ pub fn run() {
             commands::profile_probe,
             commands::cf_connect,
             commands::cf_set_writes,
+            commands::cf_scoped_token,
             commands::cf_zones,
             commands::cf_domain_search,
             commands::cf_record,

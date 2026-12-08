@@ -23,7 +23,7 @@ function BindingLookup({id,tunnel,hostnames,canWrite}: {id:string;tunnel:string;
   const [zone,setZone]=useState<Zone>()
   const [host,setHost]=useState('')
   const [selection,setSelection]=useState<{zone:string;host:string;count:number}>()
-  const load=useCallback(()=>dnsApi.zones(id,page),[id,page])
+  const load=useCallback(()=>dnsApi.zones(id,page,'tunnel'),[id,page])
   const {data,refresh}=useProviderQuery(load)
   const rows=data && typeof data!=='string'?data.items:[]
   return <div className="stack">

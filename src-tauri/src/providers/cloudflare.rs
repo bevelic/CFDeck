@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::{
     error::{AppError, Result},
-    profile::{Credential, Profile, Provider},
+    profile::{CloudflareProduct, Credential, Profile},
     transport,
 };
 
@@ -288,16 +288,13 @@ impl<'a> Cloudflare<'a> {
         }
     }
 
-    pub fn from_profile(profile: &'a Profile) -> Result<Self> {
-        let credential = profile
-            .credentials
-            .get(&Provider::Cloudflare)
-            .ok_or_else(|| {
-                AppError::new(
-                    "not_configured",
-                    "Connect a Cloudflare credential in settings.",
-                )
-            })?;
+    pub fn for_product(profile: &'a Profile, product: CloudflareProduct) -> Result<Self> {
+        let credential = profile.cloudflare_credential(product).ok_or_else(|| {
+            AppError::new(
+                "not_configured",
+                "Connect a Cloudflare credential in settings.",
+            )
+        })?;
         Ok(Self {
             client: transport::client(&profile.proxy)?,
             origin: transport::https_origin(ROOT)?,

@@ -5,14 +5,14 @@ import { Pagination } from '../../components/Pagination'
 import { Button } from '../../components/ui/button'
 import { useProviderQuery } from '../../model/useProviderQuery'
 import { gatewayApi, sampleGatewayAnalytics, sampleGatewayLogs, sampleGatewayRoutes, sampleGateways, summarizeGatewayLogs, type AnalyticsRange, type Gateway, type HistoryKind, type RouteDeployment } from '../../model/gateway'
-import type { Profile } from '../../model/live'
+import { cloudflareCredential, type Profile } from '../../model/live'
 
 export function Gateways({ profile, onSettings }: { profile?: Profile; onSettings?: () => void }) {
   const { t } = useLanguage()
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState('')
   const id = profile?.id
-  const cloudflare = profile?.credentials.some(item => item.provider === 'cloudflare') ?? false
+  const cloudflare = cloudflareCredential(profile, 'ai_gateway')
   const load = useCallback(() => gatewayApi.list(id ?? '', page), [id, page])
   const query = useProviderQuery(cloudflare ? load : undefined)
   if (profile && !cloudflare) return <section className="panel">

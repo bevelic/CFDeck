@@ -192,3 +192,17 @@ main:has(.connect-panel) > .hero { display: none; }
 .palette-network form button { width: auto; }
 .palette-field input { min-width: 0; }
 .palette-list button > span { min-width: 0; overflow-wrap: anywhere; }
+
+.credential-panel .panel-head h2 { display: flex; align-items: center; gap: .55rem; }
+.credential-panel .account-id { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.credential-panel .account-id code { overflow-wrap: anywhere; }
+.credential-group { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+.credential-group h3, .credential-panel p { margin: 0; }
+.credential-row { flex-wrap: wrap; }
+.credential-row .record-name { min-width: min(100%, 170px); overflow-wrap: anywhere; }
+.credential-products { grid-column: 1 / -1; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 12px; }
+.credential-products legend { padding-inline: 4px; }
+.credential-products-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 170px),1fr)); gap: 10px; margin-top: 10px; }
+.credential-products-grid label { min-width: 0; color: var(--subtle); align-items: flex-start; }
+.credential-products-grid small { display: block; overflow-wrap: anywhere; }
+.credential-panel .notice > .actions { margin-top: 8px; }

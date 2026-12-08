@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::{cloudflare::Cloudflare, r2::validate_bucket};
 use crate::core::{
     error::{AppError, Result},
-    profile::{Profile, Provider},
+    profile::{CloudflareProduct, Profile, Provider},
     transport,
 };
 
@@ -48,7 +48,7 @@ pub enum Change {
 
 fn client<'a>(profile: &'a Profile, bucket: &str) -> Result<Cloudflare<'a>> {
     validate_bucket(bucket)?;
-    let client = Cloudflare::from_profile(profile)?;
+    let client = Cloudflare::for_product(profile, CloudflareProduct::R2)?;
     if !profile
         .credentials
         .get(&Provider::R2)

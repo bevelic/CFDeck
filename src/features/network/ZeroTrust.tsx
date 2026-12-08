@@ -3,7 +3,7 @@ import { Cable, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import type { TunnelTarget } from '../../model/dns'
-import type { Profile } from '../../model/live'
+import { cloudflareCredential, type Profile } from '../../model/live'
 import { sampleApps, samplePolicies, sampleTunnel, sampleTunnels, trustApi, type Tunnel } from '../../model/zeroTrust'
 import { TunnelControls, TunnelIngress, TunnelNameForm, TunnelPrivateRoutes } from './TunnelManagement'
 import { useProviderQuery } from '../../model/useProviderQuery'
@@ -18,17 +18,20 @@ import { AccessAppEditor, ManageAccessApp } from './AccessAppManagement'
 export function ZeroTrust({profile,onSettings,target,clearTarget}: {profile?:Profile;onSettings?:()=>void;target?:TunnelTarget;clearTarget?:()=>void}) {
   const {t} = useLanguage()
   const id = profile?.id
-  if (profile && !profile.credentials.some(item => item.provider === 'cloudflare')) {
-    return <section className="panel stack"><h2>Cloudflare Zero Trust</h2>
-      <p>{t('Connect a Cloudflare credential in settings.')}</p><Button onClick={onSettings}>{t('Profile settings')}</Button>
-    </section>
-  }
-  const canWrite=profile?.credentials.some(item => item.provider === 'cloudflare' && item.allowWrites) ?? false
+  const tunnel = cloudflareCredential(profile, 'tunnel')
+  const access = cloudflareCredential(profile, 'access')
+  const needsToken = (title: string) => <section className="panel stack"><h2>{title}</h2>
+    <p>{t('Connect a Cloudflare credential in settings.')}</p><Button onClick={onSettings}>{t('Profile settings')}</Button>
+  </section>
   return <div className="stack">
-    <Tunnels key={(id??'sample')+':'+(target?.sequence??'all')} id={id} canWrite={canWrite} onSettings={onSettings} target={target} clearTarget={clearTarget}/>
-    {id && <VirtualNetworks id={id} canWrite={canWrite}/>}
-    <Access key={id} id={id} canWrite={canWrite}/>
-    {id && <ReusableAccessPolicies key={id} id={id} canWrite={canWrite}/>}
+    {!profile || tunnel ? <>
+      <Tunnels key={(id??'sample')+':'+(target?.sequence??'all')} id={id} canWrite={!!tunnel?.allowWrites} onSettings={onSettings} target={target} clearTarget={clearTarget}/>
+      {id && <VirtualNetworks id={id} canWrite={!!tunnel?.allowWrites}/>}
+    </> : needsToken('Cloudflare Tunnel')}
+    {!profile || access ? <>
+      <Access key={id} id={id} canWrite={!!access?.allowWrites}/>
+      {id && <ReusableAccessPolicies key={id} id={id} canWrite={!!access?.allowWrites}/>}
+    </> : needsToken('Cloudflare Access')}
   </div>
 }
 

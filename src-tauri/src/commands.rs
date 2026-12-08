@@ -4,7 +4,10 @@ use zeroize::Zeroizing;
 use crate::{
     core::{
         error::{AppError, Result},
-        profile::{Credential, Profile, ProfileSummary, Provider, ProxyConfig},
+        profile::{
+            CloudflareProduct, Credential, Profile, ProfileSummary, Provider, ProxyConfig,
+            ScopedTokenChange,
+        },
         vault::{Status, Vault},
     },
     providers::ProbeResult,
@@ -97,6 +100,19 @@ pub async fn profile_probe(vault: State<'_, Vault>, id: String) -> Result<Vec<Pr
 }
 
 #[tauri::command]
+pub async fn cf_scoped_token(
+    app: AppHandle,
+    id: String,
+    change: ScopedTokenChange,
+) -> Result<ProfileSummary> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Vault>().change_cloudflare_token(&id, change)
+    })
+    .await
+    .map_err(|_| AppError::internal())?
+}
+
+#[tauri::command]
 pub async fn cf_set_writes(app: AppHandle, id: String, enabled: bool) -> Result<ProfileSummary> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<Vault>().set_cloudflare_writes(&id, enabled)
@@ -112,11 +128,10 @@ pub async fn cf_connect(
     account_id: String,
     token: String,
     allow_writes: bool,
-    tunnel_only: Option<bool>,
 ) -> Result<ProfileSummary> {
     let credential = Credential {
         secret: token,
-        resource: account_id,
+        resource: account_id.to_ascii_lowercase(),
         origin: None,
         key_id: None,
         bucket: None,
@@ -130,16 +145,10 @@ pub async fn cf_connect(
             name: "Cloudflare".into(),
             proxy: ProxyConfig::System,
             credentials: Default::default(),
+            cloudflare_tokens: Default::default(),
         },
     };
     profile.credentials.insert(Provider::Cloudflare, credential);
-    // DNS 或 Tunnel 分别验证，不要求 Tunnel 专用 Token 拥有 Zone 读权限。
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
-    if tunnel_only.unwrap_or(false) {
-        client.tunnels(1, None, None).await?;
-    } else {
-        client.zones(1).await?;
-    }
     let key = if !app.state::<Vault>().status()?.unlocked {
         Some(crate::device_key::key(&app, true).await?)
     } else {
@@ -240,7 +249,8 @@ pub async fn cf_tunnels(
     tunnel: Option<String>,
 ) -> Result<crate::core::transport::Page<crate::providers::zero_trust::Tunnel>> {
     let profile = vault.profile(&id)?;
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    let client =
+        crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?;
     if let Some(tunnel) = tunnel {
         client.selected_tunnel(&tunnel).await
     } else {
@@ -257,7 +267,7 @@ pub async fn cf_tunnel_detail(
     tunnel: String,
 ) -> Result<crate::providers::zero_trust::TunnelDetail> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_detail(&tunnel)
         .await
 }
@@ -270,7 +280,7 @@ pub async fn cf_tunnel_connector(
     connector: String,
 ) -> Result<crate::providers::zero_trust::Connector> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_connector(&tunnel, &connector)
         .await
 }
@@ -282,7 +292,7 @@ pub async fn cf_reusable_access_policies(
     page: u32,
 ) -> Result<crate::core::transport::Page<crate::providers::zero_trust::ReusablePolicy>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Access)?
         .reusable_policies(page)
         .await
 }
@@ -295,7 +305,7 @@ pub async fn cf_managed_access_app(
     delete_preview: bool,
 ) -> Result<crate::providers::zero_trust::ManagedAccessApp> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Access)?
         .managed_access_app(&app, delete_preview)
         .await
 }
@@ -307,7 +317,7 @@ pub async fn cf_managed_access_app_change(
     change: crate::providers::zero_trust::AccessAppChange,
 ) -> Result<()> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Access)?
         .change_access_app(change)
         .await
 }
@@ -319,7 +329,7 @@ pub async fn cf_reusable_access_policy(
     policy: String,
 ) -> Result<crate::providers::zero_trust::PolicySnapshot> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Access)?
         .reusable_policy(&policy)
         .await
 }
@@ -331,7 +341,7 @@ pub async fn cf_reusable_access_policy_change(
     change: crate::providers::zero_trust::PolicyChange,
 ) -> Result<()> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Access)?
         .change_reusable_policy(change)
         .await
 }
@@ -344,7 +354,7 @@ pub async fn cf_scoped_access_policy(
     policy: Option<String>,
 ) -> Result<crate::providers::zero_trust::ScopedPolicyReview> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Access)?
         .scoped_policy_review(&app, policy.as_deref())
         .await
 }
@@ -357,7 +367,7 @@ pub async fn cf_scoped_access_policy_change(
     change: crate::providers::zero_trust::ScopedPolicyChange,
 ) -> Result<()> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Access)?
         .change_scoped_policy(&app, change)
         .await
 }
@@ -371,7 +381,7 @@ pub async fn cf_tunnel_dns_binding(
     hostname: String,
 ) -> Result<crate::providers::zero_trust::TunnelBinding> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_dns_binding(&tunnel, &zone, &hostname)
         .await
 }
@@ -386,7 +396,7 @@ pub async fn cf_tunnel_dns_binding_change(
     change: crate::providers::zero_trust::BindingChange,
 ) -> Result<()> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_change_binding(&tunnel, &zone, &hostname, change)
         .await
 }
@@ -400,7 +410,7 @@ pub async fn cf_tunnel_disconnect(
     expected_run_at: Option<String>,
 ) -> Result<()> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_disconnect(&tunnel, &connector, expected_run_at.as_deref())
         .await
 }
@@ -412,7 +422,7 @@ pub async fn cf_tunnel_deployment_token(
     tunnel: String,
 ) -> Result<String> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_deployment_token(&tunnel)
         .await
 }
@@ -425,7 +435,7 @@ pub async fn cf_tunnel_rotate_token(
     expected_name: String,
 ) -> Result<String> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_rotate_token(&tunnel, &expected_name)
         .await
 }
@@ -437,7 +447,7 @@ pub async fn cf_tunnel_delete_preview(
     tunnel: String,
 ) -> Result<crate::providers::zero_trust::DeletePreview> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_delete_preview(&id, &tunnel)
         .await
 }
@@ -453,7 +463,7 @@ pub async fn cf_tunnel_delete(
     let confirmation = uuid::Uuid::parse_str(&confirmation)
         .map_err(|_| AppError::new("validation", "Invalid tunnel confirmation."))?;
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_delete(&id, &tunnel, confirmation, acknowledge)
         .await
 }
@@ -465,7 +475,7 @@ pub async fn cf_tunnel_deleted(
     tunnel: String,
 ) -> Result<bool> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_deleted(&tunnel)
         .await
 }
@@ -477,7 +487,7 @@ pub async fn cf_tunnel_create(
     name: String,
 ) -> Result<crate::providers::zero_trust::Tunnel> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_create(&name)
         .await
 }
@@ -491,7 +501,7 @@ pub async fn cf_tunnel_rename(
     name: String,
 ) -> Result<crate::providers::zero_trust::Tunnel> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_rename(&tunnel, &previous, &name)
         .await
 }
@@ -504,7 +514,7 @@ pub async fn cf_tunnel_private_routes(
     page: u32,
 ) -> Result<crate::providers::zero_trust::PrivateRoutes> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_private_routes(&tunnel, page)
         .await
 }
@@ -517,7 +527,7 @@ pub async fn cf_tunnel_route_change(
     change: crate::providers::zero_trust::RouteChange,
 ) -> Result<()> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_route_change(&tunnel, change)
         .await
 }
@@ -530,7 +540,7 @@ pub async fn cf_virtual_networks(
     default_only: Option<bool>,
 ) -> Result<crate::core::transport::Page<crate::providers::zero_trust::VirtualNetwork>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .virtual_networks(page, default_only.unwrap_or(false))
         .await
 }
@@ -542,7 +552,7 @@ pub async fn cf_virtual_network_change(
     change: crate::providers::zero_trust::NetworkChange,
 ) -> Result<()> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .virtual_network_change(change)
         .await
 }
@@ -554,7 +564,7 @@ pub async fn cf_tunnel_editable_ingress(
     tunnel: String,
 ) -> Result<crate::providers::zero_trust::EditableIngress> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_editable_ingress(&tunnel)
         .await
 }
@@ -568,7 +578,7 @@ pub async fn cf_tunnel_change_ingress(
     change: crate::providers::zero_trust::IngressChange,
 ) -> Result<()> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Tunnel)?
         .tunnel_change_ingress(&tunnel, revision, change)
         .await
 }
@@ -580,7 +590,7 @@ pub async fn cf_access_apps(
     page: u32,
 ) -> Result<crate::core::transport::Page<crate::providers::zero_trust::AccessApp>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Access)?
         .access_apps(page)
         .await
 }
@@ -593,7 +603,7 @@ pub async fn cf_access_policy_detail(
     policy: String,
 ) -> Result<crate::providers::zero_trust::PolicyRules> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Access)?
         .access_policy_detail(&app, &policy)
         .await
 }
@@ -605,7 +615,7 @@ pub async fn cf_access_app_detail(
     app: String,
 ) -> Result<crate::providers::zero_trust::AppDetail> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Access)?
         .access_app_detail(&app)
         .await
 }
@@ -618,7 +628,7 @@ pub async fn cf_access_policies(
     page: u32,
 ) -> Result<crate::core::transport::Page<crate::providers::zero_trust::Policy>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Access)?
         .access_policies(&app, page)
         .await
 }
@@ -701,7 +711,7 @@ pub async fn cf_ai_neurons(
     id: String,
 ) -> Result<crate::providers::workers_ai::DailyNeurons> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::WorkersAi)?
         .neurons_today()
         .await
 }
@@ -714,7 +724,7 @@ pub async fn cf_ai_catalog(
     page: u32,
 ) -> Result<crate::core::transport::Page<crate::providers::workers_ai::CatalogModel>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::WorkersAi)?
         .model_catalog(&search, page)
         .await
 }
@@ -727,7 +737,7 @@ pub async fn cf_ai_embed(
 ) -> Result<crate::providers::workers_ai::EmbeddingResult> {
     let text = zeroize::Zeroizing::new(text);
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::WorkersAi)?
         .embed_text(&text)
         .await
 }
@@ -747,7 +757,7 @@ pub async fn cf_ai_transcribe(
         .state::<Vault>()
         .profile(r2_header(&request, "x-cfdeck-profile")?)?;
     let audio = crate::providers::workers_ai::private_audio(audio)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::WorkersAi)?
         .transcribe(&audio)
         .await
 }
@@ -759,7 +769,7 @@ pub async fn cf_gateways(
     page: u32,
 ) -> Result<crate::core::transport::Page<crate::providers::gateway::Gateway>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::AiGateway)?
         .gateways(page)
         .await
 }
@@ -772,7 +782,7 @@ pub async fn cf_gateway_analytics(
     range: Option<crate::providers::gateway::AnalyticsRange>,
 ) -> Result<Option<crate::providers::gateway::Analytics>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::AiGateway)?
         .gateway_analytics(&gateway, range.unwrap_or_default())
         .await
 }
@@ -785,7 +795,7 @@ pub async fn cf_gateway_logs(
     page: u32,
 ) -> Result<crate::providers::gateway::Logs> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::AiGateway)?
         .gateway_logs(&gateway, page)
         .await
 }
@@ -798,7 +808,7 @@ pub async fn cf_gateway_routes(
     page: u32,
 ) -> Result<crate::core::transport::Page<crate::providers::gateway::Route>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::AiGateway)?
         .gateway_routes(&gateway, page)
         .await
 }
@@ -813,7 +823,7 @@ pub async fn cf_gateway_history(
     page: u32,
 ) -> Result<crate::providers::gateway::HistoryBatch> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::AiGateway)?
         .gateway_history(&gateway, &route, kind, page)
         .await
 }
@@ -824,7 +834,7 @@ pub async fn cf_workers(
     id: String,
 ) -> Result<Vec<crate::providers::deployments::Worker>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Workers)?
         .workers()
         .await
 }
@@ -836,7 +846,7 @@ pub async fn cf_worker_detail(
     script: String,
 ) -> Result<crate::providers::deployments::WorkerDetail> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Workers)?
         .worker_detail(&script)
         .await
 }
@@ -849,7 +859,7 @@ pub async fn cf_worker_versions(
     page: u32,
 ) -> Result<Vec<crate::providers::deployments::WorkerRelease>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Workers)?
         .worker_versions(&script, page)
         .await
 }
@@ -862,7 +872,7 @@ pub async fn cf_worker_bindings(
     version: uuid::Uuid,
 ) -> Result<Vec<crate::providers::deployments::WorkerBinding>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Workers)?
         .worker_bindings(&script, version)
         .await
 }
@@ -876,7 +886,7 @@ pub async fn cf_worker_rollback(
     expected_current: uuid::Uuid,
 ) -> Result<crate::providers::deployments::WorkerDeployment> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Workers)?
         .worker_rollback(&script, version, expected_current)
         .await
 }
@@ -889,7 +899,7 @@ pub async fn cf_worker_zone_routes(
     zone: String,
 ) -> Result<Vec<crate::providers::deployments::WorkerRoute>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Workers)?
         .worker_zone_routes(&zone, &script)
         .await
 }
@@ -901,7 +911,7 @@ pub async fn cf_pages_projects(
     page: u32,
 ) -> Result<crate::core::transport::Page<crate::providers::deployments::Project>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Pages)?
         .pages_projects(page)
         .await
 }
@@ -915,7 +925,7 @@ pub async fn cf_pages_detail(
     domain_page: u32,
 ) -> Result<crate::providers::deployments::PagesDetail> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Pages)?
         .pages_detail(&project, deployment_page, domain_page)
         .await
 }
@@ -929,7 +939,7 @@ pub async fn cf_pages_rollback(
     expected_current: String,
 ) -> Result<crate::providers::deployments::PagesDeployment> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Pages)?
         .pages_rollback(&project, &deployment, &expected_current)
         .await
 }
@@ -942,7 +952,7 @@ pub async fn cf_pages_domain_change(
     change: crate::providers::deployments::PagesDomainChange,
 ) -> Result<()> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Pages)?
         .pages_domain_change(&project, change)
         .await
 }
@@ -955,7 +965,7 @@ pub async fn cf_pages_retry(
     deployment: String,
 ) -> Result<crate::providers::deployments::PagesDeployment> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Pages)?
         .pages_retry(&project, &deployment)
         .await
 }
@@ -1014,9 +1024,12 @@ pub async fn cf_email_routing(
     addresses_page: u32,
 ) -> Result<crate::providers::email_routing::View> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
-        .email_routing(&zone, rules_page, addresses_page)
-        .await
+    crate::providers::cloudflare::Cloudflare::for_product(
+        &profile,
+        CloudflareProduct::EmailRouting,
+    )?
+    .email_routing(&zone, rules_page, addresses_page)
+    .await
 }
 
 #[tauri::command]
@@ -1027,9 +1040,12 @@ pub async fn cf_email_add_address(
     email: String,
 ) -> Result<crate::providers::email_routing::Address> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
-        .email_add_address(&zone, &email)
-        .await
+    crate::providers::cloudflare::Cloudflare::for_product(
+        &profile,
+        CloudflareProduct::EmailRouting,
+    )?
+    .email_add_address(&zone, &email)
+    .await
 }
 
 #[tauri::command]
@@ -1040,9 +1056,12 @@ pub async fn cf_email_change(
     change: crate::providers::email_routing::Change,
 ) -> Result<crate::providers::email_routing::Rule> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
-        .email_change(&zone, change)
-        .await
+    crate::providers::cloudflare::Cloudflare::for_product(
+        &profile,
+        CloudflareProduct::EmailRouting,
+    )?
+    .email_change(&zone, change)
+    .await
 }
 
 #[tauri::command]
@@ -1050,11 +1069,15 @@ pub async fn cf_zones(
     vault: State<'_, Vault>,
     id: String,
     page: u32,
+    product: Option<CloudflareProduct>,
 ) -> Result<crate::core::transport::Page<crate::providers::cloudflare::Zone>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
-        .zones(page)
-        .await
+    crate::providers::cloudflare::Cloudflare::for_product(
+        &profile,
+        product.unwrap_or(CloudflareProduct::Domains),
+    )?
+    .zones(page)
+    .await
 }
 
 #[tauri::command]
@@ -1075,7 +1098,7 @@ pub async fn cf_record(
     record: String,
 ) -> Result<crate::providers::cloudflare::DnsRecord> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Domains)?
         .record(&zone, &record)
         .await
 }
@@ -1089,7 +1112,7 @@ pub async fn cf_dns(
     filter: Option<crate::providers::cloudflare::DnsFilter>,
 ) -> Result<crate::core::transport::Page<crate::providers::cloudflare::DnsRecord>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Domains)?
         .dns(&zone, page, filter)
         .await
 }
@@ -1101,7 +1124,7 @@ pub async fn cf_dns_search(
     filter: crate::providers::cloudflare::DnsFilter,
 ) -> Result<crate::providers::cloudflare::DnsSearchResult> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Domains)?
         .search_dns(filter)
         .await
 }
@@ -1114,7 +1137,7 @@ pub async fn cf_dns_change(
     change: crate::providers::cloudflare::DnsChange,
 ) -> Result<Option<crate::providers::cloudflare::DnsRecord>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Domains)?
         .change_dns(&zone, change)
         .await
 }
@@ -1127,9 +1150,12 @@ pub async fn cf_dns_export(
     zone: String,
 ) -> Result<bool> {
     let profile = vault.profile(&id)?;
-    let (name, data) = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
-        .export_zone(&zone)
-        .await?;
+    let (name, data) = crate::providers::cloudflare::Cloudflare::for_product(
+        &profile,
+        CloudflareProduct::Domains,
+    )?
+    .export_zone(&zone)
+    .await?;
     crate::native::save_artifact(
         app,
         download_name(&format!("{name}.zone")),
@@ -1148,7 +1174,7 @@ pub async fn cf_dns_batch(
     change: crate::providers::cloudflare::BatchChange,
 ) -> Result<Vec<crate::providers::cloudflare::BatchItemResult>> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Domains)?
         .batch_dns(&zone, targets, change)
         .await
 }
@@ -1161,7 +1187,7 @@ pub async fn cf_dns_import_preview(
     text: String,
 ) -> Result<crate::providers::cloudflare::ImportPreview> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Domains)?
         .preview_zone_import(&zone, &text)
         .await
 }
@@ -1175,7 +1201,7 @@ pub async fn cf_dns_import(
     fingerprint: String,
 ) -> Result<crate::providers::cloudflare::ImportResult> {
     let profile = vault.profile(&id)?;
-    crate::providers::cloudflare::Cloudflare::from_profile(&profile)?
+    crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::Domains)?
         .apply_zone_import(&zone, &text, &fingerprint)
         .await
 }
@@ -1189,7 +1215,10 @@ pub async fn cf_ssl(
     origin_page: u32,
 ) -> Result<crate::providers::certificates::Ssl> {
     let profile = vault.profile(&id)?;
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    let client = crate::providers::cloudflare::Cloudflare::for_product(
+        &profile,
+        CloudflareProduct::Domains,
+    )?;
     crate::providers::certificates::ssl(&client, &zone, edge_page, origin_page).await
 }
 
@@ -1202,7 +1231,10 @@ pub async fn cf_ssl_change(
     change: crate::providers::certificates::SslChange,
 ) -> Result<()> {
     let profile = vault.profile(&id)?;
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    let client = crate::providers::cloudflare::Cloudflare::for_product(
+        &profile,
+        CloudflareProduct::Domains,
+    )?;
     crate::providers::certificates::ssl_change(&client, &zone, &confirmed_name, change).await
 }
 
@@ -1213,7 +1245,10 @@ pub async fn cf_registration(
     domain: String,
 ) -> Result<crate::providers::certificates::Registration> {
     let profile = vault.profile(&id)?;
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    let client = crate::providers::cloudflare::Cloudflare::for_product(
+        &profile,
+        CloudflareProduct::Registrar,
+    )?;
     crate::providers::certificates::registration(&client, &domain).await
 }
 
@@ -1224,7 +1259,10 @@ pub async fn cf_registrations(
     cursor: Option<String>,
 ) -> Result<crate::core::transport::CursorPage<crate::providers::certificates::Registration>> {
     let profile = vault.profile(&id)?;
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    let client = crate::providers::cloudflare::Cloudflare::for_product(
+        &profile,
+        CloudflareProduct::Registrar,
+    )?;
     crate::providers::certificates::registrations(&client, cursor.as_deref()).await
 }
 
@@ -1234,7 +1272,10 @@ pub async fn cf_redirect_lists(
     id: String,
 ) -> Result<Vec<crate::providers::redirects::RedirectList>> {
     let profile = vault.profile(&id)?;
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    let client = crate::providers::cloudflare::Cloudflare::for_product(
+        &profile,
+        CloudflareProduct::Redirects,
+    )?;
     crate::providers::redirects::lists(&client).await
 }
 
@@ -1246,7 +1287,10 @@ pub async fn cf_redirect_items(
     cursor: Option<String>,
 ) -> Result<crate::core::transport::CursorPage<crate::providers::redirects::RedirectItem>> {
     let profile = vault.profile(&id)?;
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    let client = crate::providers::cloudflare::Cloudflare::for_product(
+        &profile,
+        CloudflareProduct::Redirects,
+    )?;
     crate::providers::redirects::items(&client, &list, cursor.as_deref()).await
 }
 
@@ -1256,7 +1300,10 @@ pub async fn cf_redirect_rules(
     id: String,
 ) -> Result<Vec<crate::providers::redirect_rules::RuleSummary>> {
     let profile = vault.profile(&id)?;
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    let client = crate::providers::cloudflare::Cloudflare::for_product(
+        &profile,
+        CloudflareProduct::Redirects,
+    )?;
     crate::providers::redirect_rules::rules(&client).await
 }
 
@@ -1267,7 +1314,10 @@ pub async fn cf_redirect_change(
     change: crate::providers::redirects::Change,
 ) -> Result<crate::providers::redirects::ChangeResult> {
     let profile = vault.profile(&id)?;
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    let client = crate::providers::cloudflare::Cloudflare::for_product(
+        &profile,
+        CloudflareProduct::Redirects,
+    )?;
     crate::providers::redirects::change(&client, change).await
 }
 
@@ -1279,7 +1329,10 @@ pub async fn cf_redirect_status(
     verification: Option<crate::providers::redirects::EditVerification>,
 ) -> Result<crate::providers::redirects::Operation> {
     let profile = vault.profile(&id)?;
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    let client = crate::providers::cloudflare::Cloudflare::for_product(
+        &profile,
+        CloudflareProduct::Redirects,
+    )?;
     crate::providers::redirects::operation(&client, &operation, verification).await
 }
 
@@ -1300,7 +1353,8 @@ pub async fn r2_buckets(
     filter: Option<String>,
 ) -> Result<crate::core::transport::CursorPage<crate::providers::r2_buckets::Bucket>> {
     let profile = vault.profile(&id)?;
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    let client =
+        crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::R2)?;
     crate::providers::r2_buckets::list(&client, cursor.as_deref(), filter.as_deref()).await
 }
 
@@ -1311,7 +1365,8 @@ pub async fn r2_bucket_change(
     change: crate::providers::r2_buckets::BucketChange,
 ) -> Result<()> {
     let profile = vault.profile(&id)?;
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    let client =
+        crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::R2)?;
     crate::providers::r2_buckets::change(&client, change).await
 }
 
@@ -1322,7 +1377,8 @@ pub async fn r2_cors(
     bucket: String,
 ) -> Result<crate::providers::r2_cors::Review> {
     let profile = vault.profile(&id)?;
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    let client =
+        crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::R2)?;
     crate::providers::r2_cors::review(&client, &bucket).await
 }
 
@@ -1334,7 +1390,8 @@ pub async fn r2_cors_change(
     change: crate::providers::r2_cors::Change,
 ) -> Result<()> {
     let profile = vault.profile(&id)?;
-    let client = crate::providers::cloudflare::Cloudflare::from_profile(&profile)?;
+    let client =
+        crate::providers::cloudflare::Cloudflare::for_product(&profile, CloudflareProduct::R2)?;
     crate::providers::r2_cors::change(&client, &bucket, change).await
 }
 

@@ -9,10 +9,29 @@ export const providerLabels: Record<Provider, string> = {
 }
 export type Credential = { secret: string; resource: string; origin?: string; keyId?: string; bucket?: string; allowWrites: boolean }
 export type CredentialSummary = Omit<Credential, 'secret' | 'keyId'> & { provider: Provider }
+export const cloudflareProducts = {
+  domains: 'DNS and SSL/TLS', registrar: 'Registrar', redirects: 'Bulk Redirects', tunnel: 'Cloudflare Tunnel',
+  access: 'Cloudflare Access', r2: 'R2 bucket management', email_routing: 'Email Routing',
+  workers: 'Workers', pages: 'Pages', ai_gateway: 'AI Gateway', workers_ai: 'Workers AI',
+} as const
+export type CloudflareProduct = keyof typeof cloudflareProducts
+export type ScopedToken = { id: string; label: string; products: CloudflareProduct[]; resource: string; allowWrites: boolean }
+type ScopedTokenChange = {operation: 'remove'; tokenId: string} |
+  {operation: 'save'; tokenId?: string; label: string; accountId: string; secret: string; products: CloudflareProduct[]; allowWrites: boolean}
+
 export type Proxy = { mode: 'system' | 'direct' } | { mode: 'custom'; url: string; username?: string; password?: string }
-export type Profile = { id: string; name: string; proxyMode: Proxy['mode']; credentials: CredentialSummary[] }
+export type Profile = { id: string; name: string; proxyMode: Proxy['mode']; credentials: CredentialSummary[]; cloudflareTokens?: ScopedToken[] }
 type VaultStatus = { exists: boolean; unlocked: boolean; legacy: boolean }
-export type Probe = { provider: Provider; available: boolean; detail?: { kind: string; message: string; status?: number } }
+export type Probe = { provider: Provider; tokenId?: string | null; available: boolean; detail?: { kind: string; message: string; status?: number } }
+
+export function cloudflareCredential(profile: Profile | undefined, product: CloudflareProduct) {
+  return profile?.cloudflareTokens?.find(token => token.products.includes(product))
+    ?? profile?.credentials.find(item => item.provider === 'cloudflare')
+}
+
+export function hasCredentials(profile: Profile) {
+  return profile.credentials.length > 0 || Boolean(profile.cloudflareTokens?.length)
+}
 
 export function errorText(error: unknown) {
   return typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string'
@@ -31,7 +50,8 @@ export const live = {
     invoke<Profile>('profile_credential', { id, provider, credential }),
   proxy: (id: string, config: Proxy) => invoke<Profile>('profile_proxy', { id, config }),
   probe: (id: string) => invoke<Probe[]>('profile_probe', { id }),
-  connectCloudflare: (input: { id?: string; accountId: string; token: string; allowWrites: boolean; tunnelOnly?: boolean }) =>
+  connectCloudflare: (input: { id?: string; accountId: string; token: string; allowWrites: boolean }) =>
     invoke<Profile>('cf_connect', input),
+  scopedToken: (id: string, change: ScopedTokenChange) => invoke<Profile>('cf_scoped_token', { id, change }),
   setCloudflareWrites: (id: string, enabled: boolean) => invoke<Profile>('cf_set_writes', { id, enabled }),
 }

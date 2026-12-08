@@ -8,7 +8,7 @@
 
 CFDeck 是一个开源的 Cloudflare 常用功能聚合平台。你可以在同一个工作区管理 DNS、Tunnel、Access、R2 和邮件路由，也能查看 Workers、Pages 部署，以及 AI Gateway 和 Workers AI 的用量。
 
-填写 Cloudflare 账户 ID 和 API Token，按需给 Token 授权。R2 对象操作需要单独配置凭证；Tailscale、Headscale、Pangolin 和 Resend 可在设置里接入。CFDeck 是独立开源项目。
+Cloudflare 账户 ID 只需填一次。可以用一个 API Token 管理多个产品，也能按功能分配专用 Token。R2 文件访问的 S3 密钥同样在 Cloudflare 设置下添加；Tailscale、Headscale、Pangolin 和 Resend 按需连接。CFDeck 是独立开源项目。
 
 | 页面 | 可用操作 |
 |---|---|

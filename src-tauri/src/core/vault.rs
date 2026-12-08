@@ -10,7 +10,7 @@ use zeroize::Zeroizing;
 
 use super::{
     error::{AppError, Result},
-    profile::{Credential, Profile, ProfileSummary, Provider, ProxyConfig},
+    profile::{Credential, Profile, ProfileSummary, Provider, ProxyConfig, ScopedTokenChange},
     vault_file::{self, Salt, Snapshot},
 };
 
@@ -210,6 +210,7 @@ impl Vault {
             name: name.into(),
             proxy: ProxyConfig::System,
             credentials: Default::default(),
+            cloudflare_tokens: Default::default(),
         })
     }
 
@@ -251,10 +252,28 @@ impl Vault {
                 .ok_or_else(missing_profile)?;
             if let Some(credential) = value {
                 credential.validate(provider)?;
+                if matches!(provider, Provider::Cloudflare | Provider::R2) {
+                    profile.require_cloudflare_account(&credential.resource)?;
+                }
                 profile.credentials.insert(provider, credential);
             } else {
                 profile.credentials.remove(&provider);
             }
+            Ok(ProfileSummary::from(&*profile))
+        })
+    }
+
+    pub fn change_cloudflare_token(
+        &self,
+        id: &str,
+        change: ScopedTokenChange,
+    ) -> Result<ProfileSummary> {
+        self.edit(|profiles| {
+            let profile = profiles
+                .iter_mut()
+                .find(|profile| profile.id == id)
+                .ok_or_else(missing_profile)?;
+            profile.change_cloudflare_token(change)?;
             Ok(ProfileSummary::from(&*profile))
         })
     }
@@ -340,6 +359,7 @@ mod tests {
                 },
             )]
             .into(),
+            cloudflare_tokens: Default::default(),
         }
     }
 
@@ -370,6 +390,118 @@ mod tests {
         assert_eq!(
             reopened.profile("test-profile").unwrap().credentials[&Provider::Cloudflare].secret,
             marker
+        );
+    }
+
+    #[test]
+    fn dedicated_tokens_keep_legacy_default_and_route_only_their_products_after_reopen() {
+        use super::super::profile::CloudflareProduct::{Access, Domains, Tunnel, Workers};
+        use crate::providers::cloudflare::Cloudflare;
+
+        let dir = tempfile::tempdir().unwrap();
+        let key = || Zeroizing::new([76; 32]);
+        let vault = Vault::new(dir.path().to_owned());
+        let summary = vault.initialize(key(), Some(profile())).unwrap().remove(0);
+        let id = &summary.id;
+        let account = summary.credentials[0].resource.as_str();
+        let token = "fixture-dedicated-token";
+        let save = |token_id, account_id: &str, secret: &str, products| ScopedTokenChange::Save {
+            token_id,
+            label: "Network operations".into(),
+            account_id: account_id.into(),
+            secret: secret.into(),
+            products,
+            allow_writes: true,
+        };
+        assert!(summary.cloudflare_tokens.is_empty());
+        let updated = vault
+            .change_cloudflare_token(id, save(None, account, token, vec![Tunnel, Access]))
+            .unwrap();
+        let entry = &updated.cloudflare_tokens[0];
+        assert_eq!(entry.products, [Tunnel, Access]);
+        assert!(!serde_json::to_string(&updated).unwrap().contains(token));
+        let conflict = vault.change_cloudflare_token(
+            id,
+            save(None, account, "fixture-other", vec![Access, Workers]),
+        );
+        assert_eq!(conflict.err().unwrap().kind, "conflict");
+        let other_account = "22222222222222222222222222222222";
+        assert!(
+            vault
+                .change_cloudflare_token(
+                    id,
+                    save(None, other_account, "fixture-other", vec![Workers])
+                )
+                .is_err()
+        );
+        let mut mismatched = profile().credentials[&Provider::Cloudflare].clone();
+        mismatched.resource = other_account.into();
+        assert!(
+            vault
+                .set_credential(id, Provider::Cloudflare, Some(mismatched))
+                .is_err()
+        );
+        assert!(
+            !fs::read(vault.snapshot())
+                .unwrap()
+                .windows(token.len())
+                .any(|part| part == token.as_bytes())
+        );
+        drop(vault);
+
+        let reopened = Vault::new(dir.path().to_owned());
+        reopened.restore(key()).unwrap();
+        let persisted = reopened.profile(id).unwrap();
+        assert_eq!(
+            persisted.cloudflare_credential(Tunnel).unwrap().secret,
+            token
+        );
+        assert_eq!(
+            persisted.cloudflare_credential(Access).unwrap().secret,
+            token
+        );
+        assert!(
+            Cloudflare::for_product(&persisted, Access)
+                .unwrap()
+                .require_write()
+                .is_ok()
+        );
+        assert!(
+            Cloudflare::for_product(&persisted, Domains)
+                .unwrap()
+                .require_write()
+                .is_err()
+        );
+        assert!(
+            Cloudflare::for_product(&persisted, Workers)
+                .unwrap()
+                .require_write()
+                .is_err()
+        );
+        reopened
+            .change_cloudflare_token(id, save(Some(entry.id.clone()), account, "", vec![Tunnel]))
+            .unwrap();
+        let edited = reopened.profile(id).unwrap();
+        assert_eq!(edited.cloudflare_credential(Tunnel).unwrap().secret, token);
+        assert!(
+            Cloudflare::for_product(&edited, Access)
+                .unwrap()
+                .require_write()
+                .is_err()
+        );
+        reopened
+            .change_cloudflare_token(
+                id,
+                ScopedTokenChange::Remove {
+                    token_id: entry.id.clone(),
+                },
+            )
+            .unwrap();
+        assert!(
+            Cloudflare::for_product(&reopened.profile(id).unwrap(), Tunnel)
+                .unwrap()
+                .require_write()
+                .is_err()
         );
     }
 

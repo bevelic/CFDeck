@@ -4,7 +4,7 @@ import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { certificateApi } from '../../model/certificates'
 import { gatewayApi, summarizeGatewayLogs } from '../../model/gateway'
-import { errorText, type Profile } from '../../model/live'
+import { cloudflareCredential, errorText, type Profile } from '../../model/live'
 import { boundedPages, nextRegistration, onlineCounts, overviewApi } from '../../model/overview'
 import { pangolinApi } from '../../model/pangolin'
 import { tailnetApi, type TailnetProvider } from '../../model/tailnet'
@@ -41,12 +41,16 @@ export function LiveOverview({ profile, onNavigate }: { profile: Profile; onNavi
 function OverviewCards({ profile, onNavigate }: { profile: Profile; onNavigate: Open }) {
   const { t, language } = useLanguage()
   const id = profile.id
-  const cloudflare = profile.credentials.find(item => item.provider === 'cloudflare')
+  const registrarCredential = cloudflareCredential(profile, 'registrar')
+  const tunnelCredential = cloudflareCredential(profile, 'tunnel')
+  const gatewayCredential = cloudflareCredential(profile, 'ai_gateway')
+  const aiCredential = cloudflareCredential(profile, 'workers_ai')
+  const r2Control = cloudflareCredential(profile, 'r2')
   const tailscale = profile.credentials.some(item => item.provider === 'tailscale')
   const headscale = profile.credentials.some(item => item.provider === 'headscale')
   const pangolin = profile.credentials.some(item => item.provider === 'pangolin')
   const r2 = profile.credentials.find(item => item.provider === 'r2')
-  const r2Enabled = Boolean(r2?.bucket && cloudflare?.resource === r2.resource)
+  const r2Enabled = Boolean(r2?.bucket && r2Control?.resource.toLowerCase() === r2.resource.toLowerCase())
   const number = new Intl.NumberFormat(language)
   const count = (value: number | null) => value === null ? '—' : number.format(value)
   const runExpiry = useCallback(async () => {
@@ -66,16 +70,16 @@ function OverviewCards({ profile, onNavigate }: { profile: Profile; onNavigate: 
     return { ...onlineCounts(feed.items.map(value => value.online)), partial: feed.partial }
   }, [id])
   const runStorage = useCallback(() => overviewApi.storage(id), [id])
-  const domain = useProviderQuery(cloudflare ? runExpiry : undefined).data
-  const tunnels = useProviderQuery(cloudflare ? runCloudflare : undefined).data
+  const domain = useProviderQuery(registrarCredential ? runExpiry : undefined).data
+  const tunnels = useProviderQuery(tunnelCredential ? runCloudflare : undefined).data
   const sites = useProviderQuery(pangolin ? runPangolin : undefined).data
   const storage = useProviderQuery(r2Enabled ? runStorage : undefined).data
-  const neurons = useDailyNeurons(cloudflare ? id : undefined)
+  const neurons = useDailyNeurons(aiCredential ? id : undefined)
   const open = (page: Page) => () => onNavigate(page)
   const domainLabel = t('Cloudflare Registrar')
   const domainError = typeof domain === 'string' ? domain : undefined
   const domainData = typeof domain === 'object' ? domain : undefined
-  const domainMessage = !cloudflare ? 'Connect a Cloudflare credential in settings.' : domainError ?? (
+  const domainMessage = !registrarCredential ? 'Connect a Cloudflare credential in settings.' : domainError ?? (
     domainData?.next ? (domainData.partial ? 'First Registrar page; more domains exist.' : domainLabel) : domainData ? 'No expiry date on this Registrar page.' : domainLabel
   )
   const cfError = typeof tunnels === 'string' ? tunnels : undefined
@@ -90,29 +94,29 @@ function OverviewCards({ profile, onNavigate }: { profile: Profile; onNavigate: 
   return <div className="metrics">
     <Metric title="Next domain expiry" icon={Globe2} value={domainData?.next
       ? (domainData.next.expired ? t('Expired') : t('{count} days', { count: domainData.next.days })) : '—'}
-      note={domainMessage} details={domainData?.next?.domain} loading={Boolean(cloudflare) && domain === undefined} failed={!!domainError}
-      navigate={open(cloudflare ? 'domains' : 'settings')}/>
+      note={domainMessage} details={domainData?.next?.domain} loading={Boolean(registrarCredential) && domain === undefined} failed={!!domainError}
+      navigate={open(registrarCredential ? 'domains' : 'settings')}/>
     {(tailscale || !headscale) && <TailnetMetric id={id} provider="tailscale" enabled={tailscale} navigate={open(tailscale ? 'network' : 'settings')}/>}
     {headscale && <TailnetMetric id={id} provider="headscale" enabled navigate={open('network')}/>}
     <Metric title="Cloudflare tunnels" icon={Cable} value={cfData ? number.format(cfData.healthy) + ' / ' + number.format(cfData.total) : '—'}
       details={cfData ? t('{count} degraded', { count: cfData.degraded }) : undefined}
-      note={!cloudflare ? 'Connect a Cloudflare credential in settings.' : cfError ?? (cfData?.partial ? 'Partial list · healthy / observed tunnels' : 'Healthy / observed tunnels')}
-      loading={Boolean(cloudflare) && tunnels === undefined} failed={!!cfError} navigate={open(cloudflare ? 'network' : 'settings')}/>
+      note={!tunnelCredential ? 'Connect a Cloudflare credential in settings.' : cfError ?? (cfData?.partial ? 'Partial list · healthy / observed tunnels' : 'Healthy / observed tunnels')}
+      loading={Boolean(tunnelCredential) && tunnels === undefined} failed={!!cfError} navigate={open(tunnelCredential ? 'network' : 'settings')}/>
     <Metric title="Pangolin sites" icon={Cloud} value={siteData ? count(siteData.online) + ' / ' + count(siteData.total) : '—'}
       details={siteData?.unknown ? t('{count} without reported status', { count: siteData.unknown }) : undefined}
       note={!pangolin ? 'Connect a Pangolin credential in settings.' : siteError ?? (siteData?.partial ? 'Partial list · online / observed sites' : 'Online / observed sites')}
       loading={pangolin && sites === undefined} failed={!!siteError} navigate={open(pangolin ? 'network' : 'settings')}/>
-    <GatewayMetrics id={id} enabled={!!cloudflare} navigate={open(cloudflare ? 'ai' : 'settings')}/>
+    <GatewayMetrics id={id} enabled={!!gatewayCredential} navigate={open(gatewayCredential ? 'ai' : 'settings')}/>
     <Metric title="R2 storage" icon={Box} value={storageValue}
       details={r2Data ? r2Data.time + ' · ' + (r2?.bucket ?? '') : undefined}
-      note={!r2Enabled ? (r2?.bucket && cloudflare ? 'The configured R2 bucket uses a different Cloudflare account.' : 'Set a default R2 bucket and Cloudflare analytics access.')
+      note={!r2Enabled ? (r2?.bucket && r2Control ? 'The configured R2 bucket uses a different Cloudflare account.' : 'Set a default R2 bucket and Cloudflare analytics access.')
         : r2Error ?? (storage === null ? 'No R2 snapshot was returned for the past seven days.' : 'Latest payload bytes · Cloudflare R2 analytics')}
       loading={r2Enabled && storage === undefined} failed={!!r2Error} navigate={open(r2Enabled ? 'tools' : 'settings')}/>
     <Metric title="Workers AI allowance" icon={Sparkles} value={neurons.used === undefined ? '—' : number.format(Math.max(0, freeDailyNeurons - neurons.used))}
       loading={neurons.loading} failed={!!neurons.error && neurons.used === undefined}
       note={neurons.automatic !== undefined ? 'Today UTC · Cloudflare analytics may lag' : neurons.used !== undefined
         ? 'Manually recorded from the Cloudflare dashboard' : neurons.error ?? '10,000 free Neurons per day · resets at 00:00 UTC'}
-      navigate={open(cloudflare ? 'ai' : 'settings')}/>
+      navigate={open(aiCredential ? 'ai' : 'settings')}/>
   </div>
 }
 

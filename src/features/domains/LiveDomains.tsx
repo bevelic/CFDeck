@@ -3,7 +3,7 @@ import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { fuzzy } from '../../demo/scenario'
 import { dnsApi, recordTypes, type DnsFilter, type DnsRow, type DnsSearchResult, type DomainTarget, type ListPage } from '../../model/dns'
-import { errorText, type Profile } from '../../model/live'
+import { cloudflareCredential, errorText, type Profile } from '../../model/live'
 import type { Zone } from '../../model/types'
 import { DnsPanel } from './DnsPanel'
 import { DomainSsl, RegistrarPanel } from './DomainAssets'
@@ -15,7 +15,6 @@ type Load<T> = { key: string; data: ListPage<T> } | { key: string; error: string
 
 export function LiveDomains({ profile, onSettings, target }: {profile: Profile; onSettings: () => void; target?: DomainTarget}) {
   const { t } = useLanguage()
-  const credential = profile.credentials.find(item => item.provider === 'cloudflare')
   const [zone, setZone] = useState<Zone | undefined>(target?.zone)
   const [sslZone, setSslZone] = useState<Zone>()
   const [record, setRecord] = useState(target?.recordId ?? undefined)
@@ -24,6 +23,7 @@ export function LiveDomains({ profile, onSettings, target }: {profile: Profile; 
   const [retry, setRetry] = useState(0)
   const [view, setView] = useState<'dns' | 'ssl' | 'registrar' | 'redirects'>('dns')
   const [filter, setFilter] = useState('')
+  const credential = cloudflareCredential(profile, view === 'dns' || view === 'ssl' ? 'domains' : view)
   const key = `${profile.id}:${credential?.resource}:${page}:${retry}`
   const zones = load?.key === key ? load : undefined
   const zonePage = zones && 'data' in zones ? zones.data : undefined
@@ -40,17 +40,17 @@ export function LiveDomains({ profile, onSettings, target }: {profile: Profile; 
     return () => { active = false }
   }, [profile.id, credential, key, page, view])
 
-  if (!credential) return <section className="panel"><p>{t('Connect a Cloudflare credential in settings.')}</p><Button onClick={onSettings}>{t('Profile settings')}</Button></section>
   const filtered = (scope && !zonePage?.items.some(item => item.id === scope.id) ? [scope, ...(zonePage?.items ?? [])] : zonePage?.items ?? [])
     .filter(item => view === 'dns' || fuzzy(filter, item.name))
   return <div className="stack">
     <nav className="actions domain-views" aria-label={t('Domain views')}>
-      <Button onClick={() => setView('dns')} aria-pressed={view === 'dns'}>{t('DNS records')}</Button>
-      <Button onClick={() => setView('ssl')} aria-pressed={view === 'ssl'}>{t('SSL certificates')}</Button>
+      <Button onClick={() => {setView('dns');setPage(1)}} aria-pressed={view === 'dns'}>{t('DNS records')}</Button>
+      <Button onClick={() => {setView('ssl');setPage(1)}} aria-pressed={view === 'ssl'}>{t('SSL certificates')}</Button>
       <Button onClick={() => setView('registrar')} aria-pressed={view === 'registrar'}>Registrar</Button>
       <Button onClick={() => setView('redirects')} aria-pressed={view === 'redirects'}>{t('Bulk Redirects')}</Button>
     </nav>
-    {(view === 'dns' || view === 'ssl') && <section className="panel">
+    {!credential && <section className="panel"><p>{t('Connect a Cloudflare credential in settings.')}</p><Button onClick={onSettings}>{t('Profile settings')}</Button></section>}
+    {credential && (view === 'dns' || view === 'ssl') && <section className="panel">
       <div className="panel-head"><h2>{t('Cloudflare zones')}</h2><Button onClick={() => setRetry(value => value + 1)}>{t('Refresh')}</Button></div>
       {!zones && <p className="muted" aria-busy="true">{t('Loading zones…')}</p>}
       {zones && 'error' in zones && <p className="notice" role="alert">{t(zones.error)}</p>}
@@ -71,12 +71,12 @@ export function LiveDomains({ profile, onSettings, target }: {profile: Profile; 
         <Pagination page={page} data={zonePage} move={next => { if (view === 'ssl') setSslZone(undefined); setPage(next) }}/>
       </>}
     </section>}
-    {view === 'dns' && (zone
+    {credential && view === 'dns' && (zone
       ? <Records key={zone.id} profileId={profile.id} zone={zone} writes={credential.allowWrites} recordId={record} endSearch={() => setRecord(undefined)} onSettings={onSettings}/>
       : <AllZoneRecords profileId={profile.id} writes={credential.allowWrites} onSettings={onSettings}/>)}
-    {view === 'ssl' && selected && zonePage && <DomainSsl key={JSON.stringify([profile.id,selected.id])} profileId={profile.id} zone={selected} writes={credential.allowWrites}/>}
-    {view === 'registrar' && <RegistrarPanel profileId={profile.id}/>}
-    {view === 'redirects' && <RedirectPanel profileId={profile.id} writes={credential.allowWrites}/>}
+    {credential && view === 'ssl' && selected && zonePage && <DomainSsl key={JSON.stringify([profile.id,selected.id])} profileId={profile.id} zone={selected} writes={credential.allowWrites}/>}
+    {credential && view === 'registrar' && <RegistrarPanel profileId={profile.id}/>}
+    {credential && view === 'redirects' && <RedirectPanel profileId={profile.id} writes={credential.allowWrites}/>}
   </div>
 }
 

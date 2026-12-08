@@ -6,7 +6,7 @@ CFDeck encrypts credentials on this device. macOS Keychain, Windows Credential M
 
 On first launch CFDeck uses Simplified Chinese. To switch to English, open **设置 → 界面语言** and select **English**. On macOS, press **⌘,** or choose **Settings** from the CFDeck application menu. On macOS and Windows, open **Settings → Desktop shortcuts** to enable the system-wide command palette shortcut (⌘K or Ctrl+K). The palette works inside the CFDeck window even when the system shortcut is off. The tray menu opens Overview, the palette, or Settings.
 
-Upgrading from v1.0.0? Choose **Import previous accounts** before connecting, and enter the old CFDeck passphrase once. Import keeps the old encrypted file intact. If you would rather reconnect the services, use **Connect Cloudflare** or **Set up another service**.
+Upgrading from v1.0.0? Choose **Import previous accounts** before connecting, and enter the old CFDeck passphrase once. Import keeps the old encrypted file intact. If you would rather reconnect the services, use **Connect Cloudflare** or **More connection options**.
 
 On Android 17 and later, use **Settings → Android local network** if a private Headscale or Pangolin server, or your proxy, is on the local network. Public provider endpoints do not require this permission. You can revoke it in Android's system settings.
 
@@ -24,10 +24,12 @@ Compare hashes locally with `shasum -a 256 FILE` on macOS or `Get-FileHash FILE 
 
 ## Connect Cloudflare
 
-1. Find your Cloudflare account ID. Use the [permissions guide](token-permissions.md) to create a token with access only to the modules you plan to use.
-2. Follow the connection path that matches your token. **Connect and view domains** checks zone access. Use a user API token with **Zone Read** and add **DNS Read** if you need to browse records. **Connect and view tunnels** checks Tunnel access and does not require Zone Read.
-3. Open **Overview** to check available data, or open the module you need. To make changes, give your token the permission for that action and enable **Allow changes after confirmation**. For an existing connection, find the checkbox under **Settings → Connected services**. Enter the token again only to replace it.
-4. Use **Settings → Connected services** to add R2 object credentials or connect another provider. To see examples before connecting any service, use **Settings → View sample data**.
+1. Find your Cloudflare account ID and create an API token with the [permissions](token-permissions.md) for the Cloudflare products you use. Save the ID and token to open **Overview**. The app saves your credentials locally and does not require DNS or Tunnel permissions just to connect.
+2. Under **Settings → Cloudflare**, your default token covers every feature without a dedicated token. To keep permissions separate, select **Add dedicated token**, give it a name, and select one or more features, for example Tunnel and Access. Each selected feature uses its assigned token. If Cloudflare denies an operation, CFDeck does not retry with the default token.
+3. For a different Cloudflare account, create another profile under **Settings → Accounts**. Add R2 object credentials under **Cloudflare → R2 object access (S3)**. Use **Other providers** to connect Tailscale, Headscale, Pangolin, or Resend.
+4. **Verify connections → Run checks** can confirm that a Cloudflare token is active. Open a feature to check that it can access the intended resources. Changes require both the appropriate Cloudflare permission and **Allow changes after confirmation** on the credential used by that feature.
+
+Already connected? CFDeck keeps your existing token as the default and preserves your other credentials. You do not need to enter them again. Update a dedicated token’s name, assignments or write setting without re-entering the secret. Avoid saving changes in older CFDeck versions after adding dedicated tokens, as those versions do not understand the new fields.
 
 ## Use the Cloudflare tools
 
@@ -37,7 +39,7 @@ Each card loads on its own for the selected profile. A dash means the provider d
 
 ### R2 storage
 
-For R2, add a separate S3 credential and choose the bucket. Enter an optional HTTPS origin to generate copyable public links. CFDeck does not verify that a manually configured origin is bound to that bucket. Uploading a file does not make a private bucket public. Choose **Object details → Download object** to save a private object up to 256 MiB using the system file picker. On desktop, **Upload clipboard image** in the command palette reads a copied image on demand. On macOS, the CFDeck menu bar icon accepts one regular file up to 16 MiB at a time and opens the upload review. You can also drop a file into R2 Tools. Review the bucket and object name before uploading. Files over 8 MiB use multipart upload; keep the Tools page open to pause and resume it. If the final response is lost, use **Check upload result** before retrying.
+Under **Settings → Cloudflare → R2 object access (S3)**, add the Access Key ID and Secret Access Key for the same Cloudflare account and choose the bucket. Enter an optional HTTPS origin to generate copyable public links. CFDeck does not verify that a manually configured origin is bound to that bucket. Uploading a file does not make a private bucket public. Choose **Object details → Download object** to save a private object up to 256 MiB using the system file picker. On desktop, **Upload clipboard image** in the command palette reads a copied image on demand. On macOS, the CFDeck menu bar icon accepts one regular file up to 16 MiB at a time and opens the upload review. You can also drop a file into R2 Tools. Review the bucket and object name before uploading. Files over 8 MiB use multipart upload; keep the Tools page open to pause and resume it. If the final response is lost, use **Check upload result** before retrying.
 
 The **R2 buckets** section uses the connected Cloudflare API token. In the default jurisdiction, you can filter the list, create a bucket, set the default storage class for new objects or delete an empty bucket. CFDeck checks for objects before attempting to delete a bucket. The bucket list does not require S3 credentials, but opening its objects does.
 

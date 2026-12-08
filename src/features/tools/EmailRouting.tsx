@@ -5,7 +5,7 @@ import { Button } from '../../components/ui/button'
 import { zones as sampleZones } from '../../demo/scenario'
 import { dnsApi, type ListPage } from '../../model/dns'
 import { canEditForwardingRule, changeDemoMail, demoMailData, emailApi, newAlias, type DemoMail, type EmailChange, type EmailRoutingData, type EmailRule } from '../../model/emailRouting'
-import { errorText, type Profile } from '../../model/live'
+import { cloudflareCredential, errorText, type Profile } from '../../model/live'
 import type { Zone } from '../../model/types'
 
 type Workspace = {profile: Profile; onSettings: () => void} | {demo: DemoMail; onDemoChange: (next: DemoMail) => void}
@@ -18,7 +18,7 @@ export function EmailRouting(workspace: Workspace & {aliasTarget?: number}) {
     if (aliasTarget) {panel.current?.scrollIntoView({block:'start'}); panel.current?.focus({preventScroll:true})}
   }, [aliasTarget])
   const profile = 'profile' in workspace ? workspace.profile : undefined
-  const cloudflare = profile?.credentials.find(item => item.provider === 'cloudflare')
+  const cloudflare = cloudflareCredential(profile, 'email_routing')
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
   const [choice, setChoice] = useState('')
@@ -29,7 +29,7 @@ export function EmailRouting(workspace: Workspace & {aliasTarget?: number}) {
   useEffect(() => {
     if (!id || !connected) return
     let active = true
-    void dnsApi.zones(id,page).then(
+    void dnsApi.zones(id,page,'email_routing').then(
       data => { if (active) setResult({key,data}) },
       problem => { if (active) setResult({key,data:errorText(problem)}) },
     )
@@ -79,7 +79,7 @@ function ZoneRoutes(workspace: Workspace & {zone: Zone}) {
   const {zone} = workspace
   const profile = 'profile' in workspace ? workspace.profile : undefined
   const id = profile?.id
-  const canWrite = !profile || profile.credentials.find(item => item.provider === 'cloudflare')?.allowWrites === true
+  const canWrite = !profile || cloudflareCredential(profile, 'email_routing')?.allowWrites === true
   const [page, setPage] = useState(1)
   const [addressPage, setAddressPage] = useState(1)
   const [revision, setRevision] = useState(0)

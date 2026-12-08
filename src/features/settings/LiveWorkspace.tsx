@@ -3,7 +3,7 @@ import { isTauri } from '@tauri-apps/api/core'
 import { RefreshCw, ShieldCheck, Unplug } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { useLanguage } from '../../components/Language'
-import { errorText, live, providerLabels, providers, type Probe, type Profile, type Provider, type Proxy } from '../../model/live'
+import { errorText, live, providerLabels, hasCredentials, type Probe, type Profile, type Provider, type Proxy } from '../../model/live'
 import type { IncomingFile } from '../../model/storage'
 import type { Page } from '../../model/types'
 import type { DomainTarget, TunnelTarget } from '../../model/dns'
@@ -14,6 +14,7 @@ import { TailnetPanel } from '../network/TailnetPanel'
 import { WorkersAi } from '../edge/WorkersAi'
 import { clearNeuronSnapshot } from '../../model/workersAi'
 import { ConnectCloudflare } from './ConnectCloudflare'
+import { CloudflareSettings } from './CloudflareSettings'
 
 const Gateways = lazy(() => import('../edge/Gateways').then(module => ({default:module.Gateways})))
 const Deployments = lazy(() => import('../edge/Deployments').then(module => ({default:module.Deployments})))
@@ -34,7 +35,8 @@ function ProfileSettings({ profile, onChange, onRemove }: {
   onRemove: () => Promise<void>
 }) {
   const { t } = useLanguage()
-  const [provider, setProvider] = useState<Provider>('cloudflare')
+  const [provider, setProvider] = useState<Provider>('tailscale')
+  const [showOther, setShowOther] = useState(false)
   const [proxy, setProxy] = useState<Proxy['mode']>(profile.proxyMode)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -49,57 +51,50 @@ function ProfileSettings({ profile, onChange, onRemove }: {
   }
 
   return <div className="stack">
-    <section className="panel">
-      <div className="panel-head"><h2>{t('Connected services')}</h2></div>
-      <p className="muted">{t('Start with the smallest read permission. Save a separate profile for another account.')}</p>
-      <form className="settings-form" onSubmit={event => {
+    {error && <div className="notice" role="alert">{t(error)}</div>}
+    <CloudflareSettings profile={profile} busy={busy} run={run} onChange={updated => {onChange(updated);setProbes([])}}/>
+    <section className="panel stack credential-panel">
+      <div className="panel-head"><h2>{t('Other providers')}</h2><Button aria-expanded={showOther} onClick={() => setShowOther(!showOther)}>{t(showOther ? 'Cancel' : 'Add another provider')}</Button></div>
+      <p className="muted">{t('Connect Tailscale, Headscale, Pangolin or Resend when you use them.')}</p>
+      {showOther && <form key={provider} className="settings-form" onSubmit={event => {
         event.preventDefault()
         const form = event.currentTarget
         const values = new FormData(form)
-        const selected = provider
         const credential = {
-          secret: String(values.get('secret') ?? ''),
+          secret: String(values.get('secret') ?? '').trim(),
           resource: String(values.get('resource') ?? '').trim(),
           origin: String(values.get('origin') ?? '').trim() || undefined,
-          keyId: String(values.get('key-id') ?? '').trim() || undefined,
-          bucket: String(values.get('bucket') ?? '').trim() || undefined,
           allowWrites: values.has('writes'),
         }
-        const input = form.elements.namedItem('secret')
-        if (input instanceof HTMLInputElement) input.value = ''
-        void run(async () => { const updated = await live.credential(profile.id, selected, credential)
-          if (selected === 'cloudflare' && profile.credentials.find(item => item.provider === 'cloudflare')?.resource !== credential.resource) clearNeuronSnapshot(profile.id)
-          onChange(updated); setProbes([]) })
+        void run(async () => {
+          onChange(await live.credential(profile.id, provider, credential))
+          setProbes([]); form.reset(); setShowOther(false)
+        })
       }}>
-        <label>{t('Provider')}<select value={provider} onChange={event => setProvider(event.target.value as Provider)}>
-          {providers.map(item => <option key={item} value={item}>{t(providerLabels[item])}</option>)}</select></label>
-        {provider !== 'resend_observe' && provider !== 'resend_schedule' && <label key={provider}>{t(resourceLabel[provider])}<input name="resource" autoComplete="off"
+        <label>{t('Provider')}<select value={provider.startsWith('resend') ? 'resend' : provider} disabled={busy} onChange={event => setProvider(event.target.value as Provider)}>
+          <option value="tailscale">Tailscale</option><option value="headscale">Headscale</option><option value="pangolin">Pangolin</option><option value="resend">Resend</option>
+        </select></label>
+        {provider.startsWith('resend') && <label>{t('Resend key purpose')}<select disabled={busy} value={provider} onChange={event => setProvider(event.target.value as Provider)}>
+          <option value="resend">{t('Sending')}</option><option value="resend_observe">{t('Usage and logs')}</option>
+          <option value="resend_schedule">{t('Schedule management')}</option>
+        </select></label>}
+        {provider !== 'resend_observe' && provider !== 'resend_schedule' && <label>{t(resourceLabel[provider])}<input name="resource" autoComplete="off"
           defaultValue={profile.credentials.find(item => item.provider === provider)?.resource ?? ''}
-          required={provider !== 'resend' && provider !== 'headscale'} maxLength={255}/></label>}
+          required={provider !== 'resend' && provider !== 'headscale'} maxLength={255} disabled={busy}/></label>}
         {provider === 'resend_observe' && <p className="muted">{t('Resend requires a full-access key for usage and logs. CFDeck only uses this credential for reads.')}</p>}
         {provider === 'resend_schedule' && <p className="muted">{t('Resend schedule changes require a full-access key. This credential can also provide usage and logs.')}</p>}
         {(provider === 'headscale' || provider === 'pangolin') &&
-          <label key={provider + '-origin'}>{t(provider === 'pangolin' ? 'Integration API HTTPS origin' : 'HTTPS origin')}<input name="origin" required type="url" placeholder="https://host.example"
-            defaultValue={profile.credentials.find(item => item.provider === provider)?.origin ?? ''}/></label>}
-        {provider === 'r2' && <>
-          <label>{t('Access key ID')}<input name="key-id" required autoComplete="off" maxLength={128}/></label>
-          <label>{t('Default bucket (optional)')}<input name="bucket" maxLength={63} autoComplete="off" defaultValue={profile.credentials.find(item => item.provider === 'r2')?.bucket ?? ''}/></label>
-          <label>{t('Public HTTPS origin (optional)')}<input name="origin" type="url" placeholder="https://assets.example" autoComplete="off" defaultValue={profile.credentials.find(item => item.provider === 'r2')?.origin ?? ''}/></label>
-        </>}
-        <label>{t(provider === 'cloudflare' ? 'Cloudflare API token' : provider === 'r2' ? 'Secret access key' : 'API credential')}<input name="secret" type="password" required maxLength={4096} autoComplete="off"/></label>
-        {provider !== 'resend_observe' && <label className="inline-label"><input name="writes" type="checkbox"/>{t('Allow explicitly confirmed writes')}</label>}
+          <label>{t(provider === 'pangolin' ? 'Integration API HTTPS origin' : 'HTTPS origin')}<input name="origin" required type="url" placeholder="https://host.example"
+            disabled={busy} defaultValue={profile.credentials.find(item => item.provider === provider)?.origin ?? ''}/></label>}
+        <label>{t('API credential')}<input name="secret" type="password" required maxLength={4096} autoComplete="off" disabled={busy}/></label>
+        {provider !== 'resend_observe' && <label className="inline-label"><input name="writes" type="checkbox" disabled={busy}
+          defaultChecked={profile.credentials.find(item => item.provider === provider)?.allowWrites}/>{t('Allow explicitly confirmed writes')}</label>}
         <Button type="submit" variant="default" disabled={busy}>{t('Save credential')}</Button>
-      </form>
-      {profile.credentials.map(item => <div className="record" key={item.provider}>
+      </form>}
+      {profile.credentials.filter(item => item.provider !== 'cloudflare' && item.provider !== 'r2').map(item => <div className="record credential-row" key={item.provider}>
         <ShieldCheck size={16}/>
         <span className="record-name"><strong>{t(providerLabels[item.provider])}</strong><small>{item.resource || item.origin || t('Configured')} · {t(item.allowWrites ? 'Writes enabled' : 'Read only in CFDeck')}</small></span>
-        {item.provider === 'cloudflare' && <label className="inline-label"><input type="checkbox" checked={item.allowWrites} disabled={busy}
-          onChange={event => { const enabled = event.target.checked; void run(async () => onChange(await live.setCloudflareWrites(profile.id, enabled))) }}/>{t('Allow changes after confirmation')}</label>}
-        <Button disabled={busy} onClick={() => void run(async () => {
-          const updated = await live.credential(profile.id, item.provider, null)
-          if (item.provider === 'cloudflare') clearNeuronSnapshot(profile.id)
-          onChange(updated); setProbes([])
-        })}><Unplug size={14}/>{t('Disconnect')}</Button>
+        <Button disabled={busy} onClick={() => void run(async () => {onChange(await live.credential(profile.id, item.provider, null));setProbes([])})}><Unplug size={14}/>{t('Disconnect')}</Button>
       </div>)}
     </section>
     <section className="panel">
@@ -127,9 +122,12 @@ function ProfileSettings({ profile, onChange, onRemove }: {
       </form>
     </section>
     <section className="panel">
-      <div className="panel-head"><h2>{t('Verify connections')}</h2><Button disabled={busy || !profile.credentials.length} onClick={() => void run(async () => setProbes(await live.probe(profile.id)))}><RefreshCw size={14}/>{t('Run checks')}</Button></div>
-      <p className="muted">{t('Checks read one resource per connector and never change provider state. A sending-only mail key can reject this read check.')}</p>
-      {probes.map(item => <div className="record" key={item.provider}><span className="record-name"><strong>{t(providerLabels[item.provider])}</strong><small>{t(item.available ? 'Read check passed' : item.detail?.message ?? 'Unavailable')}</small></span></div>)}
+      <div className="panel-head"><h2>{t('Verify connections')}</h2><Button disabled={busy || !hasCredentials(profile)} onClick={() => void run(async () => setProbes(await live.probe(profile.id)))}><RefreshCw size={14}/>{t('Run checks')}</Button></div>
+      <p className="muted">{t('Checks are read-only. A Cloudflare token check confirms token status, not product permissions. Check permissions in the corresponding feature.')}</p>
+      {probes.map(item => <div className="record" key={item.tokenId ?? item.provider}><span className="record-name"><strong>{
+        item.provider === 'cloudflare' ? profile.cloudflareTokens?.find(token => token.id === item.tokenId)?.label ?? t('Default API token')
+          : t(providerLabels[item.provider])
+      }</strong><small>{t(item.available ? (item.provider === 'cloudflare' ? 'Token is active' : 'Read check passed') : item.detail?.message ?? 'Unavailable')}</small></span></div>)}
     </section>
     <section className="panel">
       <div className="panel-head"><h2>{t('Remove profile')}</h2></div>
@@ -137,7 +135,6 @@ function ProfileSettings({ profile, onChange, onRemove }: {
       {confirmRemove ? <div className="actions"><Button variant="danger" disabled={busy} onClick={() => void run(onRemove)}>{t('Confirm removal')}</Button><Button onClick={() => setConfirmRemove(false)}>{t('Keep profile')}</Button></div>
         : <Button variant="danger" onClick={() => setConfirmRemove(true)}>{t('Remove profile')}</Button>}
     </section>
-    {error && <div className="notice" role="alert">{t(error)}</div>}
   </div>
 }
 
@@ -186,7 +183,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
   }
 
   const newWorkspace = state === 'new'
-  const needsConnection = newWorkspace || (state === 'ready' && !profiles.some(item => item.credentials.length))
+  const needsConnection = newWorkspace || (state === 'ready' && !profiles.some(hasCredentials))
   if (!native) return <section className="panel connect-panel">
     <div className="panel-head"><h1>{t('Connect Cloudflare')}</h1></div>
     <p className="muted">{t('Use the installed CFDeck app to connect your Cloudflare account.')}</p>
@@ -213,7 +210,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
         setProfiles(previous); setLegacy(false); setState('ready'); setImporting(false)
         const cloudflare = previous.find(item => item.credentials.some(credential => credential.provider === 'cloudflare'))
         setSelected(cloudflare?.id ?? previous[0]?.id ?? '')
-        onNavigate(cloudflare ? 'domains' : 'overview')
+        onNavigate('overview')
       })
     }}>
       <label className="connect-wide">{t('Previous passphrase')}<input name="passphrase" type="password" required disabled={busy} autoComplete="current-password" maxLength={512}/></label>
@@ -233,15 +230,16 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
     })}
     onDemo={newWorkspace && page === 'settings' ? onDemo : undefined}
     onMigrate={newWorkspace && legacy ? () => { setError(''); setImporting(true) } : undefined}
-    onConnected={(connected,tunnelOnly) => {
+    onConnected={connected => {
       setProfiles(items => items.some(item => item.id === connected.id) ? items.map(item => item.id === connected.id ? connected : item) : [...items, connected])
-      setSelected(connected.id); setState('ready'); setAdvanced(false); onNavigate(tunnelOnly ? 'network' : 'domains')
+      setSelected(connected.id); setState('ready'); setAdvanced(false); onNavigate('overview')
     }}
   />
 
   return <div className="stack">
     {(page === 'settings' || profiles.length > 1) && <section className="panel">
-      {page === 'settings' && <div className="panel-head"><h2>{t('Accounts')}</h2></div>}
+      {page === 'settings' && <><div className="panel-head"><h2>{t('Accounts')}</h2></div>
+        <p className="muted">{t('Each profile groups one Cloudflare account and any optional provider connections.')}</p></>}
       {profiles.length > 0 && <div className="actions">
         <label className="inline-label">{t('Profile')}<select value={profile?.id ?? ''} onChange={event => {clearDomainTarget();setSelected(event.target.value)}}>
               {profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -258,7 +256,14 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
       {error && <div className="notice" role="alert">{t(error)}</div>}
     </section>}
     {state === 'ready' && page === 'settings' && profile && <ProfileSettings key={profile.id} profile={profile}
-      onChange={next => setProfiles(items => items.map(item => item.id === next.id ? next : item))}
+      onChange={next => {
+        const oldAccount = profile.credentials.find(item => item.provider === 'cloudflare')?.resource
+          ?? profile.cloudflareTokens?.[0]?.resource
+        const newAccount = next.credentials.find(item => item.provider === 'cloudflare')?.resource
+          ?? next.cloudflareTokens?.[0]?.resource
+        if (oldAccount?.toLowerCase() !== newAccount?.toLowerCase()) clearNeuronSnapshot(profile.id)
+        setProfiles(items => items.map(item => item.id === next.id ? next : item))
+      }}
       onRemove={async () => { await live.remove(profile.id); clearNeuronSnapshot(profile.id); setProfiles(items => items.filter(item => item.id !== profile.id)); setSelected('') }}/>}
     {state === 'ready' && page === 'overview' && profile && <LiveOverview key={profile.id} profile={profile} onNavigate={onNavigate}/>}
     {state === 'ready' && page === 'domains' && profile && <Suspense fallback={<p aria-busy="true">{t('Loading zones…')}</p>}>

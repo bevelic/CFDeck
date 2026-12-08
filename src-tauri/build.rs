@@ -15,6 +15,7 @@ fn main() {
         "profile_probe",
         "cf_connect",
         "cf_set_writes",
+        "cf_scoped_token",
         "cf_zones",
         "cf_domain_search",
         "cf_record",

@@ -4,7 +4,7 @@ import { Pagination } from '../../components/Pagination'
 import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { useProviderQuery } from '../../model/useProviderQuery'
-import { errorText, type Profile } from '../../model/live'
+import { cloudflareCredential, errorText, type Profile } from '../../model/live'
 import { dnsApi } from '../../model/dns'
 import { deployApi,retryable,samplePages,sampleProjects,sampleWorker,sampleWorkers,stageLabel,type PagesDeployment,type PagesDomainChange,type WorkerDeployment } from '../../model/deployments'
 
@@ -12,21 +12,20 @@ type Workspace = {profile: Profile;onSettings:()=>void} | {demo: PagesDeployment
 
 export function Deployments(workspace: Workspace) {
   const {t}=useLanguage()
-  if ('profile' in workspace && !workspace.profile.credentials.some(item=>item.provider==='cloudflare')) {
-    return <section className="panel stack"><h2>{t('Deployments')}</h2>
-      <p>{t('Connect a Cloudflare credential in settings.')}</p><Button onClick={workspace.onSettings}>{t('Profile settings')}</Button>
-    </section>
-  }
+  const profile = 'profile' in workspace ? workspace.profile : undefined
+  const needsToken = (title: string) => 'profile' in workspace && <section className="panel stack"><h2>{title}</h2>
+    <p>{t('Connect a Cloudflare credential in settings.')}</p><Button onClick={workspace.onSettings}>{t('Profile settings')}</Button>
+  </section>
   return <div className="stack">
-    <Workers profile={'profile' in workspace ? workspace.profile : undefined}/>
-    <Pages {...workspace}/>
+    {!profile || cloudflareCredential(profile, 'workers') ? <Workers profile={profile}/> : needsToken('Cloudflare Workers')}
+    {!profile || cloudflareCredential(profile, 'pages') ? <Pages {...workspace}/> : needsToken('Cloudflare Pages')}
   </div>
 }
 
 function Workers({profile}: {profile?:Profile}) {
   const {t}=useLanguage()
   const id=profile?.id
-  const canWrite=profile?.credentials.some(item=>item.provider==='cloudflare' && item.allowWrites) ?? false
+  const canWrite=cloudflareCredential(profile, 'workers')?.allowWrites ?? false
   const [selected,setSelected]=useState('')
   const load=useCallback(()=>deployApi.workers(id!),[id])
   const query=useProviderQuery(id?load:undefined)
@@ -99,7 +98,7 @@ function WorkerHistory({id,script,canWrite,deployments,onRollback}: {
   const [typed,setTyped]=useState('')
   const [busy,setBusy]=useState(false)
   const loadVersions=useCallback(()=>deployApi.versions(id,script,page),[id,script,page])
-  const loadZones=useCallback(()=>dnsApi.zones(id,zonePage),[id,zonePage])
+  const loadZones=useCallback(()=>dnsApi.zones(id,zonePage,'workers'),[id,zonePage])
   const loadRoutes=useCallback(()=>deployApi.workerRoutes(id,script,zone),[id,script,zone])
   const loadBindings=useCallback(()=>deployApi.workerBindings(id,script,versionId),[id,script,versionId])
   const {data:versions}=useProviderQuery(loadVersions)
@@ -201,7 +200,7 @@ function ProjectDetails(workspace: Workspace & {project:string;production:PagesD
   const {t}=useLanguage()
   const {project}=workspace
   const id='profile' in workspace?workspace.profile.id:undefined
-  const allowRetry='demo' in workspace || workspace.profile.credentials.some(item=>item.provider==='cloudflare' && item.allowWrites)
+  const allowRetry='demo' in workspace || cloudflareCredential(workspace.profile, 'pages')?.allowWrites === true
   const [deploymentPage,setDeploymentPage]=useState(1)
   const [domainPage,setDomainPage]=useState(1)
   const [pending,setPending]=useState<PagesDeployment>()
