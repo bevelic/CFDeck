@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.1.1] - 2026-12-08
 
 - DNS opens in All zones. Search by part of a record name across the selected Cloudflare account, then edit matching records in their own zones.
 
