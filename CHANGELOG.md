@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.0] - 2026-12-08
+
+- Set up Cloudflare once per profile. Use one default API token across products or assign named tokens to one or more features. Existing tokens stay connected as defaults.
+- Add R2 S3 keys under the same Cloudflare account for object access. Find Resend once under Other providers and choose the purpose of its key.
+- New connections open Overview without requiring DNS or Tunnel permissions. Check token status separately from product permissions.
+
 ## [1.1.1] - 2026-12-08
 
 - DNS opens in All zones. Search by part of a record name across the selected Cloudflare account, then edit matching records in their own zones.
