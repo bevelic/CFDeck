@@ -43,7 +43,7 @@
   "start": {
     "eyebrow": "03 / 上手",
     "title": "连接 Cloudflare，按需配置",
-    "description": "在 CFDeck 填入 Cloudflare 账户 ID 和 API Token。可用功能取决于 Token 权限，R2 对象操作和第三方服务可在设置里单独接入。凭证加密保存在本机。",
+    "description": "Cloudflare 账户 ID 只需填写一次。多个产品可以共用一个 API Token，也可按需分配专用 Token。管理 R2 文件时另加 S3 密钥。凭证加密保存在本机。",
     "previewNote": "正式安装包尚未发布。想先试，可以从源码构建。",
     "publishedNote": "从 GitHub Releases 下载与你设备匹配的安装包。",
     "guide": "从源码构建",

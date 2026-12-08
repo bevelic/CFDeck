@@ -43,7 +43,7 @@
   "start": {
     "eyebrow": "03 / GET STARTED",
     "title": "Connect Cloudflare and choose your tools",
-    "description": "Enter your Cloudflare account ID and API token. Your token permissions determine which tools you can use. Set up R2 object access and other providers as needed. CFDeck keeps credentials encrypted on this device.",
+    "description": "Enter your Cloudflare account ID once. Use one API token for multiple products, or assign dedicated tokens in Settings. Add S3 keys for R2 file access. Credentials stay encrypted on this device.",
     "previewNote": "The installers are not published yet. You can build CFDeck from source in the meantime.",
     "publishedNote": "Download the installer for your device from GitHub Releases.",
     "guide": "Build from source",
