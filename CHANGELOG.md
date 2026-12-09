@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.2] - 2026-12-10
+
+- Stop repeated macOS Keychain prompts by using a private local file for the encryption key. Existing accounts can move their key once without re-entering tokens.
+
 ## [1.2.1] - 2026-12-10
 
 - Create and edit DNS records with short names such as `test`. CFDeck shows the full name and appends the selected zone when saving.
