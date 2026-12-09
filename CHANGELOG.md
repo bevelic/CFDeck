@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.1] - 2026-12-10
+
+- Create and edit DNS records with short names such as `test`. CFDeck shows the full name and appends the selected zone when saving.
+- Rename, replace, limit or delete the default Cloudflare API token in Settings. Dedicated tokens take priority for their assigned features.
+- Find Tailscale, Headscale, Pangolin and Resend under Optional integrations.
+
 ## [1.2.0] - 2026-12-08
 
 - Set up Cloudflare once per profile. Use one default API token across products or assign named tokens to one or more features. Existing tokens stay connected as defaults.
