@@ -14,7 +14,6 @@ fn main() {
         "profile_proxy",
         "profile_probe",
         "cf_connect",
-        "cf_set_writes",
         "cf_scoped_token",
         "cf_zones",
         "cf_domain_search",

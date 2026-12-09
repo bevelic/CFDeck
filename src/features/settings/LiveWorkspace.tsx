@@ -54,8 +54,8 @@ function ProfileSettings({ profile, onChange, onRemove }: {
     {error && <div className="notice" role="alert">{t(error)}</div>}
     <CloudflareSettings profile={profile} busy={busy} run={run} onChange={updated => {onChange(updated);setProbes([])}}/>
     <section className="panel stack credential-panel">
-      <div className="panel-head"><h2>{t('Other providers')}</h2><Button aria-expanded={showOther} onClick={() => setShowOther(!showOther)}>{t(showOther ? 'Cancel' : 'Add another provider')}</Button></div>
-      <p className="muted">{t('Connect Tailscale, Headscale, Pangolin or Resend when you use them.')}</p>
+      <div className="panel-head"><h2>{t('Optional integrations')}</h2><Button aria-expanded={showOther} onClick={() => setShowOther(!showOther)}>{t(showOther ? 'Cancel' : 'Add integration')}</Button></div>
+      <p className="muted">{t('Use separate credentials to connect Tailscale, Headscale, Pangolin or Resend.')}</p>
       {showOther && <form key={provider} className="settings-form" onSubmit={event => {
         event.preventDefault()
         const form = event.currentTarget
@@ -71,7 +71,7 @@ function ProfileSettings({ profile, onChange, onRemove }: {
           setProbes([]); form.reset(); setShowOther(false)
         })
       }}>
-        <label>{t('Provider')}<select value={provider.startsWith('resend') ? 'resend' : provider} disabled={busy} onChange={event => setProvider(event.target.value as Provider)}>
+        <label>{t('Integration')}<select value={provider.startsWith('resend') ? 'resend' : provider} disabled={busy} onChange={event => setProvider(event.target.value as Provider)}>
           <option value="tailscale">Tailscale</option><option value="headscale">Headscale</option><option value="pangolin">Pangolin</option><option value="resend">Resend</option>
         </select></label>
         {provider.startsWith('resend') && <label>{t('Resend key purpose')}<select disabled={busy} value={provider} onChange={event => setProvider(event.target.value as Provider)}>
@@ -125,7 +125,7 @@ function ProfileSettings({ profile, onChange, onRemove }: {
       <div className="panel-head"><h2>{t('Verify connections')}</h2><Button disabled={busy || !hasCredentials(profile)} onClick={() => void run(async () => setProbes(await live.probe(profile.id)))}><RefreshCw size={14}/>{t('Run checks')}</Button></div>
       <p className="muted">{t('Checks are read-only. A Cloudflare token check confirms token status, not product permissions. Check permissions in the corresponding feature.')}</p>
       {probes.map(item => <div className="record" key={item.tokenId ?? item.provider}><span className="record-name"><strong>{
-        item.provider === 'cloudflare' ? profile.cloudflareTokens?.find(token => token.id === item.tokenId)?.label ?? t('Default API token')
+        item.provider === 'cloudflare' ? profile.cloudflareTokens?.find(token => token.id === item.tokenId)?.label ?? profile.cloudflareDefault?.label ?? t('Default API token')
           : t(providerLabels[item.provider])
       }</strong><small>{t(item.available ? (item.provider === 'cloudflare' ? 'Token is active' : 'Read check passed') : item.detail?.message ?? 'Unavailable')}</small></span></div>)}
     </section>
@@ -239,7 +239,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
   return <div className="stack">
     {(page === 'settings' || profiles.length > 1) && <section className="panel">
       {page === 'settings' && <><div className="panel-head"><h2>{t('Accounts')}</h2></div>
-        <p className="muted">{t('Each profile groups one Cloudflare account and any optional provider connections.')}</p></>}
+        <p className="muted">{t('Each profile groups one Cloudflare account and any optional integrations.')}</p></>}
       {profiles.length > 0 && <div className="actions">
         <label className="inline-label">{t('Profile')}<select value={profile?.id ?? ''} onChange={event => {clearDomainTarget();setSelected(event.target.value)}}>
               {profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>

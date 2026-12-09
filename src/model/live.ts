@@ -15,18 +15,21 @@ export const cloudflareProducts = {
   workers: 'Workers', pages: 'Pages', ai_gateway: 'AI Gateway', workers_ai: 'Workers AI',
 } as const
 export type CloudflareProduct = keyof typeof cloudflareProducts
+type DefaultTokenPolicy = { label: string | null; products: CloudflareProduct[] | null }
 export type ScopedToken = { id: string; label: string; products: CloudflareProduct[]; resource: string; allowWrites: boolean }
 type ScopedTokenChange = {operation: 'remove'; tokenId: string} |
-  {operation: 'save'; tokenId?: string; label: string; accountId: string; secret: string; products: CloudflareProduct[]; allowWrites: boolean}
+  {operation: 'save'; tokenId?: string; label: string; accountId: string; secret: string; products: CloudflareProduct[]; allowWrites: boolean} |
+  {operation: 'saveDefault'; accountId: string; secret: string; policy: DefaultTokenPolicy; allowWrites: boolean}
 
 export type Proxy = { mode: 'system' | 'direct' } | { mode: 'custom'; url: string; username?: string; password?: string }
-export type Profile = { id: string; name: string; proxyMode: Proxy['mode']; credentials: CredentialSummary[]; cloudflareTokens?: ScopedToken[] }
+export type Profile = { id: string; name: string; proxyMode: Proxy['mode']; credentials: CredentialSummary[]; cloudflareTokens?: ScopedToken[]; cloudflareDefault?: DefaultTokenPolicy | null }
 type VaultStatus = { exists: boolean; unlocked: boolean; legacy: boolean }
 export type Probe = { provider: Provider; tokenId?: string | null; available: boolean; detail?: { kind: string; message: string; status?: number } }
 
 export function cloudflareCredential(profile: Profile | undefined, product: CloudflareProduct) {
-  return profile?.cloudflareTokens?.find(token => token.products.includes(product))
-    ?? profile?.credentials.find(item => item.provider === 'cloudflare')
+  const dedicated = profile?.cloudflareTokens?.find(token => token.products.includes(product))
+  const allowed = profile?.cloudflareDefault?.products
+  return dedicated ?? (!allowed || allowed.includes(product) ? profile?.credentials.find(item => item.provider === 'cloudflare') : undefined)
 }
 
 export function hasCredentials(profile: Profile) {
@@ -53,5 +56,4 @@ export const live = {
   connectCloudflare: (input: { id?: string; accountId: string; token: string; allowWrites: boolean }) =>
     invoke<Profile>('cf_connect', input),
   scopedToken: (id: string, change: ScopedTokenChange) => invoke<Profile>('cf_scoped_token', { id, change }),
-  setCloudflareWrites: (id: string, enabled: boolean) => invoke<Profile>('cf_set_writes', { id, enabled }),
 }

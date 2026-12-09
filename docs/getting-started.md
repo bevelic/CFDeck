@@ -25,11 +25,11 @@ Compare hashes locally with `shasum -a 256 FILE` on macOS or `Get-FileHash FILE 
 ## Connect Cloudflare
 
 1. Find your Cloudflare account ID and create an API token with the [permissions](token-permissions.md) for the Cloudflare products you use. Save the ID and token to open **Overview**. The app saves your credentials locally and does not require DNS or Tunnel permissions just to connect.
-2. Under **Settings → Cloudflare**, your default token covers every feature without a dedicated token. To keep permissions separate, select **Add dedicated token**, give it a name, and select one or more features, for example Tunnel and Access. Each selected feature uses its assigned token. If Cloudflare denies an operation, CFDeck does not retry with the default token.
-3. For a different Cloudflare account, create another profile under **Settings → Accounts**. Add R2 object credentials under **Cloudflare → R2 object access (S3)**. Use **Other providers** to connect Tailscale, Headscale, Pangolin, or Resend.
+2. Under **Settings → Cloudflare**, edit the default token to name it or limit the features that can use it. Leave the token field blank to keep the current secret. To use a separate token for features such as Tunnel and Access, select **Add dedicated token** and assign those features. The dedicated token takes priority, and CFDeck does not switch tokens after a permission error. **Delete token** removes it from this device; use Cloudflare to revoke it.
+3. For a different Cloudflare account, create another profile under **Settings → Accounts**. Add R2 object credentials under **Cloudflare → R2 object access (S3)**. Connect Tailscale, Headscale, Pangolin or Resend under **Optional integrations**, using credentials issued by the service or instance.
 4. **Verify connections → Run checks** can confirm that a Cloudflare token is active. Open a feature to check that it can access the intended resources. Changes require both the appropriate Cloudflare permission and **Allow changes after confirmation** on the credential used by that feature.
 
-Already connected? CFDeck keeps your existing token as the default and preserves your other credentials. You do not need to enter them again. Update a dedicated token’s name, assignments or write setting without re-entering the secret. Avoid saving changes in older CFDeck versions after adding dedicated tokens, as those versions do not understand the new fields.
+Already connected? CFDeck keeps your existing token and configuration. Unless you limit the default token, features without a dedicated token can keep using it. Older CFDeck versions may ignore assignments or discard token settings they do not recognize when saving the profile.
 
 ## Use the Cloudflare tools
 
@@ -52,6 +52,8 @@ Select **Copy object** to create a second object of up to 256 MiB in the same bu
 ### DNS, certificates, and redirects
 
 **Domains → DNS records** defaults to **All zones**. Enter part of a name and press Enter. For example, `blo` finds `blog.example.com` even if its zone is on a later page of the picker. Results are grouped by zone. If a zone cannot be searched, CFDeck reports incomplete coverage. To edit a result, give the token **DNS Write** and allow changes in CFDeck. Review the record name and target before saving. To browse or add records, choose a specific zone.
+
+When adding a record in `example.com`, enter `@` for `example.com`, `test` for `test.example.com`, or a full name in that zone, such as `api.test.example.com`.
 
 To search across connected accounts, open the command palette with Cmd/Ctrl+K, enter a domain, record or tunnel name, then choose **Search connected accounts**. For queries containing a dot and with tunnels included, CFDeck searches up to eight remote ingress configurations per profile. Local YAML cannot be searched. CFDeck sends the query to Cloudflare only after you submit it. Results identify the profile and indicate partial coverage; choosing a result opens the matching profile and resource. The palette also takes you directly to the Email Routing alias form. For Bulk Redirects, creating a list does not route traffic. CFDeck reports item edits as complete only after Cloudflare confirms them. To activate a list, attach an account rule from the list view and confirm its scope. You can pause, re-enable or detach rules created by CFDeck. Change other rules in the Cloudflare dashboard.
 

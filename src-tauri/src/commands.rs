@@ -113,15 +113,6 @@ pub async fn cf_scoped_token(
 }
 
 #[tauri::command]
-pub async fn cf_set_writes(app: AppHandle, id: String, enabled: bool) -> Result<ProfileSummary> {
-    tauri::async_runtime::spawn_blocking(move || {
-        app.state::<Vault>().set_cloudflare_writes(&id, enabled)
-    })
-    .await
-    .map_err(|_| AppError::internal())?
-}
-
-#[tauri::command]
 pub async fn cf_connect(
     app: AppHandle,
     id: Option<String>,
@@ -146,6 +137,7 @@ pub async fn cf_connect(
             proxy: ProxyConfig::System,
             credentials: Default::default(),
             cloudflare_tokens: Default::default(),
+            cloudflare_default: None,
         },
     };
     profile.credentials.insert(Provider::Cloudflare, credential);

@@ -211,6 +211,7 @@ impl Vault {
             proxy: ProxyConfig::System,
             credentials: Default::default(),
             cloudflare_tokens: Default::default(),
+            cloudflare_default: None,
         })
     }
 
@@ -258,6 +259,9 @@ impl Vault {
                 profile.credentials.insert(provider, credential);
             } else {
                 profile.credentials.remove(&provider);
+                if provider == Provider::Cloudflare {
+                    profile.cloudflare_default = None;
+                }
             }
             Ok(ProfileSummary::from(&*profile))
         })
@@ -286,26 +290,6 @@ impl Vault {
                 .find(|profile| profile.id == id)
                 .ok_or_else(missing_profile)?;
             profile.proxy = config;
-            Ok(ProfileSummary::from(&*profile))
-        })
-    }
-
-    pub fn set_cloudflare_writes(&self, id: &str, enabled: bool) -> Result<ProfileSummary> {
-        self.edit(|profiles| {
-            let profile = profiles
-                .iter_mut()
-                .find(|profile| profile.id == id)
-                .ok_or_else(missing_profile)?;
-            let credential = profile
-                .credentials
-                .get_mut(&Provider::Cloudflare)
-                .ok_or_else(|| {
-                    AppError::new(
-                        "not_configured",
-                        "Connect a Cloudflare credential in settings.",
-                    )
-                })?;
-            credential.allow_writes = enabled;
             Ok(ProfileSummary::from(&*profile))
         })
     }
@@ -360,6 +344,7 @@ mod tests {
             )]
             .into(),
             cloudflare_tokens: Default::default(),
+            cloudflare_default: None,
         }
     }
 
@@ -391,6 +376,78 @@ mod tests {
             reopened.profile("test-profile").unwrap().credentials[&Provider::Cloudflare].secret,
             marker
         );
+    }
+
+    #[test]
+    fn default_token_can_be_renamed_scoped_and_removed_without_reentering_it() {
+        use super::super::profile::CloudflareProduct::{Domains, Tunnel, Workers};
+
+        let dir = tempfile::tempdir().unwrap();
+        let key = || Zeroizing::new([74; 32]);
+        let marker = profile().credentials[&Provider::Cloudflare].secret.clone();
+        let vault = Vault::new(dir.path().into());
+        let summary = vault.initialize(key(), Some(profile())).unwrap().remove(0);
+        assert!(summary.has_cloudflare_product(Workers));
+        let id = summary.id;
+        let account = &summary.credentials[0].resource;
+        let edit = |products: serde_json::Value| {
+            serde_json::from_value(serde_json::json!({
+                "operation": "saveDefault", "accountId": account, "secret": "", "allowWrites": true,
+                "policy": { "label": " DNS operations ", "products": products }
+            }))
+            .unwrap()
+        };
+        assert!(
+            vault
+                .change_cloudflare_token(&id, edit(serde_json::json!([])))
+                .is_err()
+        );
+        vault
+            .change_cloudflare_token(&id, edit(serde_json::json!(["domains", "tunnel"])))
+            .unwrap();
+        vault
+            .change_cloudflare_token(
+                &id,
+                ScopedTokenChange::Save {
+                    token_id: None,
+                    label: "Egress".into(),
+                    account_id: account.clone(),
+                    secret: "fixture-override".into(),
+                    products: vec![Tunnel],
+                    allow_writes: false,
+                },
+            )
+            .unwrap();
+        drop(vault);
+
+        let vault = Vault::new(dir.path().into());
+        let summary = vault.restore(key()).unwrap().remove(0);
+        assert_eq!(
+            summary
+                .cloudflare_default
+                .as_ref()
+                .unwrap()
+                .label
+                .as_deref(),
+            Some("DNS operations")
+        );
+        assert!(!serde_json::to_string(&summary).unwrap().contains(&marker));
+        assert!(!summary.has_cloudflare_product(Workers));
+        let saved = vault.profile(&id).unwrap();
+        assert!(saved.cloudflare_credential(Workers).is_none());
+        let domains = saved.cloudflare_credential(Domains).unwrap();
+        assert_eq!(domains.secret, marker);
+        assert!(domains.allow_writes);
+        assert_eq!(
+            saved.cloudflare_credential(Tunnel).unwrap().secret,
+            "fixture-override"
+        );
+        let remaining = vault
+            .set_credential(&id, Provider::Cloudflare, None)
+            .unwrap();
+        assert!(remaining.cloudflare_default.is_none());
+        assert!(!remaining.has_cloudflare_product(Domains));
+        assert!(remaining.has_cloudflare_product(Tunnel));
     }
 
     #[test]

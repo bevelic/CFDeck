@@ -138,6 +138,57 @@ pub struct Profile {
     pub credentials: BTreeMap<Provider, Credential>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub cloudflare_tokens: BTreeMap<String, ScopedToken>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloudflare_default: Option<DefaultTokenPolicy>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DefaultTokenPolicy {
+    pub label: Option<String>,
+    // None 保留旧版行为：所有未分配专用 Token 的功能都能使用默认 Token。
+    pub products: Option<Vec<CloudflareProduct>>,
+}
+
+impl DefaultTokenPolicy {
+    fn allows(policy: Option<&Self>, product: CloudflareProduct) -> bool {
+        policy
+            .and_then(|policy| policy.products.as_ref())
+            .is_none_or(|products| products.contains(&product))
+    }
+
+    fn normalize(&mut self) -> Result<()> {
+        self.label = self
+            .label
+            .take()
+            .map(|label| label.trim().to_owned())
+            .filter(|label| !label.is_empty());
+        if self
+            .label
+            .as_ref()
+            .is_some_and(|label| !valid_token_label(label))
+        {
+            return Err(AppError::new(
+                "validation",
+                "Enter a token name of up to 80 characters.",
+            ));
+        }
+        if let Some(products) = self.products.as_mut() {
+            products.sort_unstable();
+            products.dedup();
+            if products.is_empty() {
+                return Err(AppError::new(
+                    "validation",
+                    "Select at least one Cloudflare feature.",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn valid_token_label(label: &str) -> bool {
+    !label.is_empty() && label.chars().count() <= 80 && !label.chars().any(char::is_control)
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -154,6 +205,12 @@ pub struct ScopedToken {
     rename_all_fields = "camelCase"
 )]
 pub enum ScopedTokenChange {
+    SaveDefault {
+        account_id: String,
+        secret: String,
+        policy: DefaultTokenPolicy,
+        allow_writes: bool,
+    },
     Save {
         token_id: Option<String>,
         label: String,
@@ -173,7 +230,11 @@ impl Profile {
             .values()
             .find(|token| token.products.contains(&product))
             .map(|token| &token.credential)
-            .or_else(|| self.credentials.get(&Provider::Cloudflare))
+            .or_else(|| {
+                self.credentials.get(&Provider::Cloudflare).filter(|_| {
+                    DefaultTokenPolicy::allows(self.cloudflare_default.as_ref(), product)
+                })
+            })
     }
 
     pub fn cloudflare_account(&self) -> Option<&str> {
@@ -204,6 +265,19 @@ impl Profile {
 
     pub fn change_cloudflare_token(&mut self, change: ScopedTokenChange) -> Result<()> {
         let (token_id, label, account_id, secret, mut products, allow_writes) = match change {
+            ScopedTokenChange::SaveDefault {
+                account_id,
+                secret,
+                policy,
+                allow_writes,
+            } => {
+                return self.save_cloudflare_default(
+                    &account_id,
+                    zeroize::Zeroizing::new(secret),
+                    policy,
+                    allow_writes,
+                );
+            }
             ScopedTokenChange::Save {
                 token_id,
                 label,
@@ -229,11 +303,7 @@ impl Profile {
         let label = label.trim();
         products.sort_unstable();
         products.dedup();
-        if label.is_empty()
-            || label.chars().count() > 80
-            || label.chars().any(char::is_control)
-            || products.is_empty()
-        {
+        if !valid_token_label(label) || products.is_empty() {
             return Err(AppError::new(
                 "validation",
                 "Name the token and select at least one Cloudflare feature.",
@@ -282,6 +352,37 @@ impl Profile {
         );
         Ok(())
     }
+
+    fn save_cloudflare_default(
+        &mut self,
+        account: &str,
+        secret: zeroize::Zeroizing<String>,
+        mut policy: DefaultTokenPolicy,
+        allow_writes: bool,
+    ) -> Result<()> {
+        self.require_cloudflare_account(account)?;
+        policy.normalize()?;
+        let credential = Credential {
+            secret: if secret.is_empty() {
+                self.credentials
+                    .get(&Provider::Cloudflare)
+                    .ok_or_else(missing_token)?
+                    .secret
+                    .clone()
+            } else {
+                secret.to_string()
+            },
+            resource: account.to_ascii_lowercase(),
+            origin: None,
+            key_id: None,
+            bucket: None,
+            allow_writes,
+        };
+        credential.validate(Provider::Cloudflare)?;
+        self.credentials.insert(Provider::Cloudflare, credential);
+        self.cloudflare_default = Some(policy);
+        Ok(())
+    }
 }
 
 fn missing_token() -> AppError {
@@ -306,6 +407,7 @@ pub struct ProfileSummary {
     pub proxy_mode: &'static str,
     pub credentials: Vec<CredentialSummary>,
     pub cloudflare_tokens: Vec<ScopedTokenSummary>,
+    pub cloudflare_default: Option<DefaultTokenPolicy>,
 }
 
 #[derive(Serialize)]
@@ -320,9 +422,11 @@ pub struct ScopedTokenSummary {
 
 impl ProfileSummary {
     pub fn has_cloudflare_product(&self, product: CloudflareProduct) -> bool {
-        self.credentials
+        (self
+            .credentials
             .iter()
             .any(|item| item.provider == Provider::Cloudflare)
+            && DefaultTokenPolicy::allows(self.cloudflare_default.as_ref(), product))
             || self
                 .cloudflare_tokens
                 .iter()
@@ -362,6 +466,7 @@ impl From<&Profile> for ProfileSummary {
                     allow_writes: token.credential.allow_writes,
                 })
                 .collect(),
+            cloudflare_default: profile.cloudflare_default.clone(),
         }
     }
 }
