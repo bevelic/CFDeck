@@ -7,6 +7,7 @@ fn main() {
         "vault_status",
         "vault_initialize",
         "vault_migrate",
+        "vault_migrate_keychain",
         "profile_list",
         "profile_create",
         "profile_remove",

@@ -30,6 +30,6 @@ Cloudflare 账户 ID 只需填一次。可以用一个 API Token 管理多个产
 
 macOS 版使用 ad hoc 签名且未公证，Windows 安装包未签名，Android APK 使用项目密钥签名；桌面端首次安装可能出现系统提示。
 
-Token 加密保存在本机，密钥由操作系统保护。CFDeck 无需单独注册或设置口令。接入方法见 [Token 权限指南](docs/token-permissions.md) 和 [安装与上手](docs/getting-started.md)。VPN 连接和 Workers 源码编辑继续使用原有工具。
+Token 加密保存在本机，无需单独注册或设置口令。macOS 将密钥保存在仅当前用户可读写的本地文件中，日常启动无需访问钥匙串。接入方法见 [Token 权限指南](docs/token-permissions.md) 和 [安装与上手](docs/getting-started.md)。VPN 连接和 Workers 源码编辑继续使用原有工具。
 
 [参与贡献](CONTRIBUTING.md) · [发布流程](docs/releasing.md) · [安全问题报告](SECURITY.md) · [MIT 许可证](LICENSE)

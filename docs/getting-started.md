@@ -2,7 +2,9 @@
 
 CFDeck brings common Cloudflare tools into one workspace. Choose the services you want to manage, such as Tunnel, DNS, R2, or Workers. Connect Cloudflare with your account ID and an API token with the relevant permissions.
 
-CFDeck encrypts credentials on this device. macOS Keychain, Windows Credential Manager, or Android Keystore protects the encryption key. You do not need a separate CFDeck account or passphrase. To build from source, see the [development guide](development.md).
+CFDeck encrypts credentials on this device. On macOS the encryption key is stored next to the encrypted account file in CFDeck’s app data, with access restricted by file permissions. Keep the folder private: anyone who gets both files can read the saved tokens. Windows and Android still use Credential Manager and Keystore. You do not need a separate CFDeck account or passphrase. To build from source, see the [development guide](development.md).
+
+When upgrading an existing macOS installation, choose **Move to local storage** once to keep your saved accounts. macOS may ask for your login Keychain password. If you cancel, your saved accounts are unchanged and you can retry. Later launches do not access Keychain.
 
 On first launch CFDeck uses Simplified Chinese. To switch to English, open **设置 → 界面语言** and select **English**. On macOS, press **⌘,** or choose **Settings** from the CFDeck application menu. On macOS and Windows, open **Settings → Desktop shortcuts** to enable the system-wide command palette shortcut (⌘K or Ctrl+K). The palette works inside the CFDeck window even when the system shortcut is off. The tray menu opens Overview, the palette, or Settings.
 

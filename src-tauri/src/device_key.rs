@@ -5,42 +5,80 @@ use crate::core::error::{AppError, Result};
 
 pub type DeviceKey = Zeroizing<[u8; 32]>;
 
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::{migrate_keychain, restore_local};
+
 pub fn unavailable() -> AppError {
-    AppError::new(
-        "device_storage",
-        "CFDeck could not access the system credential store. Check that it is available and try again.",
-    )
+    #[cfg(target_os = "macos")]
+    let message = "CFDeck could not access the local encryption key. Check its file permissions and try again.";
+    #[cfg(not(target_os = "macos"))]
+    let message = "CFDeck could not access the system credential store. Check that it is available and try again.";
+    AppError::new("device_storage", message)
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "android"))]
-pub async fn key(app: &AppHandle, create: bool) -> Result<DeviceKey> {
-    use std::fs::{self, File};
+fn directory(app: &AppHandle) -> Result<std::path::PathBuf> {
     use tauri::Manager;
-
-    let directory = app
+    Ok(app
         .path()
         .app_local_data_dir()
         .map_err(|_| unavailable())?
-        .join("vault");
-    // 序列化读后创建，避免两个进程各生成一把密钥，其中一把被覆盖。
-    let _lock = tauri::async_runtime::spawn_blocking(move || {
-        fs::create_dir_all(&directory).map_err(|_| unavailable())?;
-        let lock = File::options()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(directory.join("device-key.lock"))
-            .map_err(|_| unavailable())?;
-        lock.try_lock().map_err(|_| unavailable())?;
-        Ok(lock)
+        .join("vault"))
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "android"))]
+fn lock(directory: &std::path::Path) -> Result<std::fs::File> {
+    use std::fs::{self, OpenOptions};
+    fs::create_dir_all(directory).map_err(|_| unavailable())?;
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(directory.join("device-key.lock"))
+        .map_err(|_| unavailable())?;
+    lock.try_lock().map_err(|_| unavailable())?;
+    Ok(lock)
+}
+
+#[cfg(target_os = "macos")]
+pub async fn key(app: &AppHandle, create: bool) -> Result<DeviceKey> {
+    use tauri::Manager;
+    let directory = directory(app)?;
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _lock = lock(&directory)?;
+        macos::local_key(
+            &directory,
+            create,
+            app.state::<crate::core::vault::Vault>().status()?.exists,
+        )
     })
     .await
-    .map_err(|_| unavailable())??;
+    .map_err(|_| unavailable())?
+}
+
+#[cfg(any(target_os = "windows", target_os = "android"))]
+pub async fn key(app: &AppHandle, create: bool) -> Result<DeviceKey> {
+    let directory = directory(app)?;
+    // 序列化读后创建，避免两个进程各生成一把密钥。
+    let _lock = tauri::async_runtime::spawn_blocking(move || lock(&directory))
+        .await
+        .map_err(|_| unavailable())??;
     platform_key(app, create).await
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "macos")]
+fn migration_required() -> AppError {
+    AppError::new(
+        "keychain_migration",
+        "Move your saved accounts to local storage before continuing.",
+    )
+}
+
+#[cfg(target_os = "windows")]
 async fn platform_key(app: &AppHandle, create: bool) -> Result<DeviceKey> {
     let service = app.config().identifier.clone();
     tauri::async_runtime::spawn_blocking(move || {

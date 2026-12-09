@@ -23,7 +23,7 @@ type ScopedTokenChange = {operation: 'remove'; tokenId: string} |
 
 export type Proxy = { mode: 'system' | 'direct' } | { mode: 'custom'; url: string; username?: string; password?: string }
 export type Profile = { id: string; name: string; proxyMode: Proxy['mode']; credentials: CredentialSummary[]; cloudflareTokens?: ScopedToken[]; cloudflareDefault?: DefaultTokenPolicy | null }
-type VaultStatus = { exists: boolean; unlocked: boolean; legacy: boolean }
+type VaultStatus = { exists: boolean; unlocked: boolean; legacy: boolean; needsKeychainMigration: boolean }
 export type Probe = { provider: Provider; tokenId?: string | null; available: boolean; detail?: { kind: string; message: string; status?: number } }
 
 export function cloudflareCredential(profile: Profile | undefined, product: CloudflareProduct) {
@@ -46,6 +46,7 @@ export const live = {
   status: () => invoke<VaultStatus>('vault_status'),
   initialize: () => invoke<Profile[]>('vault_initialize'),
   migrate: (password: string) => invoke<Profile[]>('vault_migrate', { password }),
+  migrateKeychain: () => invoke<Profile[]>('vault_migrate_keychain'),
   profiles: () => invoke<Profile[]>('profile_list'),
   create: (name: string) => invoke<Profile>('profile_create', { name }),
   remove: (id: string) => invoke<void>('profile_remove', { id }),

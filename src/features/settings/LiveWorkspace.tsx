@@ -144,7 +144,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
   clearDomainTarget: () => void; aliasTarget: number
 }) {
   const { t } = useLanguage()
-  const [state, setState] = useState<'loading' | 'new' | 'ready' | 'failed'>('loading')
+  const [state, setState] = useState<'loading' | 'new' | 'ready' | 'failed' | 'keychain-migration'>('loading')
   const [legacy, setLegacy] = useState(false)
   const [advanced, setAdvanced] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -166,6 +166,7 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
     void live.status().then(async status => {
       if (cancelled) return
       setLegacy(status.legacy)
+      if (status.needsKeychainMigration) { setState('keychain-migration'); return }
       if (!status.unlocked) { setState('new'); return }
       const available = await live.profiles()
       if (cancelled) return
@@ -188,6 +189,19 @@ export function LiveWorkspace({ page, onSettings, onDemo, onNavigate, incomingFi
     <div className="panel-head"><h1>{t('Connect Cloudflare')}</h1></div>
     <p className="muted">{t('Use the installed CFDeck app to connect your Cloudflare account.')}</p>
     {page === 'settings' ? <Button variant="ghost" onClick={onDemo}>{t('View sample data')}</Button> : <Button variant="ghost" onClick={onSettings}>{t('Settings')}</Button>}
+  </section>
+
+  if (state === 'keychain-migration') return <section className="panel connect-panel">
+    <div className="panel-head"><h1>{t('Keep your saved accounts')}</h1></div>
+    <p className="muted">{t('Move the encryption key from macOS Keychain to CFDeck’s local app data. macOS may ask for your login Keychain password once. You will not need to enter your tokens again.')}</p>
+    <div className="actions"><Button variant="default" disabled={busy} onClick={() => void run(async () => {
+      const accounts = await live.migrateKeychain()
+      setProfiles(accounts)
+      setSelected(accounts.find(hasCredentials)?.id ?? accounts[0]?.id ?? '')
+      setState('ready')
+      onNavigate('overview')
+    })}>{t(busy ? 'Moving accounts…' : 'Move to local storage')}</Button></div>
+    {error && <p className="notice" role="alert">{t(error)}</p>}
   </section>
 
   if (state === 'loading' || state === 'failed') return <section className="panel connect-panel">

@@ -27,6 +27,7 @@ pub struct Status {
     pub(crate) exists: bool,
     legacy: bool,
     pub(crate) unlocked: bool,
+    pub(crate) needs_keychain_migration: bool,
 }
 
 pub struct Vault {
@@ -60,6 +61,7 @@ impl Vault {
             exists,
             legacy: !exists && self.legacy_snapshot().is_file(),
             unlocked: self.session()?.is_some(),
+            needs_keychain_migration: false,
         })
     }
 
@@ -82,7 +84,15 @@ impl Vault {
     }
 
     pub fn restore(&self, key: Zeroizing<[u8; 32]>) -> Result<Vec<ProfileSummary>> {
-        self.open(key, None)
+        self.restore_with(key, |_| Ok(()))
+    }
+
+    pub fn restore_with(
+        &self,
+        key: Zeroizing<[u8; 32]>,
+        commit_key: impl FnOnce(&[u8; 32]) -> Result<()>,
+    ) -> Result<Vec<ProfileSummary>> {
+        self.open(key, None, commit_key)
     }
 
     pub fn initialize(
@@ -90,7 +100,7 @@ impl Vault {
         key: Zeroizing<[u8; 32]>,
         profile: Option<Profile>,
     ) -> Result<Vec<ProfileSummary>> {
-        self.open(key, Some(Initial::New(profile)))
+        self.open(key, Some(Initial::New(profile)), |_| Ok(()))
     }
 
     pub fn migrate(
@@ -98,13 +108,14 @@ impl Vault {
         key: Zeroizing<[u8; 32]>,
         password: Zeroizing<String>,
     ) -> Result<Vec<ProfileSummary>> {
-        self.open(key, Some(Initial::Migrate(password)))
+        self.open(key, Some(Initial::Migrate(password)), |_| Ok(()))
     }
 
     fn open(
         &self,
         key: Zeroizing<[u8; 32]>,
         initial: Option<Initial>,
+        commit_key: impl FnOnce(&[u8; 32]) -> Result<()>,
     ) -> Result<Vec<ProfileSummary>> {
         let configured = || {
             AppError::new(
@@ -124,15 +135,18 @@ impl Vault {
         let snapshot = self.snapshot();
         let (salt, profiles) = match initial {
             None => {
-                let existing =
-                    Snapshot::read(&snapshot).map_err(|_| crate::device_key::unavailable())?;
+                let unreadable = |_| {
+                    AppError::new(
+                        "vault_unlock",
+                        "CFDeck could not open its saved accounts with the stored key.",
+                    )
+                };
+                let existing = Snapshot::read(&snapshot).map_err(unreadable)?;
                 let salt = existing.salt;
-                (
-                    salt,
-                    existing
-                        .decrypt(&key)
-                        .map_err(|_| crate::device_key::unavailable())?,
-                )
+                let profiles = existing.decrypt(&key).map_err(unreadable)?;
+                // 验证旧密钥后再保存迁移结果；写入失败时不打开会话。
+                commit_key(&key)?;
+                (salt, profiles)
             }
             Some(initial) => {
                 if snapshot.exists() {

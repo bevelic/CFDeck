@@ -30,6 +30,6 @@ See the [installation guide](docs/getting-started.md) for official release asset
 
 The macOS build uses ad hoc signing without notarization, Windows installers are unsigned, and the Android APK is signed with the CFDeck project key. Desktop installers may show a system warning.
 
-The operating system protects the key that encrypts your saved tokens. CFDeck needs no separate login or app passphrase. For details, see [Token permissions](docs/token-permissions.md) and [Getting started](docs/getting-started.md). Keep using your existing clients to connect to a VPN or edit Workers source code.
+CFDeck encrypts saved tokens on your device and needs no separate login or app passphrase. On macOS, the key is stored in a private local file to avoid recurring Keychain prompts. For details, see [Token permissions](docs/token-permissions.md) and [Getting started](docs/getting-started.md). Keep using your existing clients to connect to a VPN or edit Workers source code.
 
 [Contributing](CONTRIBUTING.md) · [Release process](docs/releasing.md) · [Security reports](SECURITY.md) · [MIT license](LICENSE)

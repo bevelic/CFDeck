@@ -18,16 +18,42 @@ pub async fn vault_status(app: AppHandle) -> Result<Status> {
     let vault = app.state::<Vault>();
     let status = vault.status()?;
     if status.exists && !status.unlocked {
-        let key = crate::device_key::key(&app, false).await?;
-        tauri::async_runtime::spawn_blocking(move || {
-            let vault = app.state::<Vault>();
-            vault.restore(key)?;
-            vault.status()
-        })
-        .await
-        .map_err(|_| AppError::internal())?
+        #[cfg(target_os = "macos")]
+        {
+            let opened = crate::device_key::restore_local(app.clone()).await?;
+            let mut status = vault.status()?;
+            status.needs_keychain_migration = !opened && !status.unlocked;
+            Ok(status)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let key = crate::device_key::key(&app, false).await?;
+            tauri::async_runtime::spawn_blocking(move || {
+                let vault = app.state::<Vault>();
+                vault.restore(key)?;
+                vault.status()
+            })
+            .await
+            .map_err(|_| AppError::internal())?
+        }
     } else {
         Ok(status)
+    }
+}
+
+#[tauri::command]
+pub async fn vault_migrate_keychain(app: AppHandle) -> Result<Vec<ProfileSummary>> {
+    #[cfg(target_os = "macos")]
+    {
+        crate::device_key::migrate_keychain(app).await
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Err(AppError::new(
+            "unsupported",
+            "Keychain migration is only available on macOS.",
+        ))
     }
 }
 

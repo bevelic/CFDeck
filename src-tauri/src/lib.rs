@@ -50,6 +50,7 @@ pub fn run() {
             commands::vault_status,
             commands::vault_initialize,
             commands::vault_migrate,
+            commands::vault_migrate_keychain,
             commands::profile_list,
             commands::profile_create,
             commands::profile_remove,
