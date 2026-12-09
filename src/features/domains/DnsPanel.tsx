@@ -5,7 +5,7 @@ import { useLanguage } from '../../components/Language'
 import { Button } from '../../components/ui/button'
 import { SwipeRow } from '../../components/SwipeRow'
 import { fuzzy } from '../../demo/scenario'
-import { canProxy, isEditable, isStructured, recordTypes, type DnsChange, type DnsData, type DnsInput, type DnsRow } from '../../model/dns'
+import { canProxy, isEditable, isStructured, recordOwnerName, recordTypes, type DnsChange, type DnsData, type DnsInput, type DnsRow } from '../../model/dns'
 import { errorText } from '../../model/live'
 import type { RecordType, Zone } from '../../model/types'
 
@@ -89,7 +89,7 @@ export function DnsPanel({ zone, rows, demo, writes, searchGroup, change, endSea
           {editor !== 'new' && editor.delete ? <>
             <p>{t('Delete {type} record {name}?', {type: editor.row.type, name: editor.row.name})}</p>
             <div className="actions"><Button variant="danger" disabled={busy} onClick={() => { if (selected) void perform({operation:'delete', id: selected.id, revision: selected.modifiedOn ?? ''}) }}>{t('Confirm deletion')}</Button></div>
-          </> : <DnsForm key={selected?.id ?? 'new'} row={selected} busy={busy} submit={record => {
+          </> : <DnsForm key={selected?.id ?? 'new'} zoneName={zone.name} row={selected} busy={busy} submit={record => {
             void perform(selected ? { operation: 'edit', id: selected.id, revision: selected.modifiedOn ?? '', record } : { operation:'create', record })
           }}/>}
           {error && <p role="alert" className="notice">{t(error)}</p>}
@@ -99,10 +99,12 @@ export function DnsPanel({ zone, rows, demo, writes, searchGroup, change, endSea
   </section>
 }
 
-function DnsForm({ row, busy, submit }: { row?: DnsRow; busy: boolean; submit: (record: DnsInput) => void }) {
+function DnsForm({ row, zoneName, busy, submit }: { row?: DnsRow; zoneName: string; busy: boolean; submit: (record: DnsInput) => void }) {
   const { t } = useLanguage()
   const [type, setType] = useState<RecordType>(row && isEditable(row.type) ? row.type : 'A')
   const [proxied, setProxied] = useState(Boolean(row?.proxied))
+  const [name, setName] = useState(row?.name ?? '@')
+  const owner = recordOwnerName(name, zoneName)
   const isProxied = canProxy(type) && proxied
   const read = (key:string, fallback:string|number='') => {
     const value = row?.data?.[key]
@@ -130,8 +132,10 @@ function DnsForm({ row, busy, submit }: { row?: DnsRow; busy: boolean; submit: (
     })
   }}>
     <label>{t('Type')}<select value={type} disabled={!!row || busy} onChange={event => setType(event.target.value as RecordType)}>{recordTypes.map(item => <option key={item}>{item}</option>)}</select></label>
-    <label>{t('Record name')}<input name="name" maxLength={254} defaultValue={row?.name ?? '@'} required disabled={busy}/></label>
-    <p className="muted">{t('Enter a full domain name inside this zone, or @ for the apex.')}</p>
+    <label>{t('Record name')}<input name="name" maxLength={254} value={name} onChange={event => setName(event.target.value)}
+      aria-describedby="dns-name-help" spellCheck={false} autoCapitalize="none" required disabled={busy}/></label>
+    <p id="dns-name-help" className="muted">{t('Enter @, a short hostname such as test, or a full name in this zone.')}
+      {owner && owner !== name.trim() && <> {t('Record will be saved as {name}.', {name: owner})}</>}</p>
     {!isStructured(type) && <label>{t('Record content')}<input name="content" maxLength={4096} defaultValue={row?.content ?? ''} required disabled={busy}/></label>}
     {type === 'CAA' && <div className="stack">
       <label>{t('CAA flags')}<input name="flags" type="number" min={0} max={255} defaultValue={read('flags',0)} required disabled={busy}/></label>

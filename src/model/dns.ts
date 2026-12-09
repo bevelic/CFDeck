@@ -56,18 +56,25 @@ export type DnsBatchResult = {id:string;confirmed:boolean}
 export type DnsImportPreview = {zone:string;fingerprint:string|null;records:{name:string;kind:string;ttl:number;content:string;blocked:string|null}[]}
 export type DnsImportResult = {recsAdded:number;totalRecordsParsed:number}
 
+export function recordOwnerName(input: string, zoneName: string) {
+  const zone = zoneName.toLowerCase()
+  const value = input.trim().toLowerCase()
+  const name = value.replace(/\.$/, '')
+  const owner = value === '@' ? zone : name === zone || name.endsWith('.' + zone)
+    ? name : value.includes('.') ? '' : `${name}.${zone}`
+  if (owner.length <= 253 && owner.split('.').every((label, index) =>
+    (index === 0 && label === '*') || /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/.test(label))) return owner
+}
+
 export function demoChange(rows: DnsRow[], zone: Zone, change: DnsChange) {
   if (change.operation === 'proxy') return rows.map(row => row.id === change.id && row.proxiable
     ? { ...row, proxied: change.enabled, ttl: change.enabled ? 1 : row.ttl } : row)
   if (change.operation === 'delete') return rows.filter(row => row.id !== change.id)
   const input = change.record
-  const name = input.name.trim().toLowerCase().replace(/\.$/, '')
-  const resolved = name === '@' ? zone.name : name
+  const resolved = recordOwnerName(input.name, zone.name)
+  if (!resolved) throw new Error('Enter @, a short hostname such as test, or a full name in this zone.')
   const id = change.operation === 'create' ? globalThis.crypto.randomUUID() : change.id
   const row = { id, ...input, name: resolved, ttl: input.proxied ? 1 : input.ttl, proxiable: canProxy(input.type) }
-  if (!(resolved === zone.name || resolved.endsWith('.' + zone.name))) {
-    throw new Error('Enter a full domain name inside this zone, or @ for the apex.')
-  }
   return change.operation === 'create' ? [...rows, row] : rows.map(old => old.id === id ? row : old)
 }
 

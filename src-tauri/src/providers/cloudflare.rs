@@ -192,17 +192,13 @@ impl DnsInput {
                 "Check the DNS record name, content, TTL and priority.",
             )
         };
-        let domain = zone_name.to_ascii_lowercase();
-        let name = self.name.trim().trim_end_matches('.').to_ascii_lowercase();
-        let name = if name == "@" {
-            domain.clone()
-        } else if name == domain || name.ends_with(&format!(".{domain}")) {
-            name
-        } else {
-            return Err(invalid());
-        };
-        if !valid_name(&name, true)
-            || self.content.len() > 4096
+        let name = record_owner(&self.name, zone_name).ok_or_else(|| {
+            AppError::new(
+                "validation",
+                "Enter @, a short hostname such as test, or a full name in this zone.",
+            )
+        })?;
+        if self.content.len() > 4096
             || self.content.chars().any(char::is_control)
             || !valid_ttl(self.ttl)
             || !valid_rr_data(&self.kind, self.data.as_ref(), &self.content)
@@ -248,6 +244,23 @@ impl DnsInput {
         }
         Ok(())
     }
+}
+
+fn record_owner(input: &str, zone: &str) -> Option<String> {
+    let zone = zone.to_ascii_lowercase();
+    let input = input.trim().to_ascii_lowercase();
+    let name = input.strip_suffix('.').unwrap_or(&input);
+    // 只展开单段短名。带点的完整域名必须属于当前区域，避免误写到另一个名称。
+    let owner = if input == "@" || name == zone {
+        zone
+    } else if name.ends_with(&format!(".{zone}")) {
+        name.to_owned()
+    } else if !input.contains('.') && valid_name(name, true) {
+        format!("{name}.{zone}")
+    } else {
+        return None;
+    };
+    valid_name(&owner, true).then_some(owner)
 }
 
 fn valid_ttl(ttl: u32) -> bool {
@@ -564,6 +577,30 @@ mod tests {
         txt.validate("example.test").unwrap();
         assert_eq!(txt.content, " value ");
         assert!(serde_json::to_value(txt).unwrap().get("proxied").is_none());
+    }
+
+    #[test]
+    fn expands_short_owner_names_in_the_cloudflare_create_payload() {
+        for (name, expected) in [
+            ("Test", "test.example.test"),
+            ("*", "*.example.test"),
+            ("_verify", "_verify.example.test"),
+            ("deep.test.example.test.", "deep.test.example.test"),
+            ("@", "example.test"),
+        ] {
+            let mut record = input(name, RecordType::A, "192.0.2.3");
+            record.validate("example.test").unwrap();
+            assert_eq!(serde_json::to_value(record).unwrap()["name"], expected);
+        }
+        for name in ["test.", "outside.test", "sub.notexample.test", "-test", ""] {
+            let error = input(name, RecordType::A, "192.0.2.3")
+                .validate("example.test")
+                .unwrap_err();
+            assert_eq!(
+                error.message,
+                "Enter @, a short hostname such as test, or a full name in this zone."
+            );
+        }
     }
 
     #[test]
